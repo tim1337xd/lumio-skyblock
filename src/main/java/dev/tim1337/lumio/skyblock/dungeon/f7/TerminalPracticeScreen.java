@@ -7,6 +7,7 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
+import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -23,8 +24,8 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Terminal practice: the five terminals made up on the player's screen ({@link TerminalSim}), with or without the solver's hints, timed. Nothing
- * is sent anywhere; it works in any world and in the menus.
+ * Terminal practice: the six terminals made up on the player's screen ({@link TerminalSim}), with or without the solver's hints, timed, shown
+ * and clicked as the solver shows them (plain tiles, middle clicks). Nothing is sent anywhere; it works in any world and in the menus.
  */
 public final class TerminalPracticeScreen extends Screen {
 	private static final int ROW = 9;
@@ -35,8 +36,11 @@ public final class TerminalPracticeScreen extends Screen {
 	private static final int FOOTER = 20;
 	private static final int DIM = 0xB0000000;
 	private static final float RADIUS = 12f;
-	private static final int NEXT = SystemColors.GREEN;
-	private static final int THEN = 0xFF1F8A3A;
+	private static final float CELL_RADIUS = 5f;
+	private static final int NEXT = TerminalTileLook.NEXT;
+	private static final int THEN = TerminalTileLook.THEN;
+	/** How often the melody's pane moves one column, in client ticks. */
+	private static final int MELODY_STEP_TICKS = 6;
 
 	private final Screen back;
 	private final Random random = new Random();
@@ -46,6 +50,9 @@ public final class TerminalPracticeScreen extends Screen {
 	private boolean hints = true;
 	private long startedMillis;
 	private long lastMillis = -1;
+	/** The tiles of the terminal as it is now, made again after every change; and the ticks since the melody's pane last moved. */
+	private TerminalTiles.Tile[] tiles;
+	private int stepTicks;
 
 	public TerminalPracticeScreen(Screen back) {
 		super(Component.literal("Terminal practice"));
@@ -55,7 +62,34 @@ public final class TerminalPracticeScreen extends Screen {
 
 	private void start() {
 		sim = TerminalSim.create(TerminalSim.KINDS.get(kindIndex), random);
+		tiles = null;
 		startedMillis = System.currentTimeMillis();
+	}
+
+	/** @return the tiles of the terminal as it is now */
+	private TerminalTiles.Tile[] tiles() {
+		if (tiles == null) {
+			tiles = TerminalTiles.of(sim.kind(), sim.cells(), sim.solution(), sim.rows() * ROW);
+		}
+		return tiles;
+	}
+
+	@Override
+	public void tick() {
+		if (sim.kind() == Terminals.Kind.MELODY && ++stepTicks >= MELODY_STEP_TICKS) {
+			stepTicks = 0;
+			sim.step();
+			tiles = null;
+		}
+	}
+
+	/** @return the slot of the cell under the mouse, or -1 */
+	private int slotAt(double mouseX, double mouseY) {
+		int left = (width - panelWidth()) / 2 + PAD;
+		int top = (height - panelHeight()) / 2 + PAD + HEADER;
+		int column = (int) Math.floor((mouseX - left) / (CELL + CELL_GAP));
+		int row = (int) Math.floor((mouseY - top) / (CELL + CELL_GAP));
+		return column < 0 || column >= ROW || row < 0 || row >= sim.rows() ? -1 : row * ROW + column;
 	}
 
 	private int panelWidth() {
@@ -80,11 +114,19 @@ public final class TerminalPracticeScreen extends Screen {
 		ui.textAtScaled(time, left + panelWidth - PAD - ui.widthScaled(time, TextScale.SMALL), top + PAD, TextScale.SMALL, HudTheme.secondary());
 		Terminals.Solution solution = sim.solution();
 		int gridTop = top + PAD + HEADER;
+		// with the hints, a solved terminal as plain tiles where the solver shows them; without, the items to solve it by
+		boolean plain = hints && SkyBlockFeatures.DUNGEON_TERMINALS.plainTiles();
+		int hovered = slotAt(mouseX, mouseY);
 		for (Terminals.Cell cell : sim.cells()) {
 			int x = left + PAD + cell.slot() % ROW * (CELL + CELL_GAP);
 			int y = gridTop + cell.slot() / ROW * (CELL + CELL_GAP);
+			if (plain) {
+				TerminalTiles.Tile tile = tiles()[cell.slot()];
+				TerminalTileLook.draw(ui, tile, TerminalTileLook.color(tile.state()), x, y, CELL, CELL_RADIUS, cell.slot() == hovered);
+				continue;
+			}
 			int place = hints ? solution.place(cell.slot()) : -1;
-			ui.roundedSmooth(x, y, CELL, CELL, 5f, cellColor(cell, place));
+			ui.roundedSmooth(x, y, CELL, CELL, CELL_RADIUS, cellColor(cell, place));
 			drawContent(graphics, ui, cell, x, y, solution);
 		}
 		int footerY = top + panelHeight - PAD - 9;
@@ -157,12 +199,14 @@ public final class TerminalPracticeScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		int left = (width - panelWidth()) / 2 + PAD;
-		int top = (height - panelHeight()) / 2 + PAD + HEADER;
-		int column = (int) Math.floor((event.x() - left) / (CELL + CELL_GAP));
-		int row = (int) Math.floor((event.y() - top) / (CELL + CELL_GAP));
-		if (column >= 0 && column < ROW && row >= 0 && row < sim.rows()) {
-			sim.click(row * ROW + column, ScreenInput.button(event) == ScreenInput.RIGHT);
+		int slot = slotAt(event.x(), event.y());
+		if (slot >= 0) {
+			// the click the solver would send in a real terminal; offline only its meaning counts (a middle click turns like a left one)
+			TerminalClicks.Click click = TerminalClicks.of(sim.kind(), ScreenInput.button(event), SkyBlockFeatures.DUNGEON_TERMINALS.middleClick());
+			if (click != null) {
+				sim.click(slot, click);
+				tiles = null;
+			}
 			if (sim.solved()) {
 				lastMillis = System.currentTimeMillis() - startedMillis;
 				start();

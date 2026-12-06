@@ -135,4 +135,31 @@ class PriceKeysTest {
 		assertEquals("HYPERION", PriceKeys.of("HYPERION", json("{\"id\":\"HYPERION\",\"hot_potato_count\":10}"), NO_SHARDS).id());
 		assertEquals("ENCHANTED_DIAMOND", PriceKeys.of("ENCHANTED_DIAMOND", json("{\"id\":\"ENCHANTED_DIAMOND\"}"), NO_SHARDS).id());
 	}
+
+	@Test
+	void aBookOfTheItemListIsKnownByTheEnchantmentInItsLore() {
+		// the item list's ULTIMATE_FLASH;1 is called "Enchanted Book"; its lore names the enchantment
+		assertEquals("Flash I", PriceKeys.bookEnchantment(List.of("Combinable in Anvil", "", "Flash I", "Gain a 1% chance to", "instantly attract a fish.")));
+		assertEquals("Ultimate Wise V", PriceKeys.bookEnchantment(List.of("Ultimate Wise V", "Reduces the ability mana cost")));
+		assertEquals(null, PriceKeys.bookEnchantment(List.of("Combinable in Anvil", "", "Applied To:")));
+	}
+
+	@Test
+	void aBookNamedByItsEnchantmentFindsItsUltimateProduct() {
+		Set<String> bazaar = Set.of("ENCHANTMENT_ULTIMATE_FLASH_1", "ENCHANTMENT_ICE_COLD_1");
+		assertEquals("ENCHANTMENT_ULTIMATE_FLASH_1", PriceKeys.bookGuess("ENCHANTMENT_FLASH_1", bazaar::contains), "Flash is an ultimate enchantment");
+		assertEquals("ENCHANTMENT_ICE_COLD_1", PriceKeys.bookGuess("ENCHANTMENT_ICE_COLD_1", bazaar::contains));
+		assertEquals("ENCHANTMENT_UNKNOWN_1", PriceKeys.bookGuess("ENCHANTMENT_UNKNOWN_1", bazaar::contains), "no product: the guess stays");
+		assertEquals(null, PriceKeys.bookGuess(null, bazaar::contains));
+	}
+
+	@Test
+	void onlyAnIdOfItsOwnKindGoesIntoAnAddress() {
+		for (String id : List.of("HYPERION", "PET_SKIN_X", "ULTIMATE_WISE;5", "ENCHANTMENT_SHARPNESS_6", "X-Y:Z")) {
+			assertTrue(PriceKeys.sendable(id), id);
+		}
+		for (String id : new String[] {null, "", ".", "..", "A/B", "A?B", "A#B", "A%2FB", "A B", "A\\B", "A&B=C", "\u00e4", "X".repeat(200)}) {
+			assertFalse(PriceKeys.sendable(id), String.valueOf(id));
+		}
+	}
 }

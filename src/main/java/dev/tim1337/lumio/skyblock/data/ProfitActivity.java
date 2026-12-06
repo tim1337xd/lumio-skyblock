@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.data;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 import net.minecraft.client.Minecraft;
@@ -8,9 +9,10 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 
 /**
- * The player's current Hypixel SkyBlock activity, inferred from what the game shows: location, held item, whether blocks are being broken or the attack
- * key is held, and the scoreboard's slayer quest. Nothing is requested from the server. Each activity tracks when it was last seen, so a panel can
- * linger after it stops and the time spent can be counted.
+ * The player's current Hypixel SkyBlock activity, told from the player's own actions only: a block broken, a cast or a reel, a quest mob killed, a
+ * crop counted. Holding a tool or carrying items never counts (2026-11-28). Every activity follows one rule for its panels: they show while it
+ * happens and for its "Stays after activity" time after the last action, then hide; a world change (a warp, a lobby switch) hides them at once
+ * until the next action. Nothing is requested from the server.
  */
 public enum ProfitActivity {
 	MINING("Mining"),
@@ -22,7 +24,9 @@ public enum ProfitActivity {
 	/** The Experimentation Table: its time is time in its menus, and its rewards come from its summary menu. */
 	EXPERIMENTS("Experiments"),
 	/** Dragon fights: its time is the fight, and what is picked up during and just after one is its own. */
-	DRAGONS("Dragon");
+	DRAGONS("Dragon"),
+	/** Diana's Mythological Ritual: hunting burrows in the Hub, told by the Diana module; what lands meanwhile is its own. */
+	DIANA("Diana");
 
 	/** Every activity, made once: {@link #values()} copies the array on every call, and the tick asks for it every tick. */
 	private static final ProfitActivity[] ALL = values();
@@ -53,76 +57,38 @@ public enum ProfitActivity {
 		return lastSeen;
 	}
 
-	/** Area the activity was last done in: the mines count as one area (Dwarven Mines, tunnels, mineshafts, hollows), the Garden as one, otherwise the island. */
-	private String workArea = "";
+	/** How long its panels stay after its last action: the tracker's "Stays after activity", 1 min until its panel sets it. */
+	private java.util.function.LongSupplier stay = () -> 60_000L;
+	/** Whether the world changed since its last action: its panels then stay hidden until it happens again. */
+	private boolean leftWorld;
 
-	private String areaHere() {
-		return switch (this) {
-			case MINING, CORPSES -> SkyBlockArea.inMines() ? "mines" : SkyBlockArea.island();
-			case FARMING -> SkyBlockArea.inGarden() ? "garden" : SkyBlockArea.island();
-			case SLAYER, FISHING, EXPERIMENTS, DRAGONS -> SkyBlockArea.island();
-		};
-	}
-
-	/** @return how long the activity's panels stay while idle but still in the area: AFK in the mines still counts as mining */
-	private long idleLimit() {
-		return switch (this) {
-			case MINING, FARMING, CORPSES -> 30 * 60_000L;
-			case SLAYER, FISHING, EXPERIMENTS, DRAGONS -> 10 * 60_000L;
-		};
+	/** Takes how long this activity's panels stay after its last action from its tracker's setting. */
+	public void stayAfter(java.util.function.LongSupplier stay) {
+		this.stay = stay;
 	}
 
 	/**
-	 * @return whether this activity's panels should show: while it happens, and afterwards as long as the player stays in its area. Leaving the area
-	 *         (warping to the hub) or the world ends it immediately, as does starting another activity; idling for a long time ends it too. So all
-	 *         panels of one activity appear and disappear together, and none vanishes while the player stands still briefly in the mining lobby.
+	 * @return whether this activity's panels should show: while it happens and for its "Stays after activity" time after the last action, not after
+	 *         a world change until it happens again. All panels of one activity appear and disappear together.
 	 */
 	public boolean engaged() {
 		return engaged;
 	}
 
-	/** {@link #engaged()} as computed in the last tick: many panels query it every frame, and the area check is many string comparisons. */
+	/** {@link #engaged()} as computed in the last tick: many panels query it every frame. */
 	private boolean engaged;
 
-	private boolean workOutEngaged() {
-		if (now) {
-			return true;
-		}
-		long since = System.currentTimeMillis() - lastSeen;
-		if (lastSeen == 0 || since > idleLimit()) {
-			return false;
-		}
-		if (!SkyBlock.inSkyBlock()) {
-			return false;
-		}
-		String island = SkyBlockArea.island();
-		// between two worlds the island is briefly unknown: that is not leaving
-		if (island.isEmpty()) {
-			return true;
-		}
-		// worked there earlier, by an older version or just before the island was known
-		if ((this == MINING || this == CORPSES) && !SkyBlockIsland.miningHappensOn(island)) {
-			return false;
-		}
-		if (!areaHere().equals(workArea)) {
-			return false;
-		}
-		// another activity started here (fishing in the mines) takes over after a moment
-		for (ProfitActivity other : ALL) {
-			// corpses are looted while mining, in the same place: neither replaces the other
-			if (other == CORPSES || other == EXPERIMENTS || other == DRAGONS || this == CORPSES && other == MINING) {
-				continue;
-			}
-			if (other != this && other.now && (since > 60_000L || this == SLAYER)) {
-				return false;
-			}
-		}
-		return true;
+	boolean workOutEngaged(long now) {
+		return !leftWorld && (this.now || lastSeen > 0 && now - lastSeen < stay.getAsLong());
 	}
 
 	// ------------------------------------------------------------------------------------------------ player input
 
 	private static long lastSwing;
+	/** When a block was last being broken (the game's own breaking state): what mining is, rather than a swing at the air. */
+	private static long lastBreak;
+	/** How long mining counts after the last block broken or ability used, so it does not flicker between blocks. */
+	private static final long MINING_WINDOW_MILLIS = 15_000L;
 	private static long lastMove;
 	private static double lastX;
 	private static double lastY;
@@ -133,10 +99,6 @@ public enum ProfitActivity {
 	/** @return whether the player did anything in the last two minutes; an AFK player does not count as active */
 	public static boolean awake() {
 		return System.currentTimeMillis() - lastMove < 120_000L;
-	}
-
-	private static boolean swingingRecently() {
-		return System.currentTimeMillis() - lastSwing < 15_000L;
 	}
 
 	private static String heldId(Minecraft client) {
@@ -159,7 +121,7 @@ public enum ProfitActivity {
 	}
 
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(ProfitActivity::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("activities").tick(ProfitActivity::tick));
 	}
 
 	/** The last level, and until when a level change is in progress. */
@@ -179,8 +141,10 @@ public enum ProfitActivity {
 		if (client.level != lastLevel) {
 			lastLevel = client.level;
 			changingUntil = now + 8000L;
+			// a warp, a lobby switch, another server: every tracker's panels hide at once, until its activity happens in the new place
+			worldChanged(now);
 		}
-		// keep everything as it was until the new world is known
+		// nothing is told until the new world is known
 		if (client.level != null && changingWorld()) {
 			return;
 		}
@@ -195,8 +159,22 @@ public enum ProfitActivity {
 			see(client, now);
 		} finally {
 			for (ProfitActivity activity : ALL) {
-				activity.engaged = activity.workOutEngaged();
+				activity.engaged = activity.workOutEngaged(now);
 			}
+		}
+	}
+
+	/** When the world last changed: an action before it keeps counting gains for a while, but shows no panel in the new world. */
+	private static long worldChangedAt;
+
+	static void worldChanged(long now) {
+		worldChangedAt = now;
+		// the line stayed in the old world: its going is no reel
+		hadLine = false;
+		for (ProfitActivity activity : ALL) {
+			activity.now = false;
+			activity.engaged = false;
+			activity.leftWorld = true;
 		}
 	}
 
@@ -216,47 +194,26 @@ public enum ProfitActivity {
 			lastPitch = client.player.getXRot();
 		}
 		String held = heldId(client);
-		boolean swinging = swingingRecently();
-		// pickaxe abilities (Pickobulus is thrown and breaks blocks without a swing) are a right click with the pickaxe
-		if (miningTool(held) && client.options.keyUse.isDown()) {
-			lastAbility = now;
-		}
-		// only while blocks are broken with the tool: holding it, or being on the island, is not mining
-		// nothing is mined in the Garden or on the private island: swinging a pickaxe there is not mining
-		boolean mining = miningTool(held) && (swinging || now - lastAbility < 15_000L) && !SkyBlockArea.inGarden() && SkyBlockIsland.miningHappensOn(SkyBlockArea.island());
-		// farming only happens in the Garden: swinging a farming tool elsewhere (fighting with a dicer in hand) is not farming
-		boolean farming = farmingTool(held) && swinging && SkyBlockArea.inGarden();
-		// An active quest alone is not slaying: only a progressing quest (a quest mob killed in the last half minute), a spawned boss, or one just
-		// slain. And not while breaking blocks with a mining or farming tool.
-		boolean quest = SkyBlockArea.slayerQuest();
-		// "Boss slain!" stays on the scoreboard until the quest is turned in: only its first minute counts as slaying, otherwise it would keep itself active forever
-		boolean slain = SkyBlockArea.bossSlain();
-		if (slain && slainAt == 0) {
-			slainAt = now;
-		} else if (!slain) {
-			slainAt = 0;
-		}
-		boolean fighting = quest && (SkyBlockArea.slayerProgressWithin(30_000L) || SkyBlockArea.slayerBossUp())
-			|| slain && now - slainAt < 60_000L;
-		// an active quest while mining or farming (its boss is not being fought) is not slaying
-		boolean slayer = fighting && !mining && !farming && !MINING.within(30_000L) && !FARMING.within(30_000L);
-		// fishing: a line cast with a real rod, or one cast in the last half minute; the time between casts and the fight with the catch still count as fishing
-		if (client.player.fishing != null && FishingRods.holding(client.player.getMainHandItem())) {
-			lastCast = now;
-		}
-		boolean fishing = now - lastCast < 30_000L && !mining && !farming;
-		set(MINING, mining && awake(), now);
-		set(FARMING, farming && awake(), now);
-		set(SLAYER, slayer && awake(), now);
-		set(FISHING, fishing && awake(), now);
-		set(CORPSES, SkyBlockArea.inMineshaft() && awake(), now);
-		set(EXPERIMENTS, experimentsNow && awake(), now);
-		set(DRAGONS, dragonFightNow, now);
+		boolean breaking = client.gameMode != null && client.gameMode.isDestroying();
+		boolean mining = mining(held, breaking, client.options.keyUse.isDown(), SkyBlockArea.inMines(), SkyBlockArea.inGarden(), now);
+		boolean farming = farming(held, breaking, SkyBlockArea.inGarden(), now);
+		boolean slayer = slaying(SkyBlockArea.slayerQuest(), SkyBlockArea.slayerProgressWithin(30_000L) || SkyBlockArea.slayerBossUp(), SkyBlockArea.bossSlain(),
+			mining, farming, now);
+		boolean fishing = fishing(client.player.fishing != null, FishingRods.holding(client.player.getMainHandItem()), mining, farming, now);
+		set(MINING, mining && awake(), now, Math.max(lastBreak, lastAbility));
+		set(FARMING, farming && awake(), now, lastCrop);
+		set(SLAYER, slayer && awake(), now, now);
+		set(FISHING, fishing && awake(), now, lastCast);
+		set(CORPSES, SkyBlockArea.inMineshaft() && awake(), now, now);
+		set(EXPERIMENTS, experimentsNow && awake(), now, now);
+		set(DRAGONS, dragonFightNow, now, now);
+		set(DIANA, dianaNow && awake(), now, now);
 	}
 
 	/** Told by the trackers that see them: a menu of the table is open, a dragon fight is on. */
 	private static boolean experimentsNow;
 	private static boolean dragonFightNow;
+	private static boolean dianaNow;
 
 	public static void experiments(boolean now) {
 		experimentsNow = now;
@@ -266,7 +223,84 @@ public enum ProfitActivity {
 		dragonFightNow = now;
 	}
 
+	/** Told by the Diana module: the player hunts burrows in the Hub during the ritual. */
+	public static void diana(boolean now) {
+		dianaNow = now;
+	}
+
 	private static long lastCast;
+	private static boolean hadLine;
+	/** When the farming tool last counted a crop or broke a block. */
+	private static long lastCrop;
+	/** How long farming counts after the last crop, so it does not flicker between rows. */
+	private static final long FARMING_WINDOW_MILLIS = 15_000L;
+
+	/**
+	 * @param breaking whether the game breaks a block now
+	 * @param useKey   whether the use key is down: a pickaxe ability (Pickobulus is thrown and breaks blocks without a swing)
+	 * @return whether the player mines: blocks broken with a mining tool, or its ability used, within the last moments, on a mining island only;
+	 *         holding it, swinging it at the air, or a pickaxe in the Hub, on the private island, in the Garden or in a dungeon is not mining
+	 *         (2026-11-28)
+	 */
+	static boolean mining(String held, boolean breaking, boolean useKey, boolean inMines, boolean inGarden, long now) {
+		if (breaking) {
+			lastBreak = now;
+		}
+		if (miningTool(held) && useKey) {
+			lastAbility = now;
+		}
+		return miningTool(held) && (now - lastBreak < MINING_WINDOW_MILLIS || now - lastAbility < MINING_WINDOW_MILLIS) && inMines && !inGarden;
+	}
+
+	/**
+	 * @param progressing whether a quest mob was killed in the last half minute or the boss is up
+	 * @return whether the player slays: an active quest alone is not slaying, only a progressing quest, a spawned boss or one just slain ("Boss
+	 *         slain!" stays on the scoreboard until the quest is turned in: only its first minute counts, or it would keep itself active forever);
+	 *         and not while breaking blocks with a mining or farming tool
+	 */
+	static boolean slaying(boolean quest, boolean progressing, boolean slain, boolean mining, boolean farming, long now) {
+		if (slain && slainAt == 0) {
+			slainAt = now;
+		} else if (!slain) {
+			slainAt = 0;
+		}
+		boolean fighting = quest && progressing || slain && now - slainAt < 60_000L;
+		return fighting && !mining && !farming && !MINING.within(30_000L) && !FARMING.within(30_000L);
+	}
+
+	/**
+	 * @return whether the player fishes: a cast or a reel with a real rod (the line appearing or going) within the last half minute; the wait for a
+	 *         bite between them still counts. A line left out alone is no action, so an idle player stops fishing
+	 */
+	static boolean fishing(boolean lineOut, boolean rodHeld, boolean mining, boolean farming, long now) {
+		if (lineOut != hadLine && rodHeld) {
+			lastCast = now;
+		}
+		hadLine = lineOut;
+		return now - lastCast < 30_000L && !mining && !farming;
+	}
+
+	/** The farming tool counted crops: a block broken, which is farming. */
+	static void cropCounted(long now) {
+		lastCrop = now;
+	}
+
+	/**
+	 * @param held       the held item's id
+	 * @param destroying whether the game breaks a block now (crops break at once, so mostly the tool's counter tells it, see {@link CropCounter})
+	 * @return whether the player farms: a farming tool in hand that counted a crop or broke a block within the last moments, in the Garden
+	 */
+	static boolean farming(String held, boolean destroying, boolean inGarden, long now) {
+		if (farmingTool(held) && destroying) {
+			lastCrop = now;
+		}
+		return farmingTool(held) && now - lastCrop < FARMING_WINDOW_MILLIS && inGarden;
+	}
+
+	/** @return when a farming tool last counted a crop or broke a block */
+	static long lastCrop() {
+		return lastCrop;
+	}
 	/** When "Boss slain!" first appeared on the scoreboard; 0 while it is not shown. */
 	private static long slainAt;
 
@@ -291,13 +325,26 @@ public enum ProfitActivity {
 		lastAbility = System.currentTimeMillis();
 	}
 
-	private static void set(ProfitActivity activity, boolean on, long now) {
+	/** Forgets every activity and every action seen, as at the start of the game (for tests). */
+	static void forget() {
+		for (ProfitActivity activity : ALL) {
+			activity.now = false;
+			activity.engaged = false;
+			activity.leftWorld = false;
+			activity.lastSeen = 0;
+		}
+		worldChangedAt = 0;
+		lastSwing = lastBreak = lastAbility = lastCrop = lastCast = slainAt = 0;
+		hadLine = false;
+	}
+
+	/** @param actedAt when the player last did what makes it happen */
+	static void set(ProfitActivity activity, boolean on, long now, long actedAt) {
 		activity.now = on;
 		if (on) {
 			activity.lastSeen = now;
-			String area = activity.areaHere();
-			if (!area.isEmpty()) {
-				activity.workArea = area;
+			if (actedAt >= worldChangedAt) {
+				activity.leftWorld = false;
 			}
 		}
 	}

@@ -1,0 +1,20 @@
+{
+  "_about": "The Sphinx's riddles and their right answers, for the Diana Sphinx helper. From SkyHanni-REPO (constants/events/Diana.json, sphinx_questions), MIT, Copyright (c) 2022 hannibal2; its license is LICENSE-skyhanni-repo.txt beside the sea creatures. Our own format: one entry per riddle.",
+  "riddles": [
+    {"question": "How do you obtain the Dark Purple Dye?", "answer": "Dark Auction"},
+    {"question": "How many floors are there in The Catacombs?", "answer": "7"},
+    {"question": "What does Junker Joel collect?", "answer": "Junk"},
+    {"question": "What is the first type of slayer Maddox offers?", "answer": "Zombie"},
+    {"question": "What item do you use to kill Pests?", "answer": "Vacuum"},
+    {"question": "What type of mob is exclusive to the Fishing Festival?", "answer": "Shark"},
+    {"question": "Where is Trevor the Trapper found?", "answer": "Mushroom Desert"},
+    {"question": "Where is the Titanoboa found?", "answer": "Backwater Bayou"},
+    {"question": "Which item rarity comes after Mythic?", "answer": "Divine"},
+    {"question": "Which of these is NOT a pet?", "answer": "Slime"},
+    {"question": "Which of these is NOT a type of Gemstone?", "answer": "Prismite"},
+    {"question": "Which type of Gemstone has the lowest Breaking Power?", "answer": "Ruby"},
+    {"question": "Who helps you apply Rod Parts?", "answer": "Roddy"},
+    {"question": "Who owns the Gold Essence Shop?", "answer": "Marigold"},
+    {"question": "Who runs the Chocolate Factory?", "answer": "Hoppity"}
+  ]
+}

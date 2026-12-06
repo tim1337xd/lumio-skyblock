@@ -10,6 +10,8 @@ import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.skyblock.data.ItemHoldings;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
 import dev.tim1337.lumio.skyblock.data.ItemTypes;
+import dev.tim1337.lumio.skyblock.data.NumberTexts;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -31,7 +33,7 @@ import java.util.Set;
  * are then away. At the top the item with its name in its rarity color, its rarity and type, back, pin and close, and one number below: the lowest
  * BIN (or the Bazaar's buy price). Then tabs: Recipe and the other ways to make it (forge, shops, trades, Kat), Market, Drops (who drops it) and
  * what it is used in; a mob has its drops, an NPC what it sells. It opens on Recipe when there is one, else on its first tab. At the bottom the
- * action bar: Quick craft, the market and Wiki.
+ * action bar: Quick craft (with how many ingredients are missing and what they cost at the prices already known), the market and Wiki.
  * <p>
  * An entry clicked in the window opens in the same window, at the same place; Back, Esc and Backspace go back step by step to the inventory. A tab
  * without data is left out. Everything shown is worked out when the item opens and again once a second, never per frame. Quick craft only opens
@@ -86,6 +88,10 @@ final class ItemDetailView {
 	private final ItemWindowHits hits = new ItemWindowHits();
 	private final ItemWindowMarket market = new ItemWindowMarket();
 	private final ItemWindowActions actions = new ItemWindowActions();
+	/** The open tab's list, when it does not fit: the ingredients, a list, what it is used in, the market's rows. */
+	private final ItemWindowScroll scroll = new ItemWindowScroll();
+	/** The ingredient under the mouse last frame, in the list or the grid: its row and its cells light up together. */
+	private String lit;
 	private final List<int[]> tabBoxes = new ArrayList<>();
 	private String id;
 	private ItemTabs.Kind wantedTab;
@@ -108,7 +114,9 @@ final class ItemDetailView {
 	private final List<String> usedIn = new ArrayList<>();
 	private final List<ItemWindowBodies.Row> rows = new ArrayList<>();
 	private String rowsNote = "";
-	private int missingCount;
+	/** What the shown recipe's ingredients cost, in the order of needs, and what is missing of it together. */
+	private final List<RecipeCost.Part> costs = new ArrayList<>();
+	private RecipeCost.Total missing = RecipeCost.total(List.of());
 	private String wiki = "";
 	// last drawn boxes, for clicks
 	private final int[] backButton = new int[4];
@@ -150,12 +158,15 @@ final class ItemDetailView {
 		tab = 0;
 		page = 0;
 		refreshedAt = 0L;
+		scroll.reset();
+		lit = null;
 	}
 
 	/** Shows a tab of the open item, if it has it. */
 	void showTab(ItemTabs.Kind kind) {
 		wantedTab = kind;
 		refreshedAt = 0L;
+		scroll.reset();
 	}
 
 	/** Goes back a step: to the item shown before, or to the inventory. */
@@ -172,6 +183,29 @@ final class ItemDetailView {
 		id = null;
 		back.clear();
 		feature.showSlots();
+	}
+
+	/** @return the window's least height: its header, price, tabs, a recipe with two rows of ingredients and the action bar all fit */
+	static int leastHeight() {
+		return PAD + HEADER + TOP_GAP + PRICE_ROW + TOP_GAP + TABS + 1 + BODY_GAP + ItemWindowBodies.RECIPE_LEAST + BODY_GAP + ItemWindowActions.HEIGHT + PAD;
+	}
+
+	/** @return whether a point is on the window's header, where it is held to move it (its buttons stay buttons: see {@link #onControl}) */
+	boolean onHeader(double x, double y) {
+		return id != null && box[2] > 0 && x >= box[0] && x < box[0] + box[2] && y >= box[1] && y < box[1] + PAD + HEADER;
+	}
+
+	/**
+	 * The wheel over the window: the open tab's list scrolls when the mouse is on it.
+	 *
+	 * @return whether the window takes the wheel (always while the mouse is on it, so nothing behind it scrolls)
+	 */
+	boolean scroll(double x, double y, double amount) {
+		if (id == null || !PanelKit.inside(box, x, y)) {
+			return false;
+		}
+		scroll.scroll(x, y, amount);
+		return true;
 	}
 
 	/** @return whether a point is on the window or on the inventory's place */
@@ -311,8 +345,9 @@ final class ItemDetailView {
 	/** The ingredients of a recipe, added up over its slots, with how many the player has. */
 	private void readNeeds(ItemRepo.Recipe recipe) {
 		needs.clear();
-		missingCount = 0;
+		costs.clear();
 		if (recipe == null) {
+			missing = RecipeCost.total(costs);
 			return;
 		}
 		Map<String, Long> wanted = new LinkedHashMap<>();
@@ -323,14 +358,27 @@ final class ItemDetailView {
 		}
 		for (Map.Entry<String, Long> want : wanted.entrySet()) {
 			ItemRepo.Entry ingredient = ItemRepo.get(want.getKey());
-			int color = ingredient == null ? HudTheme.text() : ingredient.rarityColor();
+			int color = ingredient == null ? HudTheme.text() : Rarity.shown(ingredient.rarityColor());
 			ItemWindowBodies.Need need = new ItemWindowBodies.Need(want.getKey(), ItemWindowBodies.nameOf(want.getKey()), color, want.getValue(),
 				ItemHoldings.count(want.getKey()));
 			needs.add(need);
-			if (!need.enough()) {
-				missingCount++;
+			// at its buy price, also when it has a recipe itself; only prices already here, so nothing is asked for
+			costs.add(new RecipeCost.Part(need.name(), need.need(), need.have(), SkyBlockPrices.knownPrice(SkyBlockPrices.priceIdOfListed(need.id()))));
+		}
+		missing = RecipeCost.total(costs);
+	}
+
+	/** @return what an ingredient of the recipe the window shows costs, or null for an item that is none (or while no recipe shows) */
+	RecipeCost.Part costOf(String ingredientId) {
+		if (id == null || ingredientId == null || !recipeTab()) {
+			return null;
+		}
+		for (int i = 0; i < needs.size(); i++) {
+			if (needs.get(i).id().equals(ingredientId)) {
+				return costs.get(i);
 			}
 		}
+		return null;
 	}
 
 	/** @return what a recipe costs in coins at the prices known, 0 without one */
@@ -400,18 +448,19 @@ final class ItemDetailView {
 				top = drawTabs(ui, left, width, top, mouseX, mouseY);
 				drawBody(ui, graphics, left, width, top + BODY_GAP, actionsTop - BODY_GAP, mouseX, mouseY);
 			}
-			actions.draw(ui, left, width, actionsTop, !source, feature.canQuickCraft(id), missingCount, source ? MarketSearch.Market.NONE : market.market(),
-				!wiki.isEmpty(), mouseX, mouseY);
+			actions.draw(ui, left, width, actionsTop, !source, feature.canQuickCraft(id), missing, source ? MarketSearch.Market.NONE : market.market(),
+				!wiki.isEmpty(), graphics, mouseX, mouseY);
 		} finally {
 			Draw.setAlpha(alphaBefore);
 		}
 		String under = hits.at(mouseX, mouseY);
+		lit = under;
 		return under == null ? null : ItemRepo.get(under);
 	}
 
 	/** The item on a soft glow in its rarity color, its name, rarity and type; back, pin and close. @return the y below it */
 	private int drawHeader(Canvas ui, GuiGraphicsExtractor graphics, int left, int width, int y, int mouseX, int mouseY) {
-		int rarity = entry == null ? HudTheme.text() : entry.rarityColor();
+		int rarity = entry == null ? HudTheme.text() : Rarity.shown(entry.rarityColor());
 		int x = left;
 		place(backButton, x, y + (HEADER - BUTTON) / 2, BUTTON, BUTTON);
 		iconButton(ui, backButton, "chevron", true, mouseX, mouseY);
@@ -573,23 +622,32 @@ final class ItemDetailView {
 		ItemTabs.Kind kind = currentKind();
 		if (kind == ItemTabs.Kind.MARKET) {
 			pages = 1;
-			market.draw(ui, left, width, top, bottom, mouseX, mouseY);
+			market.draw(ui, left, width, top, bottom, scroll, mouseX, mouseY);
 		} else if (kind == ItemTabs.Kind.USED_IN) {
-			pages = ItemWindowBodies.usedIn(ui, graphics, usedIn, page, left, width, top, bottom, hits, mouseX, mouseY);
+			pages = 1;
+			ItemWindowBodies.usedIn(ui, graphics, usedIn, left, width, top, bottom, hits, scroll, mouseX, mouseY);
 		} else if (recipeTab()) {
 			pages = shownRecipes().size();
 			ItemRepo.Recipe shown = shownRecipe();
 			if (shown != null) {
-				ItemWindowBodies.recipe(ui, graphics, shown, needs, left, width, top, bottom, hits, sourceLink, mouseX, mouseY);
+				ItemWindowBodies.recipe(ui, graphics, shown, needs, left, width, top, bottom, hits, sourceLink, lit, scroll, mouseX, mouseY);
 			}
 		} else {
-			pages = ItemWindowBodies.rows(ui, graphics, rows, rowsNote, page, left, width, top, bottom, hits, mouseX, mouseY);
+			pages = 1;
+			ItemWindowBodies.rows(ui, graphics, rows, rowsNote, left, width, top, bottom, hits, scroll, mouseX, mouseY);
 		}
 		page = Math.floorMod(page, Math.max(1, pages));
 	}
 
+	/** The prices' texts, kept by their values: the pinned items, hover cards and the pickup log write them every frame. */
+	private static final NumberTexts PRICES = new NumberTexts(bits -> coinsNow(Double.longBitsToDouble(bits)));
+
 	/** @return a compact but clear price: 856, 1.4k, 12.5k, 4.75M, 1.2B */
 	static String coins(double value) {
+		return PRICES.of(Double.doubleToRawLongBits(value));
+	}
+
+	private static String coinsNow(double value) {
 		if (value < 1_000) {
 			return String.valueOf(Math.round(value));
 		}
@@ -641,6 +699,7 @@ final class ItemDetailView {
 		} else if (PanelKit.inside(prevPage, mouseX, mouseY) || PanelKit.inside(nextPage, mouseX, mouseY)) {
 			page = ItemTabs.stepped(page, PanelKit.inside(prevPage, mouseX, mouseY) ? -1 : 1, pages);
 			refreshedAt = 0L;
+			scroll.reset();
 		} else if (market.onMarket(mouseX, mouseY)) {
 			feature.openMarket(id);
 		} else if (market.onLink(mouseX, mouseY)) {
@@ -665,6 +724,7 @@ final class ItemDetailView {
 				tab = i;
 				page = 0;
 				refreshedAt = 0L;
+				scroll.reset();
 				return true;
 			}
 		}

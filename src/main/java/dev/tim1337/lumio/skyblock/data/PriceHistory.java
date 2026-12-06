@@ -11,7 +11,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -167,7 +166,7 @@ public final class PriceHistory {
 		}
 		loading = true;
 		WRITER.execute(() -> {
-			Map<String, Series> read = read();
+			Map<String, Series> read = read(ModFiles.file(FILE));
 			synchronized (PriceHistory.class) {
 				read.forEach(ITEMS::putIfAbsent);
 				trim();
@@ -177,14 +176,11 @@ public final class PriceHistory {
 	}
 
 	/** @return the series the file holds, by item id; empty without a file or with a broken one */
-	private static Map<String, Series> read() {
+	static Map<String, Series> read(Path file) {
 		Map<String, Series> read = new LinkedHashMap<>();
-		try {
-			Path file = ModFiles.file(FILE);
-			if (!Files.isRegularFile(file) || Files.size(file) > MOST_FILE_BYTES) {
-				return read;
-			}
-			JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+		// what was read before a broken entry stays
+		DataFiles.read(file, MOST_FILE_BYTES, text -> {
+			JsonObject root = JsonParser.parseString(text).getAsJsonObject();
 			for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
 				JsonObject item = entry.getValue().getAsJsonObject();
 				List<Double> points = new ArrayList<>();
@@ -202,9 +198,8 @@ public final class PriceHistory {
 				}
 				read.put(entry.getKey(), new Series(points, new long[]{item.get("at").getAsLong()}, times));
 			}
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the kept prices", e);
-		}
+			return read;
+		});
 		return read;
 	}
 
@@ -221,12 +216,14 @@ public final class PriceHistory {
 			item.addProperty("at", entry.getValue().lastAt()[0]);
 			root.add(entry.getKey(), item);
 		}
-		WRITER.execute(() -> {
-			try {
-				ModFiles.writeAtomically(ModFiles.file(FILE), new Gson().toJson(root));
-			} catch (IOException e) {
-				Logs.warn("Could not keep the prices", e);
-			}
-		});
+		WRITER.execute(() -> write(ModFiles.file(FILE), new Gson().toJson(root)));
+	}
+
+	static void write(Path file, String text) {
+		try {
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not keep the prices", e);
+		}
 	}
 }

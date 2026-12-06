@@ -2,6 +2,8 @@ package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.TooltipLine;
 import dev.tim1337.lumio.api.TooltipLineProvider;
+import dev.tim1337.lumio.api.experimental.draw.PanelKit;
+import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.util.KeyNames;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
@@ -22,7 +24,7 @@ import java.util.List;
 
 /**
  * What hovering an item in the item search's panels shows: the item's real tooltip, as the game draws it, with the item search's own lines added
- * at its end (the price, how many the player has and where, and the keys), the compact card of before, or nothing. The game's lines are never
+ * at its end (the price, for an ingredient of the recipe the item window shows what the recipe's amount and the missing part cost, and the keys), the compact card of before, or nothing. The game's lines are never
  * touched: the added ones go into Lumio's separate block, like every added line.
  */
 public final class ItemSearchHover implements TooltipLineProvider {
@@ -47,18 +49,27 @@ public final class ItemSearchHover implements TooltipLineProvider {
 	private static final long HOVER_MILLIS = 500L;
 	static final String CLICK = "Click";
 	static final String SEPARATOR = " · ";
+	static final String NEEDED = "Needed ×";
+	static final String MISSING = "Missing ×";
+	static final String ENOUGH = "You have enough";
 
 	private final ItemListFeature feature;
 	private ItemRepo.Entry hovered;
 	private long hoveredAt;
+	private RecipeCost.Part hoveredCost;
 
 	ItemSearchHover(ItemListFeature feature) {
 		this.feature = feature;
 	}
 
-	/** An item of the panels is under the mouse this frame, with its tooltip showing. */
-	void hover(ItemRepo.Entry entry) {
+	/**
+	 * An item of the panels is under the mouse this frame, with its tooltip showing.
+	 *
+	 * @param cost what it costs as an ingredient of the recipe the item window shows, or null when it is none
+	 */
+	void hover(ItemRepo.Entry entry, RecipeCost.Part cost) {
 		hovered = entry;
+		hoveredCost = cost;
 		hoveredAt = System.currentTimeMillis();
 	}
 
@@ -69,6 +80,7 @@ public final class ItemSearchHover implements TooltipLineProvider {
 		if (entry == null || System.currentTimeMillis() - hoveredAt > HOVER_MILLIS || entry.stack() != stack) {
 			return;
 		}
+		RecipeCost.Part cost = hoveredCost;
 		String priceLabel = "";
 		String price = "";
 		// the tooltip's own price lines say it already while they are on
@@ -86,7 +98,12 @@ public final class ItemSearchHover implements TooltipLineProvider {
 		if (MarketSearch.of(entry.id) != MarketSearch.Market.NONE) {
 			addKey(keys, feature.marketKey(), "Market");
 		}
-		lines.addAll(lines(priceLabel, price, keys));
+		List<TooltipLine> added = lines(priceLabel, price, keys);
+		if (cost != null && feature.pricesOnHover()) {
+			// under the price of one, before the keys
+			added.addAll(price.isEmpty() ? 0 : 1, recipeLines(cost));
+		}
+		lines.addAll(added);
 	}
 
 	/**
@@ -132,5 +149,25 @@ public final class ItemSearchHover implements TooltipLineProvider {
 			lines.add(TooltipLine.footnote(String.join(SEPARATOR, keys)));
 		}
 		return lines;
+	}
+
+	/**
+	 * The lines of an ingredient for the recipe the item window shows: what the amount the recipe needs costs, then what the missing part costs
+	 * while the player has some but not all, or "You have enough" in green. With none at all the missing part is the whole amount, which the
+	 * first line says already. A price not known is a dash.
+	 */
+	static List<TooltipLine> recipeLines(RecipeCost.Part cost) {
+		List<TooltipLine> lines = new ArrayList<>();
+		lines.add(TooltipLine.row(NEEDED + PanelKit.count(cost.need()), coinsOrDash(cost.priced(), cost.neededCost()), ""));
+		if (cost.enough()) {
+			lines.add(new TooltipLine(TooltipLine.Kind.ROW, "", ENOUGH, "", SystemColors.GREEN_RGB));
+		} else if (cost.partly()) {
+			lines.add(TooltipLine.row(MISSING + PanelKit.count(cost.missing()), coinsOrDash(cost.priced(), cost.missingCost()), ""));
+		}
+		return lines;
+	}
+
+	private static String coinsOrDash(boolean priced, double value) {
+		return priced ? ItemDetailView.coins(value) : TooltipLine.MISSING;
 	}
 }

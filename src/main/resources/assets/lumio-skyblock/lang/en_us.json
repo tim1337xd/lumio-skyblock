@@ -2,7 +2,7 @@
 	"key.category.lumio-skyblock.dungeons": "Lumio: Dungeons",
 	"key.lumio-skyblock.dungeon_waypoint_remove": "Remove the dungeon waypoint you look at",
 	"key.lumio-skyblock.dungeon_requeue_cancel": "Cancel requeue",
-	"key.lumio-skyblock.dungeon_wrong_click_override": "Let wrong clicks through",
+	"key.lumio-skyblock.dungeon_wrong_click_override": "Allow wrong clicks",
 	"key.lumio-skyblock.dungeon_class_ability": "Class ability",
 	"key.lumio-skyblock.dungeon_ultimate": "Ultimate (in a dungeon)",
 	"key.lumio-skyblock.storage_preview": "Open storage preview",
@@ -37,7 +37,7 @@
 	"key.category.lumio-skyblock.slot_binds": "Lumio: Slot binds",
 	"key.lumio-skyblock.slot_bind": "Bind slots",
 	"key.lumio-skyblock.mouse_lock": "Lock the mouse",
-	"key.lumio-skyblock.item_list_toggle": "Show / hide the item list",
+	"key.lumio-skyblock.item_list_toggle": "Item list on / off",
 	"key.lumio-skyblock.item_list_recipe": "Recipes of the item",
 	"key.lumio-skyblock.item_list_usage": "Uses of the item",
 	"key.lumio-skyblock.item_list_favorite": "Favorite item",
@@ -48,5 +48,8 @@
 	"key.category.lumio-skyblock.mining": "Lumio: Mining",
 	"key.lumio-skyblock.hollows_share": "Share a Hollows place",
 	"key.category.lumio-skyblock.inventory_buttons": "Lumio: Inventory Buttons",
-	"key.lumio-skyblock.inventory_buttons_editor": "Edit inventory buttons"
+	"key.lumio-skyblock.inventory_buttons_editor": "Edit inventory buttons",
+	"key.category.lumio-skyblock.diana": "Lumio: Diana",
+	"key.lumio-skyblock.diana_warp": "Use the warp hint",
+	"key.lumio-skyblock.diana_overview": "Diana overview"
 }

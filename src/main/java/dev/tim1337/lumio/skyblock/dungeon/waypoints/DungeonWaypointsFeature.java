@@ -4,9 +4,11 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.WorldLabels;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
+import dev.tim1337.lumio.api.experimental.util.Threads;
 import dev.tim1337.lumio.api.experimental.waypoint.WaypointCards;
 import dev.tim1337.lumio.api.experimental.waypoint.WaypointLook;
 import dev.tim1337.lumio.api.experimental.waypoint.WaypointStyle;
@@ -14,6 +16,7 @@ import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Toggle;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 import dev.tim1337.lumio.skyblock.dungeon.CurrentRoom;
 import dev.tim1337.lumio.skyblock.dungeon.Dungeon;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonKeys;
@@ -40,8 +43,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -49,6 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
 import java.util.regex.Matcher;
 
 /**
@@ -80,6 +82,8 @@ public class DungeonWaypointsFeature extends AddonFeature {
 	}
 
 	private static final String FILE = "dungeon_waypoints.json";
+	/** Reads and writes the file, one after the other, so the last change is the one that stays. */
+	private static final ExecutorService FILES = Threads.daemonExecutor("Lumio dungeon waypoints");
 	private static final RenderType SEE_THROUGH = RenderTypes.textSeeThrough(Identifier.fromNamespaceAndPath("lumio", "textures/white.png"));
 	private static final float FILL_OPACITY = 0.28f;
 	private static final float FILLED_OPACITY = 0.6f;
@@ -89,12 +93,11 @@ public class DungeonWaypointsFeature extends AddonFeature {
 	/** A secret counts as found when the room's count rises with the player this close to its point, in blocks. */
 	private static final double SECRET_NEAR_BLOCKS = 5.0;
 
-	/** The sheet's groups, as in the mockup: the rooms on top, then what shows, placing, the lists, and Delete apart from the rest. */
+	/** The sheet's groups, as in the mockup: the rooms on top, then what shows, placing and the lists. */
 	private static final String ROOMS = "Rooms";
 	private static final String SHOW = "Show";
 	private static final String PLACE = "Place in the room";
 	private static final String LISTS = "Import and export";
-	private static final String DELETE = "Delete";
 	/** How long Undo stays after Delete all points. */
 	private static final long UNDO_MILLIS = 15_000L;
 	private static final String[] MERGE_OR_REPLACE = {"Merge", "Replace"};
@@ -122,8 +125,6 @@ public class DungeonWaypointsFeature extends AddonFeature {
 	private final AddonSetting<Void> exportRow = add(SettingRows.buttons("export_row", Component.literal("Export"), this::exportText, false, format,
 		() -> List.of(new SettingRows.Button("Copy", SettingRows.Kind.NORMAL, this::export))),
 		LISTS);
-	private final AddonSetting<Void> deleteRow = add(SettingRows.buttons("delete_row", Component.literal("Delete all points"), this::deleteText, false, null,
-		this::deleteButtons), DELETE);
 
 	/** The points before Delete all points, while Undo is offered, and until when. */
 	private Map<String, List<DungeonWaypoint>> deleted;
@@ -154,6 +155,13 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		// the format is chosen in the Export row; kept as a setting of its own so its value stays saved
 		add(format, LISTS).visibleWhen(() -> false);
 		SettingRows.colors(types, typeColors());
+	}
+
+	/** Moves an older own look on before it is read (its two strengths became one, {@link DungeonLook#migrate}). */
+	@Override
+	public void load(com.google.gson.JsonObject json) {
+		DungeonLook.migrate(json);
+		super.load(json);
 	}
 
 	private DungeonLook addLook() {
@@ -198,28 +206,16 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		return format.get() == Format.ODIN ? "To the clipboard, to share with Odin players" : "To the clipboard, Lumio's own with titles and colors";
 	}
 
-	private String deleteText() {
-		return undoOpen() ? "Every point is gone. Undo brings them back." : "Removes every point in every room. Asks first.";
-	}
-
-	private boolean undoOpen() {
+	/** @return whether the points deleted last can still be brought back */
+	boolean undoOpen() {
 		return deleted != null && System.currentTimeMillis() - deletedAt < UNDO_MILLIS;
-	}
-
-	private List<SettingRows.Button> deleteButtons() {
-		if (undoOpen()) {
-			return List.of(new SettingRows.Button("Undo", SettingRows.Kind.NORMAL, this::undoDelete));
-		}
-		return List.of(new SettingRows.Button("Delete all points", SettingRows.Kind.DANGER, this::askDelete));
 	}
 
 	/** Starts with the add-on: loads the points, and takes the place key inside a known room. */
 	public void register() {
-		Thread loader = new Thread(this::load, "Lumio dungeon waypoints");
-		loader.setDaemon(true);
-		loader.start();
+		FILES.execute(this::load);
 		WaypointCards.claim(this::place);
-		WorldLabels.add((graphics, tracker) -> labels.draw(graphics));
+		WorldLabels.add(FeatureGuard.of(id()).hud((graphics, tracker) -> labels.draw(graphics)));
 		// Lumio's place key places and edits the points of a room too: listed here, in "Place in the room"
 		KeyMapping placeKey = WaypointCards.placeKey();
 		if (placeKey != null) {
@@ -227,7 +223,7 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		}
 		removeKey = DungeonKeys.register("dungeon_waypoint_remove");
 		addKey(removeKey, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(client -> {
 			if (DungeonKeys.presses(removeKey) > 0) {
 				removeLookedAt(client);
 			}
@@ -235,7 +231,7 @@ public class DungeonWaypointsFeature extends AddonFeature {
 				look.refresh();
 				labels.checkSight(client);
 			}
-		});
+		}));
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void left() {
@@ -267,18 +263,15 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		Minecraft client = Minecraft.getInstance();
 		if (CurrentRoom.data() == null) {
 			// in a dungeon, but the room is not known: the card says so and keeps nothing
-			client.gui.setScreen(new DungeonPointCard(null, "", "points cannot be kept here yet", null, new int[DungeonWaypoint.Type.values().length],
-				newType.get(), 0, null));
+			client.gui.setScreen(new DungeonPointCard(null, "", "points cannot be kept here yet", null, newType.get(), 0, null));
 			return true;
 		}
 		String room = CurrentRoom.name();
 		int[] at = CurrentRoom.toModel(x, y, z);
 		DungeonWaypoint existing = at(room, at);
 		List<DungeonWaypoint> roomPoints = rooms.getOrDefault(room, List.of());
-		int[] counts = new int[DungeonWaypoint.Type.values().length];
 		int foundSecrets = 0;
 		for (DungeonWaypoint point : roomPoints) {
-			counts[point.type().ordinal()]++;
 			int[] world = CurrentRoom.modelToWorld(point.x(), point.y(), point.z());
 			if (point.secret() && found.contains(BlockPos.asLong(world[0], world[1], world[2]))) {
 				foundSecrets++;
@@ -286,7 +279,8 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		}
 		String badge = roomPoints.size() + (roomPoints.size() == 1 ? " point · " : " points · ") + foundSecrets + " secrets found"
 			+ (existing != null ? " · edit mode" : "");
-		client.gui.setScreen(new DungeonPointCard(room, at[0] + " · " + at[1] + " · " + at[2], badge, existing, counts, newType.get(), existing != null ? roomPoints.indexOf(existing) + 1 : roomPoints.size() + 1,
+		client.gui.setScreen(new DungeonPointCard(room, at[0] + " · " + at[1] + " · " + at[2], badge, existing, newType.get(),
+			DungeonPointLabel.stepOf(roomPoints, existing, newType.get()),
 			new DungeonPointCard.Done() {
 				@Override
 				public void save(String title, DungeonWaypoint.Type type) {
@@ -420,7 +414,7 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		next = show.get() == Show.NEXT ? nearestOpen(points.size(), client.player.position()) : -1;
 		boolean anyThrough = false;
 		camera = cam;
-		labels.points(points, worldKeys, label.get());
+		labels.points(points, worldBoxes, label.get());
 		labels.look(look.style(), look.distance());
 		boolean anyDepth = false;
 		for (int i = 0; i < points.size(); i++) {
@@ -692,6 +686,16 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		return new java.util.TreeMap<>(rooms);
 	}
 
+	/** @return whether any room has a point */
+	boolean anyPoints() {
+		for (List<DungeonWaypoint> points : rooms.values()) {
+			if (!points.isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// ------------------------------------------------------------------------------------------------------ lists
 
 	private void importClipboard() {
@@ -737,20 +741,16 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		LumioChat.info(Component.literal("Copied " + rooms.size() + " rooms in " + format.get().label + "'s format."));
 	}
 
-	/** Asks before every point goes. */
-	private void askDelete() {
-		SettingRows.ask(new SettingRows.Question("Delete every point?", roomsText() + " · you can undo it for a moment", List.of(), 0,
-			"Delete", option -> clearAll()));
-	}
-
-	private void clearAll() {
+	/** Deletes every point of every room; {@link #undoDelete} brings them back for a moment. */
+	void clearAll() {
 		deleted = new LinkedHashMap<>(rooms);
 		deletedAt = System.currentTimeMillis();
 		rooms.clear();
 		saveSoon();
 	}
 
-	private void undoDelete() {
+	/** Brings the points deleted last back, where no new ones stand. */
+	void undoDelete() {
 		if (deleted == null) {
 			return;
 		}
@@ -759,27 +759,33 @@ public class DungeonWaypointsFeature extends AddonFeature {
 		saveSoon();
 	}
 
+	/** What the file held: the points by room, the rooms switched off, and how many points of each came from an Odin import. */
+	record Kept(Map<String, List<DungeonWaypoint>> rooms, Set<String> off, Map<String, Integer> odinCounts) {
+	}
+
 	private void load() {
-		Path file = ModFiles.file(FILE);
-		try {
-			if (Files.exists(file) && Files.size(file) <= DungeonWaypointFormat.MOST_TEXT_BYTES) {
-				String text = Files.readString(file, StandardCharsets.UTF_8);
-				Map<String, List<DungeonWaypoint>> read = DungeonWaypointFormat.read(text, CurrentRoom::shapeOf);
-				java.util.Set<String> off = DungeonWaypointFormat.offRooms(text);
-				Map<String, Integer> odinCounts = DungeonWaypointFormat.fromOdin(text);
-				Minecraft.getInstance().execute(() -> {
-					offRooms.addAll(off);
-					fromOdin.putAll(odinCounts);
-					read.forEach((room, points) -> rooms.putIfAbsent(room, new ArrayList<>(points)));
-					version++;
-					loaded = true;
-				});
-				return;
+		Kept kept = read(ModFiles.file(FILE));
+		Minecraft.getInstance().execute(() -> {
+			if (kept != null) {
+				offRooms.addAll(kept.off());
+				fromOdin.putAll(kept.odinCounts());
+				kept.rooms().forEach((room, points) -> rooms.putIfAbsent(room, new ArrayList<>(points)));
+				version++;
 			}
-		} catch (IOException e) {
-			Logs.warn("Could not read the dungeon waypoints", e);
+			loaded = true;
+		});
+	}
+
+	/** @return what the file holds, or null without one or with a broken one */
+	static Kept read(Path file) {
+		return DataFiles.read(file, DungeonWaypointFormat.MOST_TEXT_BYTES, DungeonWaypointsFeature::parse);
+	}
+
+	private static Kept parse(String text) {
+		if (DungeonWaypointFormat.parse(text) == null) {
+			throw new IllegalArgumentException("no list of dungeon waypoints");
 		}
-		Minecraft.getInstance().execute(() -> loaded = true);
+		return new Kept(DungeonWaypointFormat.read(text, CurrentRoom::shapeOf), DungeonWaypointFormat.offRooms(text), DungeonWaypointFormat.fromOdin(text));
 	}
 
 	/** Writes the points in the background, through a temporary file. */
@@ -789,12 +795,18 @@ public class DungeonWaypointsFeature extends AddonFeature {
 			return;
 		}
 		String text = DungeonWaypointFormat.write(rooms, offRooms, fromOdin);
-		Thread.ofVirtual().name("Lumio dungeon waypoints save").start(() -> {
-			try {
-				ModFiles.writeAtomically(ModFiles.file(FILE), text);
-			} catch (IOException e) {
-				Logs.warn("Could not save the dungeon waypoints", e);
-			}
-		});
+		saveLater(ModFiles.file(FILE), text);
+	}
+
+	static void saveLater(Path file, String text) {
+		FILES.execute(() -> write(file, text));
+	}
+
+	static void write(Path file, String text) {
+		try {
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not save the dungeon waypoints", e);
+		}
 	}
 }

@@ -4,7 +4,7 @@ package dev.tim1337.lumio.skyblock.dungeon.f7;
  * "Block wrong clicks" of the Floor 7 terminal and device solvers, without the game: whether a click of the player's is one the solver knows
  * to be wrong, so it is simply not sent. Only ever a "no" to the player's own click: nothing is clicked for the player and no click is turned
  * into another one. Where the solver is not sure (a menu not loaded, no solution, an unknown layout), nothing is blocked, and while the
- * player holds the override key every click goes through.
+ * player holds the override key every click goes through. The melody is never judged, neither by slot nor by its timing.
  */
 public final class WrongClicks {
 	/** How long a click that went through counts as on its way while the game has not shown it yet, in client ticks. */
@@ -27,30 +27,26 @@ public final class WrongClicks {
 	}
 
 	/**
-	 * A click on a slot of a terminal's menu.
+	 * A click on a slot of one of the five terminals that are about which slot; never the melody, which this switch does not judge at all.
 	 *
-	 * @param loaded   whether the menu's contents were read and are a terminal's (for the melody: its marked column is known)
+	 * @param loaded   whether the menu's contents were read and are a terminal's
+	 * @param solution the solution with the player's clicks on their way counted as done ({@link ClicksOnTheWay#apply}), so the order terminal's
+	 *                 number after them is the next one
 	 * @param slot     the slot clicked
 	 * @param chest    the slots of the terminal itself; a click outside of them (the player's inventory) is never blocked
-	 * @param ahead    the right clicks sent that the menu has not shown yet (the order terminal lets the number after those through)
 	 * @return whether the click is known to be wrong
 	 */
-	public static boolean terminal(boolean on, boolean holding, Terminals.Kind kind, Terminals.Solution solution, boolean loaded, int slot, int chest,
-		int ahead) {
-		if (!on || holding || kind == null || solution == null || !loaded || slot < 0 || slot >= chest) {
+	public static boolean terminal(boolean on, boolean holding, Terminals.Kind kind, Terminals.Solution solution, boolean loaded, int slot, int chest) {
+		if (!on || holding || kind == null || kind == Terminals.Kind.MELODY || solution == null || !loaded || slot < 0 || slot >= chest) {
 			return false;
-		}
-		int place = solution.place(slot);
-		if (kind == Terminals.Kind.MELODY) {
-			// the one button of the row whose pane stands in the marked column, and only while it stands there
-			return place < 0;
 		}
 		if (solution.isEmpty()) {
 			// nothing left to click, or nothing known: not ours to judge
 			return false;
 		}
+		int place = solution.place(slot);
 		if (kind == Terminals.Kind.NUMBERS) {
-			return place != ahead;
+			return place != 0;
 		}
 		return place < 0;
 	}

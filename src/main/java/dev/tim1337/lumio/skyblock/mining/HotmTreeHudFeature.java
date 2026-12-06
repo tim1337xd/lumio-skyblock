@@ -27,8 +27,8 @@ import net.minecraft.util.Mth;
  */
 public class HotmTreeHudFeature extends AddonPanel {
 	private static final int HEIGHT = PanelKit.SIMPLE_ROW;
-	/** The row's tile and the gaps around its texts, as a simple row lays them out. */
-	private static final int ROW_ROOM = 3 + 11 + 5 + 10 + 5;
+	/** The gaps after the name and after the value, as a simple row lays them out; before the name its icon (and tile), {@link PanelKit#simpleNameX}. */
+	private static final int AFTER_TEXTS = 10 + 5;
 
 	private final TextInput tree = add(make().text("hotm_tree", Component.literal("Tree"), "", false), "Show");
 
@@ -41,10 +41,13 @@ public class HotmTreeHudFeature extends AddonPanel {
 
 	public HotmTreeHudFeature() {
 		super("hotm_tree_hud", "HotM tree", "Your selected Heart of the Mountain tree.", true, Anchor.LEFT, false, 200f, 300f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.LEFT, false, 4f, 190f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 4f, 4f, 0.6f);
 		pageGroup("Panels");
 		iconRgb(SystemColors.TEAL_RGB);
 		iconName("tree");
 		summary("Your selected Heart of the Mountain tree");
+		lookIn("Look");
 		offerNoBackground();
 		tree.visibleWhen(() -> false);
 		withoutHeader();
@@ -55,18 +58,8 @@ public class HotmTreeHudFeature extends AddonPanel {
 		});
 	}
 
+	/** @return whether the panel shows; a world change hides it at once, with its activity (2026-11-28) */
 	private boolean wanted() {
-		// while changing worlds (entering a mineshaft, warping) the location is briefly unknown: keep the previous visibility
-		if (ProfitActivity.changingWorld()) {
-			return wasWanted;
-		}
-		return wasWanted = wantedNow();
-	}
-
-	/** The last visibility, kept while changing worlds. */
-	private boolean wasWanted;
-
-	private boolean wantedNow() {
 		if (!SkyBlock.inSkyBlock()) {
 			return false;
 		}
@@ -120,7 +113,7 @@ public class HotmTreeHudFeature extends AddonPanel {
 		try {
 			// one simple row, like the simple looks of the other panels
 			String value = ui.fit(value(), MOST_VALUE);
-			width = Math.round(ROW_ROOM + ui.boldWidthScaled(LABEL, PanelKit.META) + Math.max(26f, ui.boldWidthScaled(value, PanelKit.META)));
+			width = Math.round(PanelKit.simpleNameX() + AFTER_TEXTS + ui.boldWidthScaled(LABEL, PanelKit.META) + Math.max(26f, ui.boldWidthScaled(value, PanelKit.META)));
 			PanelKit.simpleRow(ui, width, 0f, hasBackground(), "tree", TILE, LABEL, -1f, 0, value, tree.get().isEmpty() ? HudTheme.secondary() : 0xFFFFFFFF);
 		} finally {
 			Draw.setAlpha(alphaBefore);

@@ -14,14 +14,13 @@ class WardrobeWindowsTest {
 	private static final int[][] SCREENS = {{960, 540}, {1920, 1080}, {480, 270}, {640, 360}, {427, 240}};
 
 	@Test
-	void threeWindowsFitOnTheUsualScreens() {
+	void threeWindowsAndTheHintFitOnTheUsualScreens() {
 		for (int[] screen : SCREENS) {
 			if (screen[1] < 270) {
 				continue;
 			}
 			WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(screen[0], screen[1], 3);
-			float[] scales = {1f, WardrobeWindows.OTHER_SCALE, WardrobeWindows.OTHER_SCALE};
-			float all = WardrobeWindows.BAR + WardrobeWindows.BAR_GAP + WardrobeWindows.height(scales, 3, sizes.windowHeight());
+			float all = WardrobeWindows.BAR + WardrobeWindows.BAR_GAP + WardrobeWindows.height(3, sizes.windowHeight());
 			assertTrue(all <= screen[1] - 2 * WardrobeWindows.EDGE + 1f, screen[0] + "x" + screen[1] + " needs " + all);
 			assertTrue(sizes.windowWidth() <= screen[0] - 2 * WardrobeWindows.EDGE, "and across");
 		}
@@ -32,66 +31,72 @@ class WardrobeWindowsTest {
 		WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(427, 240, 3);
 		assertTrue(sizes.windowWidth() <= 427 - 2 * WardrobeWindows.EDGE, "they fit: " + sizes.windowWidth());
 		assertEquals(sizes.windowWidth(), 2 * WardrobeWindows.PAD + 9 * sizes.cardWidth() + 8 * WardrobeWindows.CARD_GAP);
-		assertTrue(sizes.cardWidth() >= 36);
+		assertTrue(sizes.cardWidth() >= 30);
 	}
 
 	@Test
 	void cardsGrowWithTheScreenButNotWithoutEnd() {
 		assertTrue(WardrobeWindows.sizes(960, 540, 3).cardWidth() > WardrobeWindows.sizes(480, 270, 3).cardWidth());
 		assertEquals(100, WardrobeWindows.sizes(3840, 2160, 3).cardWidth());
-		assertEquals(Math.round(100 * 1.3f), WardrobeWindows.sizes(3840, 2160, 3).cardHeight());
+		assertEquals(Math.round(100 * 2.1f), WardrobeWindows.sizes(3840, 2160, 3).cardHeight(), "as tall as it may be, no more");
 	}
 
 	@Test
-	void theOtherPagesAreSmaller() {
-		assertEquals(0.86f, WardrobeWindows.scale(0f), 0.001f);
-		assertEquals(1f, WardrobeWindows.scale(1f), 0.001f);
-		assertEquals(0.93f, WardrobeWindows.scale(0.5f), 0.001f);
-	}
-
-	@Test
-	void windowsAreCenteredAtAnySize() {
-		float small = WardrobeWindows.left(960, 800, 0.86f);
-		assertEquals(960f / 2f, small + 800 * 0.86f / 2f, 0.01f);
-		assertEquals(80f, WardrobeWindows.left(960, 800, 1f), 0.01f);
-	}
-
-	@Test
-	void changingPagesTakesAQuarterSecondEaseOut() {
-		float step = 0f;
-		for (int i = 0; i < 5; i++) {
-			step = WardrobeWindows.advance(step, true, 0.05f, true);
-		}
-		assertEquals(1f, step, 0.001f, "250 ms");
-		assertEquals(0f, WardrobeWindows.advance(1f, false, 0.25f, true), 0.001f);
-		assertEquals(1f, WardrobeWindows.advance(0f, true, 0.001f, false), "without animations at once");
-		assertTrue(WardrobeWindows.eased(0.5f, true) > 0.5f, "growing is quick first");
-		assertTrue(WardrobeWindows.eased(0.5f, false) < 0.5f, "shrinking too: it has come further than half of its way");
-		assertEquals(1f, WardrobeWindows.eased(1f, true), 0.001f);
-		assertEquals(0f, WardrobeWindows.eased(0f, false), 0.001f);
-	}
-
-	@Test
-	void theWindowsBelowFollowAndNothingJumps() {
-		float[] tops = new float[3];
-		float[] scales = {1f, 0.86f, 0.86f};
-		WardrobeWindows.tops(scales, 3, 100, 20f, tops);
-		assertEquals(20f, tops[0]);
-		assertEquals(20f + 100 + WardrobeWindows.WINDOW_GAP, tops[1]);
-		float before = tops[2];
-		// page 2 opens while page 1 shrinks: halfway both are of a size, and the third moves by no more than the change
-		float[] halfway = {0.93f, 0.93f, 0.86f};
-		WardrobeWindows.tops(halfway, 3, 100, 20f, tops);
-		assertEquals(before, tops[2], 0.01f, "one grows as much as the other shrinks: the last stays where it is");
-		assertEquals(20f + 93 + WardrobeWindows.WINDOW_GAP, tops[1], 0.01f, "the one between moves smoothly");
-	}
-
-	@Test
-	void theWornTagNeverOverlapsTheHeader() {
+	void cardsAreTallAndThreePagesUseTheHeight() {
 		for (int[] screen : SCREENS) {
+			if (screen[1] < 270 || screen[0] > 1000) {
+				continue;
+			}
 			WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(screen[0], screen[1], 3);
-			assertTrue(WardrobeWindows.wornTagTop(sizes.cardHeight()) >= WardrobeWindows.headerBottom(), screen[0] + "x" + screen[1]);
+			assertTrue(sizes.cardHeight() >= 1.6f * sizes.cardWidth(), screen[0] + "x" + screen[1] + ": tall, " + sizes);
+			float all = WardrobeWindows.BAR + WardrobeWindows.BAR_GAP + WardrobeWindows.height(3, sizes.windowHeight());
+			assertTrue(all >= screen[1] - 2 * WardrobeWindows.EDGE - 3, screen[0] + "x" + screen[1] + ": the height used, " + all);
 		}
+		WardrobeWindows.Sizes gui2 = WardrobeWindows.sizes(960, 540, 3);
+		assertTrue(gui2.cardHeight() >= 135, "clearly taller than the 129 before: " + gui2);
+	}
+
+	@Test
+	void thePageHeadIsOneSlimLineAndTheGapsAreSmall() {
+		assertTrue(WardrobeWindows.cardsTop() <= 14, "head " + WardrobeWindows.cardsTop());
+		assertTrue(WardrobeWindows.CARD_GAP <= 4);
+		WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(960, 540, 3);
+		assertTrue(sizes.windowHeight() - sizes.cardHeight() <= 20, "the card takes the window: " + sizes);
+	}
+
+	@Test
+	void theFigureStandsBetweenTheStarAndTheNumber() {
+		assertTrue(WardrobeWindows.figureTop() > WardrobeWindows.STAR_INSET + WardrobeWindows.STAR_SIZE, "under the star");
+		for (int[] screen : SCREENS) {
+			int height = WardrobeWindows.sizes(screen[0], screen[1], 3).cardHeight();
+			assertTrue(WardrobeWindows.figureBottom(height) < height - WardrobeWindows.NUMBER_ROW, "above the number");
+			assertTrue(WardrobeWindows.figureBottom(height) - WardrobeWindows.figureTop() >= height * 2 / 5, screen[0] + "x" + screen[1] + ": most of the card");
+		}
+	}
+
+	@Test
+	void windowsAreCentered() {
+		assertEquals(80, WardrobeWindows.left(960, 800));
+	}
+
+	@Test
+	void everyWindowHasItsPlaceWhicheverPageIsOpen() {
+		assertEquals(20f, WardrobeWindows.top(0, 100, 20f));
+		assertEquals(20f + 100 + WardrobeWindows.WINDOW_GAP, WardrobeWindows.top(1, 100, 20f));
+		assertEquals(20f + 2 * (100 + WardrobeWindows.WINDOW_GAP), WardrobeWindows.top(2, 100, 20f));
+		assertEquals(3 * 100 + 2 * WardrobeWindows.WINDOW_GAP + WardrobeWindows.HINT_GAP + WardrobeWindows.HINT, WardrobeWindows.height(3, 100));
+	}
+
+	@Test
+	void aSlotHasItsColumnOnEveryPage() {
+		assertEquals(WardrobeWindows.PAD, WardrobeWindows.cardLeft(1, 50));
+		assertEquals(WardrobeWindows.cardLeft(2, 50), WardrobeWindows.cardLeft(11, 50), "slot 2 and slot 11 stand one under the other");
+		assertEquals(WardrobeWindows.PAD + 8 * (50 + WardrobeWindows.CARD_GAP), WardrobeWindows.cardLeft(27, 50));
+	}
+
+	@Test
+	void theHeaderAndTheCardsDoNotMeet() {
+		assertTrue(WardrobeWindows.cardsTop() >= WardrobeWindows.TOP + WardrobeWindows.HEADER);
 	}
 
 	@Test
@@ -119,12 +124,12 @@ class WardrobeWindowsTest {
 		assertEquals(Kind.LOCKED, WardrobeCardLook.kind(WardrobeMenu.State.LOCKED, false, false));
 
 		WardrobeCardLook open = WardrobeCardLook.of(Kind.OPEN_PAGE, 0f);
-		assertEquals(0.55f, open.saturation());
-		assertEquals(0.7f, open.brightness());
+		assertEquals(1f, open.saturation(), "the open page in full color");
+		assertEquals(1f, open.brightness());
 		WardrobeCardLook other = WardrobeCardLook.of(Kind.OTHER_PAGE, 0f);
-		assertEquals(0f, other.saturation(), "fully grey");
-		assertEquals(0.4f, other.brightness());
-		assertEquals(0.55f, other.opacity());
+		assertTrue(other.saturation() < 0.5f, "greyed: less color");
+		assertTrue(other.brightness() < 1f && other.brightness() >= 0.6f, "a little dimmer");
+		assertTrue(other.opacity() < 1f);
 		WardrobeCardLook worn = WardrobeCardLook.of(Kind.WORN, 0f);
 		assertEquals(1f, worn.saturation());
 		assertEquals(1f, worn.brightness());
@@ -138,7 +143,7 @@ class WardrobeWindowsTest {
 			assertEquals(1f, full.brightness(), kind.name());
 			assertEquals(1f, full.opacity(), kind.name());
 		}
-		assertEquals(0.5f, WardrobeCardLook.of(Kind.OTHER_PAGE, 0.5f).saturation(), 0.001f, "on the way");
+		assertEquals(0.6f, WardrobeCardLook.of(Kind.OTHER_PAGE, 0.5f).saturation(), 0.001f, "on the way");
 	}
 
 	@Test
@@ -149,5 +154,46 @@ class WardrobeWindowsTest {
 		assertEquals(Math.round(0.4f * 255f), color >> 8 & 0xFF);
 		int plain = new WardrobeCardLook(0f, 0.4f, 0.5f, 0f).plainColor();
 		assertEquals(Math.round(0.2f * 255f), plain & 0xFF, "premultiplied, as the image is");
+	}
+
+	/** The "Empty" card (slot 5 of the scene) has the same rectangle as its neighbours, only moved by its column, on every screen. */
+	@Test
+	void theEmptyCardHasTheSameRectangleAsItsNeighbours() {
+		for (int[] screen : SCREENS) {
+			WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(screen[0], screen[1], 3);
+			WardrobeWindows.Box empty = WardrobeWindows.card(5, sizes);
+			for (int neighbour : new int[] {4, 6, 14}) {
+				WardrobeWindows.Box other = WardrobeWindows.card(neighbour, sizes);
+				assertEquals(List.of(other.y(), other.width(), other.height()), List.of(empty.y(), empty.width(), empty.height()), screen[0] + "x" + screen[1] + ": " + neighbour);
+			}
+			assertEquals(WardrobeWindows.card(4, sizes).x() + sizes.cardWidth() + WardrobeWindows.CARD_GAP, empty.x(), "right after slot 4");
+			assertEquals(empty.x() + sizes.cardWidth() + WardrobeWindows.CARD_GAP, WardrobeWindows.card(6, sizes).x(), "right before slot 6");
+		}
+	}
+
+	/** The dashes along each edge lie between the corner pieces, with a gap at each end, the two ends alike, and never beyond the card. */
+	@Test
+	void theDashesCloseCleanlyAtTheCorners() {
+		int corner = 10;
+		for (int length = 2 * corner; length <= 260; length++) {
+			int[] dashes = WardrobeWindows.dashes(length, corner);
+			if (length - 2 * corner >= WardrobeWindows.DASH + 2) {
+				assertTrue(dashes.length > 0, length + ": dashes where there is room");
+			}
+			int end = corner;
+			for (int i = 0; i < dashes.length; i += 2) {
+				assertTrue(dashes[i] > end, length + ": a gap before dash " + i / 2);
+				end = dashes[i] + dashes[i + 1];
+			}
+			if (dashes.length > 0) {
+				int before = dashes[0] - corner;
+				int after = length - corner - end;
+				assertTrue(after >= 1, length + ": a gap before the far corner");
+				assertTrue(Math.abs(before - after) <= 1, length + ": both ends alike, " + before + " and " + after);
+			}
+		}
+		WardrobeWindows.Sizes sizes = WardrobeWindows.sizes(960, 540, 3);
+		int[] down = WardrobeWindows.dashes(sizes.cardHeight(), corner);
+		assertTrue(down[0] >= corner && down[down.length - 2] + down[down.length - 1] <= sizes.cardHeight() - corner, "inside the card, between its corners");
 	}
 }

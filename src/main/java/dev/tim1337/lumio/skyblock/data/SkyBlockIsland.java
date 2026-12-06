@@ -1,7 +1,9 @@
 package dev.tim1337.lumio.skyblock.data;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The SkyBlock islands a player can pick, for features that work only on some of them (custom keybinds). Each knows the names the player list
@@ -18,7 +20,9 @@ public enum SkyBlockIsland {
 	THE_END("the_end", "The End", "the end"),
 	SPIDERS_DEN("spiders_den", "Spider's Den", "spider's den"),
 	THE_PARK("the_park", "The Park", "the park"),
-	GALATEA("galatea", "Galatea", "galatea"),
+	// the player list names Galatea's first island since late 2026 (2026-11-30, recorded "Area: Moonglade Marsh"); the key stays, so saved groups,
+	// keybinds and switches still match
+	GALATEA("galatea", "Galatea", "galatea", "moonglade marsh"),
 	DUNGEONS("dungeons", "Dungeons", "catacombs", "the catacombs"),
 	DUNGEON_HUB("dungeon_hub", "Dungeon Hub", "dungeon hub"),
 	MINESHAFT("mineshaft", "Glacite Mineshafts", "mineshaft", "glacite mineshafts"),
@@ -29,7 +33,7 @@ public enum SkyBlockIsland {
 	THE_RIFT("the_rift", "The Rift", "the rift"),
 	BACKWATER_BAYOU("backwater_bayou", "Backwater Bayou", "backwater bayou"),
 	TORRHUS_CANYON("torrhus_canyon", "Torrhus Canyon", "torrhus canyon"),
-	SAFARI("safari", "Safari", "safari"),
+	SAFARI("safari", "Safari", "safari", "critter safari"),
 	LOTUS_ATOLL("lotus_atoll", "Lotus Atoll", "lotus atoll");
 
 	private final String key;
@@ -46,6 +50,20 @@ public enum SkyBlockIsland {
 	public static boolean miningHappensOn(String area) {
 		SkyBlockIsland island = ofArea(area);
 		return island != PRIVATE_ISLAND && island != GARDEN;
+	}
+
+	/** The islands the mining features are for; the Glacite Tunnels are part of the Dwarven Mines. */
+	private static final Set<SkyBlockIsland> MINING = EnumSet.of(DWARVEN_MINES, CRYSTAL_HOLLOWS, MINESHAFT, DEEP_CAVERNS, GOLD_MINE);
+
+	/**
+	 * @param area  the island's name from the player list, or empty
+	 * @param mines what the names of the place say, which counts only where the island is not known: a zone elsewhere
+	 *              can be named like one of the mines ("Jungle Island" in The Park)
+	 * @return whether it is a mining island
+	 */
+	static boolean isMining(String area, boolean mines) {
+		SkyBlockIsland island = ofArea(area);
+		return island == null ? mines : MINING.contains(island);
 	}
 
 	/** @return the island's name in configs */

@@ -12,7 +12,7 @@ import dev.tim1337.lumio.api.experimental.draw.TextScale;
  * title and a ×. PANELS (Items, Pinned, Recent), LOOK (slot size), BEHAVIOUR (the key that focuses the search, highlighting matches
  * in the inventory) and LAYOUT (Reset of the positions). Every row has one height and every control one width (segmented choices, the key
  * and Reset line up at the right). It opens over the button, closes on a click outside or its ×, and every change applies at once. The same settings, and more (theme,
- * accent, background strength, snapping, Lock layout, the details window), are in the module's settings sheet.
+ * accent, background strength, Lock layout, the details window), are in the module's settings sheet.
  */
 final class ItemSearchSettings {
 	static final int WIDTH = 264;

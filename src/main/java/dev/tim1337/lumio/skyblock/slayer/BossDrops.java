@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.slayer;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import java.util.List;
@@ -53,13 +54,13 @@ final class BossDrops {
 
 	/** @return an item's name to compare, in whatever format it comes: in lower case, without color codes, signs around it or an amount */
 	static String nameKey(String name) {
-		String plain = SIGNS_AROUND.matcher(TextColors.noColors(name).strip()).replaceAll("");
+		String plain = SIGNS_AROUND.matcher(TextColors.noColors(OutsideText.cut(name, OutsideText.MOST_NAME)).strip()).replaceAll("");
 		return AMOUNT_IN_FRONT.matcher(AMOUNT_AT_END.matcher(plain).replaceAll("")).replaceAll("").toLowerCase(Locale.ROOT);
 	}
 
 	/** @return a name to compare without its level: the chat's "End Rune I" is the ground's "End Rune" */
 	static String withoutLevel(String key) {
-		return LEVEL_AT_END.matcher(key).replaceAll("");
+		return LEVEL_AT_END.matcher(OutsideText.cut(key, OutsideText.MOST_NAME)).replaceAll("");
 	}
 
 	/** @return whether a name is a slayer drop */

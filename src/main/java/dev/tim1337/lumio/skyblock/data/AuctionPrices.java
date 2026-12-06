@@ -64,7 +64,7 @@ public final class AuctionPrices {
 	 *         items and items with a variant in their id are not auction items: nothing is asked for them
 	 */
 	public static Entry look(String id) {
-		if (id == null || id.isEmpty() || id.indexOf(';') >= 0 || SkyBlockPrices.bazaarSell(id) > 0d || SkyBlockPrices.bazaarBuy(id) > 0d) {
+		if (!PriceKeys.sendable(id) || id.indexOf(';') >= 0 || SkyBlockPrices.bazaarSell(id) > 0d || SkyBlockPrices.bazaarBuy(id) > 0d) {
 			return Entry.NONE;
 		}
 		long now = System.currentTimeMillis();
@@ -78,6 +78,16 @@ public final class AuctionPrices {
 			THREAD.execute(() -> fetch(id));
 		}
 		return known == null ? Entry.NONE : known;
+	}
+
+	/** @return what is known of an item's auction numbers now, without asking anybody: for sums over many items, which must not fetch */
+	public static Entry known(String id) {
+		if (id == null) {
+			return Entry.NONE;
+		}
+		synchronized (KNOWN) {
+			return KNOWN.getOrDefault(id, Entry.NONE);
+		}
 	}
 
 	private static void fetch(String id) {

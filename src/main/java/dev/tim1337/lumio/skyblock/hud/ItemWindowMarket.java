@@ -9,6 +9,7 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.skyblock.data.AuctionPrices;
 import dev.tim1337.lumio.skyblock.data.PriceHistory;
+import dev.tim1337.lumio.skyblock.data.PriceKeys;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
 import net.minecraft.util.Mth;
@@ -36,6 +37,8 @@ final class ItemWindowMarket {
 	private static final int ROW = 11;
 	private static final int VALUE_COLUMN = 64;
 	private static final int CHART_HEIGHT = 34;
+	/** The chart grows with the window up to this height. */
+	private static final int CHART_MOST = 90;
 	private static final int CHART_GAP = 6;
 	private static final float CHART_STEP = 1f;
 	private static final float CHART_LINE = 1f;
@@ -141,37 +144,59 @@ final class ItemWindowMarket {
 		link[2] = 0;
 	}
 
-	/** Draws the tab between a top and a bottom. */
-	void draw(Canvas ui, int left, int width, int top, int bottom, int mouseX, int mouseY) {
+	/**
+	 * Draws the tab between a top and a bottom: its rows (scrolling where the window is too small for them), the chart in the room left (taller in a
+	 * larger window), the market's search and the SkyCofl line at the bottom.
+	 */
+	void draw(Canvas ui, int left, int width, int top, int bottom, ItemWindowScroll scroll, int mouseX, int mouseY) {
 		marketButton[2] = 0;
 		link[2] = 0;
-		int y = top;
-		for (int i = 0; i < rows.size(); i++) {
-			Row row = rows.get(i);
-			ui.textAtScaled(row.label(), left, y, TextScale.SMALL, HudTheme.secondary());
-			ui.textAtScaledBold(row.value(), left + VALUE_COLUMN, y, TextScale.SMALL, row.color());
-			if (!row.note().isEmpty()) {
-				float valueWidth = ui.boldWidthScaled(row.value(), TextScale.SMALL);
-				ui.textAtScaled(row.note(), left + VALUE_COLUMN + valueWidth + 4, y, TextScale.SMALL, HudTheme.secondary());
-			}
-			if (i == 0 && !trend.isEmpty()) {
-				float chipWidth = ui.boldWidthScaled(trend, TextScale.SMALL) + 2 * CHIP_SIDE;
-				float chipX = left + width - chipWidth;
-				float chipY = y + TEXT_HALF - CHIP_HEIGHT / 2f;
-				ui.roundedSmooth(chipX, chipY, chipWidth, CHIP_HEIGHT, Radius.XS, Draw.withOpacity(trendColor, CHIP_FILL));
-				ui.textAtScaledBold(trend, chipX + CHIP_SIDE, y, TextScale.SMALL, trendColor);
-			}
-			y += ROW;
-		}
-		if (!age.isEmpty()) {
-			ui.textAtScaled(ui.fitScaled(age, width, TextScale.SMALL), left, y, TextScale.SMALL, HudTheme.secondary());
-			y += ROW;
-		}
 		int buttonTop = bottom - (bazaar ? 0 : LINK_ROW + 2) - BUTTON;
-		if (line.length >= 2 && y + CHART_GAP + CHART_HEIGHT + CHART_GAP <= buttonTop) {
-			drawChart(ui, left, y + CHART_GAP, width, CHART_HEIGHT);
+		int listHeight = (rows.size() + (age.isEmpty() ? 0 : 1)) * ROW;
+		int listRoom = Math.max(0, Math.min(listHeight, buttonTop - CHART_GAP - top));
+		int offset = scroll.lay(left, top, width, listRoom, listHeight);
+		int rowWidth = width - (scroll.scrolls() ? ItemWindowScroll.BAR_ROOM : 0);
+		int listBottom = top + listRoom;
+		ui.graphics().enableScissor(left - 2, top, left + width + 2, listBottom);
+		float alphaBefore = Draw.alpha();
+		try {
+			int y = top - offset;
+			for (int i = 0; i < rows.size(); i++, y += ROW) {
+				float shows = ItemWindowScroll.alpha(y, y + ROW, top, listBottom);
+				if (shows <= 0f) {
+					continue;
+				}
+				Draw.setAlpha(alphaBefore * shows);
+				Row row = rows.get(i);
+				ui.textAtScaled(row.label(), left, y, TextScale.SMALL, HudTheme.secondary());
+				ui.textAtScaledBold(row.value(), left + VALUE_COLUMN, y, TextScale.SMALL, row.color());
+				if (!row.note().isEmpty()) {
+					float valueWidth = ui.boldWidthScaled(row.value(), TextScale.SMALL);
+					ui.textAtScaled(row.note(), left + VALUE_COLUMN + valueWidth + 4, y, TextScale.SMALL, HudTheme.secondary());
+				}
+				if (i == 0 && !trend.isEmpty()) {
+					float chipWidth = ui.boldWidthScaled(trend, TextScale.SMALL) + 2 * CHIP_SIDE;
+					float chipX = left + rowWidth - chipWidth;
+					float chipY = y + TEXT_HALF - CHIP_HEIGHT / 2f;
+					ui.roundedSmooth(chipX, chipY, chipWidth, CHIP_HEIGHT, Radius.XS, Draw.withOpacity(trendColor, CHIP_FILL));
+					ui.textAtScaledBold(trend, chipX + CHIP_SIDE, y, TextScale.SMALL, trendColor);
+				}
+			}
+			if (!age.isEmpty() && ItemWindowScroll.alpha(y, y + ROW, top, listBottom) > 0f) {
+				Draw.setAlpha(alphaBefore * ItemWindowScroll.alpha(y, y + ROW, top, listBottom));
+				ui.textAtScaled(ui.fitScaled(age, rowWidth, TextScale.SMALL), left, y, TextScale.SMALL, HudTheme.secondary());
+			}
+		} finally {
+			Draw.setAlpha(alphaBefore);
+			ui.graphics().disableScissor();
 		}
-		if (market != MarketSearch.Market.NONE && buttonTop >= y) {
+		scroll.bar(ui);
+		// the chart takes the room between the rows and the button: its usual height at the least, more in a larger window
+		int chartHeight = Math.min(CHART_MOST, buttonTop - listBottom - 2 * CHART_GAP);
+		if (line.length >= 2 && listRoom == listHeight && chartHeight >= CHART_HEIGHT) {
+			drawChart(ui, left, listBottom + CHART_GAP, width, chartHeight);
+		}
+		if (market != MarketSearch.Market.NONE && buttonTop >= listBottom) {
 			marketButton[0] = left;
 			marketButton[1] = buttonTop;
 			marketButton[2] = width;
@@ -238,7 +263,7 @@ final class ItemWindowMarket {
 
 	/** Opens the item's page on SkyCofl, after the game's prompt. */
 	void openLink() {
-		if (id != null) {
+		if (PriceKeys.sendable(id)) {
 			ItemWindowActions.openLink(AuctionPrices.pageOf(id));
 		}
 	}

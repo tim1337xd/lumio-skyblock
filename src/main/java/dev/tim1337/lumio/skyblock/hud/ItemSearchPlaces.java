@@ -48,7 +48,7 @@ final class ItemSearchPlaces {
 	}
 
 	/**
-	 * @param shownByKey what the "Show / hide the item list" key last said for this screen, or null when it was not pressed there
+	 * @param shownByKey what the "Item list on / off" key last said for this screen, or null when it was not pressed there
 	 * @param hidden     whether the key has hidden the list where it shows by itself (it stays so until pressed again)
 	 * @param switchOn   whether the screen's kind is switched on under "Show in"
 	 * @return whether the panels show on a screen

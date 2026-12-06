@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import java.net.URLEncoder;
@@ -42,7 +43,7 @@ final class WikiLink {
 		if (name == null) {
 			return "";
 		}
-		String plain = TextColors.noColors(name);
+		String plain = TextColors.noColors(OutsideText.cut(name, OutsideText.MOST_NAME));
 		plain = BRACKETED.matcher(plain).replaceAll(" ");
 		plain = NOT_IN_NAMES.matcher(plain).replaceAll(" ");
 		plain = SPACES.matcher(plain).replaceAll(" ").strip();

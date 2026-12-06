@@ -49,8 +49,12 @@ public final class ItemHoldings {
 		BY_ID.clear();
 		var player = Minecraft.getInstance().player;
 		if (player != null) {
-			for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
-				add(stack, INVENTORY);
+			var items = player.getInventory().getNonEquipmentItems();
+			for (int slot = 0; slot < items.size(); slot++) {
+				// the menu slot shows what is in use (bait, the quiver's arrow), not an item the player holds there
+				if (MenuSlot.counts(slot)) {
+					add(items.get(slot), INVENTORY);
+				}
 			}
 		}
 		for (String key : StorageTracker.knownKeys()) {

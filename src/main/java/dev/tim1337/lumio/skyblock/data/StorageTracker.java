@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.data;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
@@ -14,7 +15,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
@@ -65,7 +65,7 @@ public final class StorageTracker {
 			if (items.isEmpty() && !encoded.isEmpty()) {
 				List<ItemStack> read = new ArrayList<>();
 				for (String text : encoded) {
-					read.add(PetTracker.decodeIcon(text));
+					read.add(PetItems.decodeIcon(text));
 				}
 				items = read;
 			}
@@ -119,7 +119,7 @@ public final class StorageTracker {
 		if (!menuRead && Minecraft.getInstance().level != null) {
 			menuRead = true;
 			MENU_ENCODED.forEach((key, text) -> {
-				ItemStack item = PetTracker.decodeIcon(text);
+				ItemStack item = PetItems.decodeIcon(text);
 				if (!item.isEmpty()) {
 					MENU_ITEMS.putIfAbsent(key, item);
 				}
@@ -157,30 +157,37 @@ public final class StorageTracker {
 	private StorageTracker() {
 	}
 
-	private static Path file() {
+	private static Path file(String profile) {
 		return ModFiles.file(StorageStore.fileName(profile));
 	}
 
-	/** Which SkyBlock profile the pages are of, by what the server says when it starts; null until it said. */
-	private static String profile;
-
-	/** @return the SkyBlock profile being played, by what the server said when it started; null until it said */
-	public static String profile() {
-		return profile;
+	/** Another profile has other pages, each kept in a file of its own: those of the one before are written to its file. */
+	private static void profileChanged(String before, String named) {
+		try {
+			if (dirtySince != 0 && loaded) {
+				save(before);
+			}
+		} finally {
+			// also when they could not be written: they must not reach the other profile's file
+			forget();
+		}
+		// what was kept before the profile was known, or by an older version, belongs to the first profile named
+		if (before == null) {
+			Path unnamed = file(null);
+			Path target = file(named);
+			WRITER.execute(() -> {
+				try {
+					if (Files.exists(unnamed) && !Files.exists(target)) {
+						Files.move(unnamed, target);
+					}
+				} catch (IOException e) {
+					Logs.warn("Could not move the storage that was kept", e);
+				}
+			});
+		}
 	}
 
-	/** Listens for the server naming the profile: another profile has other pages, each kept in a file of its own. */
-	public static void onMessage(Component message) {
-		String named = StorageStore.profileOf(message.getString());
-		if (named == null || named.equals(profile)) {
-			return;
-		}
-		if (dirtySince != 0 && loaded) {
-			save();
-		}
-		Path before = file();
-		boolean first = profile == null;
-		profile = named;
+	private static void forget() {
 		PAGES.clear();
 		version++;
 		MENU_ITEMS.clear();
@@ -190,19 +197,6 @@ public final class StorageTracker {
 		loaded = false;
 		loading = false;
 		dirtySince = 0;
-		// what was kept before the profile was known, or by an older version, belongs to the first profile named
-		if (first) {
-			Path target = file();
-			WRITER.execute(() -> {
-				try {
-					if (Files.exists(before) && !Files.exists(target)) {
-						Files.move(before, target);
-					}
-				} catch (IOException e) {
-					Logs.warn("Could not move the storage that was kept", e);
-				}
-			});
-		}
 	}
 
 	/** @return the key of an ender chest or backpack page from its screen title, or null if it is neither */
@@ -242,13 +236,14 @@ public final class StorageTracker {
 	}
 
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(StorageTracker::tick);
+		PlayedProfile.listen("storage profile", StorageTracker::profileChanged);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("storage reader").tick(StorageTracker::tick));
 	}
 
 	/** Every few ticks, caches the open page, since its items arrive after the screen opens and change while it is open. */
 	private static void tick(Minecraft client) {
 		if (dirtySince != 0 && loaded && System.currentTimeMillis() - dirtySince > 3000) {
-			save();
+			save(PlayedProfile.id());
 		}
 		if (++tick % 5 != 0 || !(client.gui.screen() instanceof ContainerScreen screen) || client.player == null) {
 			return;
@@ -270,7 +265,7 @@ public final class StorageTracker {
 		load();
 		Page page = PAGES.computeIfAbsent(key, Page::new);
 		// a SkyBlock page's first row is its buttons (pages, back, close): kept as is and shown like the page shows them
-		page.title = PAGE_NUMBER.matcher(title).replaceAll("");
+		page.title = PAGE_NUMBER.matcher(OutsideText.cut(title, OutsideText.MOST_NAME)).replaceAll("");
 		page.rows = rows;
 		page.items = items;
 		page.encoded = List.of();
@@ -281,7 +276,7 @@ public final class StorageTracker {
 	}
 
 	/** What the file held: the menu's items and the pages, as kept. */
-	private record Kept(Map<String, String> menu, Map<String, StorageStore.Saved> pages) {
+	record Kept(Map<String, String> menu, Map<String, StorageStore.Saved> pages) {
 	}
 
 	/**
@@ -293,28 +288,22 @@ public final class StorageTracker {
 			return;
 		}
 		loading = true;
-		String forProfile = profile;
-		Path file = file();
+		String forProfile = PlayedProfile.id();
+		Path file = file(forProfile);
 		CompletableFuture.supplyAsync(() -> read(file), WRITER).thenAcceptAsync(kept -> take(kept, forProfile), Minecraft.getInstance());
 	}
 
-	/** @return what the file holds, or null without one; on the writer thread */
-	private static Kept read(Path file) {
-		if (!Files.exists(file)) {
-			return null;
-		}
-		try {
-			JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+	/** @return what the file holds, or null without one or with a broken one; on the writer thread */
+	static Kept read(Path file) {
+		return DataFiles.read(file, text -> {
+			JsonObject root = JsonParser.parseString(text).getAsJsonObject();
 			return new Kept(StorageStore.menuFromJson(root), StorageStore.fromJson(root));
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the storage that was kept", e);
-			return null;
-		}
+		});
 	}
 
 	/** Takes in what the file held, on the game's thread; dropped when the profile changed meanwhile (its own reading starts then). */
 	private static void take(Kept kept, String forProfile) {
-		if (!Objects.equals(forProfile, profile) || loaded) {
+		if (!Objects.equals(forProfile, PlayedProfile.id()) || loaded) {
 			return;
 		}
 		loaded = true;
@@ -342,7 +331,8 @@ public final class StorageTracker {
 	/** Writes the file in the background: with every page known it is several megabytes, too much to write between two frames. */
 	private static final ExecutorService WRITER = Threads.daemonExecutor("Lumio storage");
 
-	private static void save() {
+	/** @param profile whose pages they are: null for none known */
+	private static void save(String profile) {
 		dirtySince = 0;
 		Map<String, StorageStore.Saved> pages = new LinkedHashMap<>();
 		for (Page page : PAGES.values()) {
@@ -350,7 +340,7 @@ public final class StorageTracker {
 			if (!page.items.isEmpty() && page.encoded.isEmpty()) {
 				List<String> encoded = new ArrayList<>(page.items.size());
 				for (ItemStack stack : page.items) {
-					encoded.add(PetTracker.encodeIcon(stack));
+					encoded.add(PetItems.encodeIcon(stack));
 				}
 				page.encoded = encoded;
 			}
@@ -359,18 +349,19 @@ public final class StorageTracker {
 		if (menuChanged) {
 			menuChanged = false;
 			MENU_ENCODED.clear();
-			MENU_ITEMS.forEach((key, item) -> MENU_ENCODED.put(key, PetTracker.encodeIcon(item)));
+			MENU_ITEMS.forEach((key, item) -> MENU_ENCODED.put(key, PetItems.encodeIcon(item)));
 		}
 		JsonObject root = StorageStore.toJson(pages, MENU_ENCODED);
-		// the profile can change before the file is written
-		Path target = file();
-		WRITER.execute(() -> {
-			try {
-				// through a temporary file, so quitting the game during a write cannot leave half a file
-				ModFiles.writeAtomically(target, new Gson().toJson(root));
-			} catch (IOException e) {
-				Logs.warn("Could not keep the storage", e);
-			}
-		});
+		Path target = file(profile);
+		WRITER.execute(() -> write(target, new Gson().toJson(root)));
+	}
+
+	static void write(Path file, String text) {
+		try {
+			// through a temporary file, so quitting the game during a write cannot leave half a file
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not keep the storage", e);
+		}
 	}
 }

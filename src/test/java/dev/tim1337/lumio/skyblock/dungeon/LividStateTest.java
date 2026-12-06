@@ -100,12 +100,12 @@ class LividStateTest {
 	}
 
 	@Test
-	void theTracerTakesTheRealLividsColorOrTheOwnOne() {
+	void theColorIsTheRealLividsOrTheOwnOne() {
 		LividState state = new LividState();
 		// not known yet: the own color
-		assertEquals(0x123456, state.tracerRgb(0xFF123456, true));
+		assertEquals(0x123456, state.rgb(0xFF123456, true));
 		state.wool(DyeColor.RED);
-		assertEquals(DyeColor.RED.getTextColor() & 0xFFFFFF, state.tracerRgb(0x123456, true));
-		assertEquals(0x123456, state.tracerRgb(0x123456, false));
+		assertEquals(LividState.rgbFor(DyeColor.RED), state.rgb(0x123456, true));
+		assertEquals(0x123456, state.rgb(0x123456, false));
 	}
 }

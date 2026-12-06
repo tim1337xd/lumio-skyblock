@@ -1,3 +1,10 @@
+/*
+ * The dragon weight (placeWeight, weight) is adapted from SkyHanni (https://github.com/hannibal002/SkyHanni), src/main/java/at/hannibal2/skyhanni/:
+ * features/combat/end/DragonFeatures.kt (getWeightForPlacement, calculateDragonWeight),
+ * Copyright (C) 2025-2026 the SkyHanni contributors.
+ * SkyHanni is licensed under the GNU Lesser General Public License, version 2.1 (assets/lumio-skyblock/LICENSE-skyhanni.txt in this jar). As
+ * section 3 of that license allows, the adapted code is used under the GNU General Public License, version 3, the license of this add-on.
+ */
 package dev.tim1337.lumio.skyblock.dragons;
 
 import java.util.Locale;

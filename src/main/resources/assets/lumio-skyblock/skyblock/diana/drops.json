@@ -1,0 +1,37 @@
+{
+  "_about": "The Diana drops the drop panel, the Since counters and the overview know, by Lumio's own id (DianaDrop): the mob that drops it (or BURROW for a burrow's treasure, ANY for every mob), whether it is a rare one, and its base chance in percent per Griffin rarity (common, uncommon, rare, epic, legendary, mythic; null where the mob does not come at that rarity). A chance is given only where its source was written after the Magic Find rework of SkyBlock 0.27.3 (17 Nov 2026): the patch notes' drop table changes and the wiki's mob pages (21 Nov 2026). Without one, \"chances\" is missing and only the player's own rate shows. Its color is the one SBO's loot list shows it in (overlays/DianaLoot.kt, 4 Dec 2026), by the name of the game's chat color; \"others\" has the colors of what the panel lists beside the drops, by item id: the burrows' treasure and the mobs' shards. SBO lists no Enchanted Iron and no Minos Hunter Shard: the iron takes the gold's color, the shard its rarity in the game.",
+  "source": "Hypixel SkyBlock 0.27.3 patch notes (17 Nov 2026), Drop Table Changes, Mythological Ritual; hypixelskyblock.minecraft.wiki mob pages (21 Nov 2026)",
+  "drops": {
+    "CHIMERA": {"mob": "MINOS_INQUISITOR", "rare": true, "color": "LIGHT_PURPLE", "chances": [null, null, null, null, 2.0, 2.5]},
+    "DAEDALUS_STICK": {"mob": "MINOTAUR", "rare": true, "color": "GOLD", "chances": [null, null, null, 0.3, 0.35, 0.4]},
+    "MINOS_RELIC": {"mob": "MINOS_CHAMPION", "rare": true, "color": "DARK_PURPLE", "chances": [null, null, null, 0.05, 0.1, 0.15]},
+    "SHIMMERING_WOOL": {"mob": "KING_MINOS", "rare": true, "color": "RED", "chances": [null, null, null, null, null, 0.75]},
+    "CROWN_OF_GREED": {"mob": "KING_MINOS", "rare": true, "color": "GOLD", "chances": [null, null, null, null, null, 2.5]},
+    "MANTI_CORE": {"mob": "MANTICORE", "rare": true, "color": "RED", "chances": [null, null, null, null, null, 0.75]},
+    "FATEFUL_STINGER": {"mob": "MANTICORE", "rare": true, "color": "LIGHT_PURPLE", "chances": [null, null, null, null, null, 1.5]},
+    "BRAIN_FOOD": {"mob": "SPHINX", "rare": true, "color": "DARK_PURPLE", "chances": [null, null, null, null, 0.5, 1.0]},
+    "LOOTING_VII": {"mob": "SPHINX", "rare": true, "color": "LIGHT_PURPLE", "chances": [null, null, null, null, 0.25, 0.5]},
+    "HILT_OF_REVELATIONS": {"mob": "MINOS_HUNTER", "rare": false, "color": "BLUE", "chances": [0.5, 1.0, 2.0, 3.0, 4.0, 5.0]},
+    "CROCHET_TIGER_PLUSHIE": {"mob": "SIAMESE_LYNX", "rare": false, "color": "DARK_GREEN", "chances": [0.25, 0.5, 0.75, 1.0, 1.25, 1.5]},
+    "WASHED_UP_SOUVENIR": {"mob": "STRANDED_NYMPH", "rare": false, "color": "GOLD", "chances": [null, 0.5, 0.75, 1.0, 1.25, 1.5]},
+    "CRETAN_URN": {"mob": "CRETAN_BULL", "rare": false, "color": "DARK_GREEN", "chances": [null, 0.5, 0.75, 1.0, 1.25, 1.5]},
+    "DWARF_TURTLE_SHELMET": {"mob": "GAIA_CONSTRUCT", "rare": false, "color": "DARK_GREEN", "chances": [null, null, 0.75, 1.0, 1.25, 1.5]},
+    "ANTIQUE_REMEDIES": {"mob": "HARPY", "rare": false, "color": "DARK_GREEN", "chances": [null, null, 0.75, 1.0, 1.25, 1.5]},
+    "MYTHOLOGICAL_DYE": {"mob": "ANY", "rare": true, "color": "RED"},
+    "GRIFFIN_FEATHER": {"mob": "BURROW", "rare": false, "color": "GOLD"},
+    "MYTHOS_FRAGMENT": {"mob": "BURROW", "rare": false, "color": "GOLD"},
+    "BRAIDED_GRIFFIN_FEATHER": {"mob": "BURROW", "rare": true, "color": "DARK_PURPLE"}
+  },
+  "others": {
+    "ANCIENT_CLAW": "BLUE",
+    "ENCHANTED_ANCIENT_CLAW": "BLUE",
+    "ENCHANTED_GOLD": "BLUE",
+    "ENCHANTED_IRON": "BLUE",
+    "SHARD_KING_MINOS": "RED",
+    "SHARD_SPHINX": "DARK_PURPLE",
+    "SHARD_MINOTAUR": "GOLD",
+    "SHARD_CRETAN_BULL": "DARK_GREEN",
+    "SHARD_HARPY": "DARK_GREEN",
+    "SHARD_MINOS_HUNTER": "DARK_GREEN"
+  }
+}

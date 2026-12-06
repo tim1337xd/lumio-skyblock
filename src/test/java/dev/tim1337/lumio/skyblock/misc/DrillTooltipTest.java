@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tim1337.lumio.skyblock.data.EnchantTiers;
+import dev.tim1337.lumio.skyblock.data.TextContrast;
 
 import com.google.gson.JsonParser;
 
@@ -90,7 +91,7 @@ class DrillTooltipTest {
 	void ownColorsStayReadableHoweverDarkTheyAre() {
 		// a player's own colors, which were unreadable on a tooltip
 		for (int color : new int[]{0x1A00FF, 0x8700FF, 0x0D0035, 0x000000}) {
-			assertTrue(EnchantPaint.contrast(EnchantPaint.readable(color), EnchantPaint.LIGHTEST_BACKGROUND) >= EnchantPaint.LEAST_CONTRAST, Integer.toHexString(color));
+			assertTrue(TextContrast.contrast(EnchantPaint.readable(color), EnchantPaint.LIGHTEST_BACKGROUND) >= EnchantPaint.LEAST_CONTRAST, Integer.toHexString(color));
 		}
 		assertEquals(0xFF7AD9, EnchantPaint.readable(0xFF7AD9), "a color that reads stays as it is");
 	}

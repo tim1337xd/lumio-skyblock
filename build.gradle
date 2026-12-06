@@ -71,6 +71,21 @@ processResources {
 test {
 	useJUnitPlatform()
 	systemProperty "lumio.updateSettingKeys", project.hasProperty("updateSettingKeys")
+	// optional inputs of the Diana replay tests (-PdianaRecordings=<folder>); without them those tests are skipped
+	def recordings = project.findProperty("dianaRecordings") ?: ""
+	systemProperty "lumio.dianaRecordings", recordings
+	// their arrows and trails, each with the burrow it led to (-PdianaCases=<folder>)
+	def dianaCases = project.findProperty("dianaCases") ?: ""
+	systemProperty "lumio.dianaCases", dianaCases
+	systemProperty "lumio.dianaLog", project.findProperty("dianaLog") ?: ""
+	systemProperty "lumio.hubBurrows", project.findProperty("hubBurrows") ?: ""
+	systemProperty "lumio.dianaDay", project.findProperty("dianaDay") ?: ""
+	systemProperty "lumio.guessDump", project.findProperty("guessDump") ?: ""
+	systemProperty "lumio.dianaGuessLog", project.findProperty("dianaGuessLog") ?: ""
+	systemProperty "lumio.spadeOnBlock", project.findProperty("spadeOnBlock") ?: "true"
+	if (!recordings.isEmpty() || !dianaCases.isEmpty()) {
+		outputs.upToDateWhen { false }
+	}
 }
 
 // Every jar is called lumio-skyblock-<version>-<Minecraft version>.jar: lumio-skyblock-1.0.0-beta.2-26.3.jar, as the release assets are; an alpha build lumio-skyblock-<version>-mc<Minecraft version>.jar.

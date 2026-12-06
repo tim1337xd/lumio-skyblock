@@ -32,14 +32,10 @@
     "look" : "GLOW"
   },
   "dungeon_f7" : {
-    "enabled" : true,
     "glow" : false,
     "glow_soft" : false,
     "look_mode" : "CUSTOM",
     "panel_theme" : "GLASS"
-  },
-  "dungeon_f7_devices" : {
-    "enabled" : true
   },
   "dungeon_highlights" : {
     "bats" : true,
@@ -90,11 +86,7 @@
     "panel_theme" : "GLASS"
   },
   "dungeon_terminal_status" : {
-    "enabled" : true,
     "glow" : false
-  },
-  "dungeon_terminals" : {
-    "enabled" : true
   },
   "dungeon_terracotta" : {
     "enabled" : true

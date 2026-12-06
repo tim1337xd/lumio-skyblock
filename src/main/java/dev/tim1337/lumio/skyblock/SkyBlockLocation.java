@@ -2,10 +2,10 @@ package dev.tim1337.lumio.skyblock;
 
 import dev.tim1337.lumio.api.LocationProvider;
 import dev.tim1337.lumio.api.Place;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockIsland;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +96,7 @@ public final class SkyBlockLocation implements LocationProvider {
 	@Override
 	public String profileId() {
 		// the profile the server named when it started, which the storage keeps its pages by too
-		String profile = StorageTracker.profile();
+		String profile = PlayedProfile.id();
 		return profile == null ? "" : profile;
 	}
 

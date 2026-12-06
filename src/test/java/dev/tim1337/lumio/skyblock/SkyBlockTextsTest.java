@@ -122,6 +122,15 @@ class SkyBlockTextsTest {
 	}
 
 	@Test
+	void puzzleLinesAreOneShortLine() {
+		List<String> tooLong = new ArrayList<>();
+		for (String line : dev.tim1337.lumio.skyblock.dungeon.puzzles.RoomPuzzles.SCREEN_LINES) {
+			check("puzzle line", line, 1f, 1f, DESCRIPTION_MAX, tooLong);
+		}
+		assertTrue(tooLong.isEmpty(), "Too long for one line on screen:\n" + String.join("\n", tooLong));
+	}
+
+	@Test
 	void measuresAsTheMenusDo() {
 		// the Minecraft font: 6 pixels for most letters, less for the narrow ones
 		assertTrue(minecraftWidth("Hello") == 6 + 6 + 3 + 3 + 6);

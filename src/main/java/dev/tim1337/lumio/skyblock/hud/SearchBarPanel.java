@@ -26,7 +26,10 @@ final class SearchBarPanel {
 	private static final int ICON = 10;
 	private static final int TEXT_X = 23;
 	private static final int LIGHT_SIZE = 13;
+	/** The middle of the field's icon, from the field's left. */
+	private static final int LIGHT_CENTER = 13;
 	private static final int LIGHT_ICON = 9;
+	private static final String LIGHT_HINT = "Double-click the search bar: matches light up in the inventory";
 	private static final String LIGHT_TOOLTIP = "Highlight mode: matches light up. Double-click to switch it off";
 
 	private final ItemListFeature feature;
@@ -45,6 +48,14 @@ final class SearchBarPanel {
 
 	int[] settingsButton() {
 		return settingsButton;
+	}
+
+	/** The bar is not drawn: none of its places take the mouse until it is again. */
+	void hide() {
+		field[2] = 0;
+		settingsButton[2] = 0;
+		grip[2] = 0;
+		clearButton[2] = 0;
 	}
 
 	/** @return whether a point is on the grip, which moves the bar */
@@ -79,6 +90,8 @@ final class SearchBarPanel {
 		drawGear(ui, settingsOpen, mouseX, mouseY);
 		if (feature.lightOn()) {
 			drawLightOn(ui, graphics, mouseX, mouseY);
+		} else if (feature.highlightMatches() && overIcon(mouseX, mouseY)) {
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal(LIGHT_HINT), mouseX, mouseY);
 		}
 	}
 
@@ -178,13 +191,18 @@ final class SearchBarPanel {
 
 	/** While highlight mode is on: the accent sign over the field's icon, which says how to switch it off. */
 	private void drawLightOn(Canvas ui, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		int center = field[0] + 13;
+		int center = field[0] + LIGHT_CENTER;
 		int middle = field[1] + field[3] / 2;
 		ui.rounded(center - LIGHT_SIZE / 2, middle - LIGHT_SIZE / 2, LIGHT_SIZE, LIGHT_SIZE, Radius.XS, ui.accent());
 		ui.icon("sun", center - LIGHT_ICON / 2, middle - LIGHT_ICON / 2, LIGHT_ICON, 0xFFFFFFFF);
-		if (Math.abs(mouseX - center) <= LIGHT_SIZE / 2 && Math.abs(mouseY - middle) <= LIGHT_SIZE / 2) {
+		if (overIcon(mouseX, mouseY)) {
 			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, Component.literal(LIGHT_TOOLTIP), mouseX, mouseY);
 		}
+	}
+
+	/** @return whether a point is on the field's icon, where the tooltips about highlight mode show */
+	private boolean overIcon(int mouseX, int mouseY) {
+		return Math.abs(mouseX - field[0] - LIGHT_CENTER) <= LIGHT_SIZE / 2 && Math.abs(mouseY - field[1] - field[3] / 2) <= LIGHT_SIZE / 2;
 	}
 
 	/** @return whether a point is on the bar: the field or its button */

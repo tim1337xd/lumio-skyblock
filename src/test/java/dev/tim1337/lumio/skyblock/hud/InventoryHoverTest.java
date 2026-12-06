@@ -48,6 +48,7 @@ class InventoryHoverTest {
 				}
 			}
 		}
-		assertEquals(List.of("ProfitHudFeature.java", "SeaCreatureHudFeature.java"), panels.stream().sorted().toList());
+		// the profit trackers no longer draw over a screen: Lumio lifts them above its dimming, dimmed until hovered (2026-11-28)
+		assertEquals(List.of("SeaCreatureHudFeature.java"), panels.stream().sorted().toList());
 	}
 }

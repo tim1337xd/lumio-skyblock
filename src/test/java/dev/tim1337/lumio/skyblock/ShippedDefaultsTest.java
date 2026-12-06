@@ -8,7 +8,7 @@ import dev.tim1337.lumio.addon.Adapters;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.config.ConfigPart;
 import dev.tim1337.lumio.config.Feature;
-import dev.tim1337.lumio.config.FeatureManager;
+import dev.tim1337.lumio.config.SharedConfig;
 import dev.tim1337.lumio.config.setting.Setting;
 
 import com.google.gson.JsonElement;
@@ -41,6 +41,7 @@ class ShippedDefaultsTest {
 		"fishing_alerts");
 	private static final String DEFAULTS = "/assets/lumio-skyblock/defaults.json";
 	private static final String FRESH = "/assets/lumio-skyblock/defaults-fresh.json";
+	private static final String PRESET = "/assets/lumio-skyblock/presets/skyblock.json";
 
 	@BeforeAll
 	static void bootstrap() {
@@ -62,6 +63,35 @@ class ShippedDefaultsTest {
 			JsonObject pests = shipped(name).getAsJsonObject("pest_hud");
 			assertTrue(pests == null || !pests.has("custom_cooldown"), name + ": the pest cooldown keeps its old default");
 		}
+	}
+
+	/**
+	 * Features still being tested (F7 / M7) start off in every shipped file: a fresh install, the defaults and the SkyBlock preset; and so does
+	 * Diana, which carries no tag since 2026-12-05 but whose modules stay off at first.
+	 */
+	@Test
+	void nothingStillBeingTestedStartsOn() throws IOException {
+		SkyBlockFeatures.DUNGEONS_PAGE.toString();
+		List<String> wip = new ArrayList<>();
+		for (AddonFeature addon : SkyBlockFeatures.ALL) {
+			if (Adapters.featureOf(addon).isWorkInProgress()) {
+				wip.add(Adapters.featureOf(addon).id());
+			}
+		}
+		assertTrue(wip.containsAll(List.of("dungeon_f7", "dungeon_terminals", "dungeon_terminal_status", "dungeon_f7_devices", "wither_dragons")), "still being tested: " + wip);
+		// every Diana module and its own switch
+		SkyBlockFeatures.ALL.stream().filter(feature -> feature.id().startsWith("diana")).forEach(feature -> wip.add(feature.id()));
+		List<String> on = new ArrayList<>();
+		for (String name : List.of(DEFAULTS, FRESH, PRESET)) {
+			JsonObject file = shipped(name);
+			for (String id : wip) {
+				JsonObject own = file.getAsJsonObject(id);
+				if (own != null && own.has("enabled") && own.get("enabled").getAsBoolean()) {
+					on.add(name + ": " + id);
+				}
+			}
+		}
+		assertTrue(on.isEmpty(), "on although still being tested:\n" + String.join("\n", on));
 	}
 
 	private static JsonObject shipped(String name) throws IOException {
@@ -94,7 +124,7 @@ class ShippedDefaultsTest {
 				Setting<?> setting = feature.settings().stream().filter(s -> s.key().equals(entry.getKey())).findFirst().orElse(null);
 				if (setting == null) {
 					wrong.add(id + " is no setting");
-				} else if (FeatureManager.isPrivate(feature.id(), setting.key())) {
+				} else if (SharedConfig.isPrivate(feature.id(), setting.key())) {
 					wrong.add(id + " is private");
 				} else if (ConfigPart.of(feature, setting.key(), setting) == ConfigPart.LAYOUT) {
 					wrong.add(id + " is a HUD position or size");

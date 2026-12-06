@@ -55,6 +55,27 @@ class ExactPricesTest {
 	}
 
 	@Test
+	void noIdentifierIsSentAtAnyDepth() {
+		String id = "0123abcd-0123-4567-89ab-0123456789ab";
+		String plain = id.replace("-", "");
+		JsonObject data = json("{\"id\":\"X\",\"spawnedFor\":\"" + plain + "\",\"bossId\":\"" + plain + "\",\"anyKey\":\"" + id + "\","
+			+ "\"gems\":{\"SLOT_0\":{\"uuid\":\"" + id + "\",\"quality\":\"FINE\"},\"SLOT_1\":\"FINE\"},\"list\":[\"" + plain + "\",\"KEPT\"],"
+			+ "\"petInfo\":\"{\\\"type\\\":\\\"T\\\",\\\"tier\\\":\\\"EPIC\\\",\\\"uuid\\\":\\\"" + id + "\\\",\\\"uniqueId\\\":\\\"" + id + "\\\"}\"}");
+		String sent = ExactItem.request("X", "X", data).toString();
+		assertFalse(sent.contains(plain) || sent.contains(id), sent);
+		JsonObject extra = ExactItem.request("X", "X", data).getAsJsonObject("extraAttributes");
+		assertEquals(Set.of("id", "gems", "list", "petInfo"), extra.keySet());
+		assertEquals("{\"SLOT_0\":{\"quality\":\"FINE\"},\"SLOT_1\":\"FINE\"}", extra.get("gems").toString(), "what prices it stays");
+		assertEquals("[\"KEPT\"]", extra.get("list").toString());
+		assertEquals("{\"type\":\"T\",\"tier\":\"EPIC\"}", extra.get("petInfo").getAsString(), "a pet's kind and rarity stay, its identifiers go");
+		// a pet's data the way it comes stays the same text
+		assertEquals(json(PET).get("petInfo").getAsString(), ExactItem.request("PET", "P", json(PET)).getAsJsonObject("extraAttributes").get("petInfo").getAsString());
+		// nesting beyond reason is left out rather than sent
+		String deep = "{\"id\":\"X\",\"deep\":" + "{\"a\":".repeat(40) + "1" + "}".repeat(40) + "}";
+		assertFalse(ExactItem.request("X", "X", json(deep)).getAsJsonObject("extraAttributes").has("deep"));
+	}
+
+	@Test
 	void theFiltersGoIntoTheAddress() {
 		assertEquals("", ExactItem.query(json("{}"), "Hyperion", json(PLAIN_HYPERION)));
 		assertEquals("?AbilityScroll=IMPLOSION_SCROLL%20SHADOW_WARP_SCROLL%20WITHER_SHIELD_SCROLL&Recombobulated=1&Stars=5&sharpness=6&ultimate_wise=5", ExactItem.query(json(UPGRADED_FILTERS), "Heroic Hyperion", json(UPGRADED)));
@@ -243,5 +264,20 @@ class ExactPricesTest {
 		rig.prices.tick();
 		rig.run();
 		assertEquals(2 * afterOne, rig.asked.size());
+	}
+
+	@Test
+	void anIdNotOfItsOwnKindIsNeverAskedFor() {
+		Rig rig = new Rig();
+		rig.prices.look("..", "X", json(UPGRADED), "k1", true);
+		rig.now += 10_000L;
+		rig.prices.look("..", "X", json(UPGRADED), "k1", true);
+		rig.prices.prefetch("A/B", "X", json(UPGRADED), "k2", true);
+		rig.prices.tick();
+		rig.run();
+		rig.now += 10_000L;
+		rig.prices.tick();
+		rig.run();
+		assertEquals(List.of(), rig.asked);
 	}
 }

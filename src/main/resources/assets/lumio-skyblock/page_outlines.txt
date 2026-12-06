@@ -1,27 +1,26 @@
 # How the add-on's pages are laid out: features | Main, Advanced or Page <title> @<icon> (a sub-page, opened from the page's overview) | group | key | name. See PageOutline in the main mod. The saved keys stay; only rows and names move.
 
-# Profit panels: the same page for all of them
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Look | look | Style
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Look | range
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Look | price_mode | Price
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Look | top_drops_row | Top drops
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Shows | show_chart
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Shows | show_per_hour
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Shows | show_counts
-corpse_profit | Main | Shows | show_for
-corpse_profit | Main | Shows | chat_profit
-mining_profit, farming_profit, slayer_profit, fishing_profit | Main | Shows | count_shards
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | Appearance | look_row
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Advanced | Reset | reset_session | Reset session
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Advanced | Reset | reset_today | Reset today
-mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Advanced | Reset | reset_lifetime | Reset all time
-dragon_profit | Advanced | Dragons | eyes_cost
-dragon_profit | Advanced | Dragons | count_leeched | | Counts a dragon when you were in the Nest and the fight lists you, also without eyes of yours.
-dragon_profit | Advanced | Dragons | show_last
+# Profit: what all seven panels share, then one short page for each of them
+profit_panels | Main | Counting | price_mode | | | price type
+profit_panels | Main | Counting | count_shards
+profit_panels | Main | In the Compact style | top_drops_row
+profit_panels | Main | In the Compact style | show_chart
+profit_panels | Main | In the Compact style | show_per_hour
+profit_panels | Main | In the Compact style | show_counts
+mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | This panel | look | Style
+mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | This panel | range
+corpse_profit | Main | This panel | show_for
+mining_profit | Main | This panel | stays_after_mining
+farming_profit, slayer_profit, fishing_profit, experiment_profit, dragon_profit | Main | This panel | stays_after
+corpse_profit | Main | This panel | chat_profit
+mining_profit, farming_profit, slayer_profit, fishing_profit, corpse_profit, experiment_profit, dragon_profit | Main | This panel | look_row
+corpse_profit | Main | This panel | all_panels
+dragon_profit | Main | Dragons | eyes_cost
+dragon_profit | Main | Dragons | count_leeched | | Counts a dragon when you were in the Nest and the fight lists you, also without eyes of yours.
+dragon_profit | Main | Dragons | show_last
+mining_profit, farming_profit, slayer_profit, fishing_profit, experiment_profit, dragon_profit | Main | | all_panels
 
 # Pet
-pet_hud | Main | Look | look
-pet_hud | Main | Look | show_icon
 pet_hud | Main | Shows | show_name
 pet_hud | Main | Shows | show_rarity
 pet_hud | Main | Shows | show_level
@@ -29,32 +28,34 @@ pet_hud | Main | Shows | show_xp_bar
 pet_hud | Main | Shows | show_xp
 pet_hud | Main | Shows | show_item
 pet_hud | Main | Pets menu | highlight_equipped
+pet_hud | Main | Look | look
+pet_hud | Main | Look | show_icon
 pet_hud | Main | Look | rarity_color | Rarity color
-pet_hud | Main | Appearance | look_row
+pet_hud | Main | Look | look_row
 
 # Equipment
+equipment_hud | Main | Shows | in_inventory
+equipment_hud | Main | Shows | over_game
+equipment_hud | Main | Shows | empty_slots
 equipment_hud | Main | Look | direction
 equipment_hud | Main | Look | dividers
-equipment_hud | Main | Look | empty_slots
-equipment_hud | Main | Where | in_inventory
-equipment_hud | Main | Where | over_game
-equipment_hud | Main | Appearance | look_row
+equipment_hud | Main | Look | look_row
 
 # Deployables
-deployables | Main | Look | look
-deployables | Main | Look | show_name
-deployables | Main | Look | only_mine
+deployables | Main | Shows | show_name
+deployables | Main | Shows | only_mine
 deployables | Main | Will-o'-wisp | wisp_range
 deployables | Main | Will-o'-wisp | wisp_out
 deployables | Main | Will-o'-wisp | wisp_sound | Sound
-deployables | Main | Appearance | look_row
+deployables | Main | Look | look
+deployables | Main | Look | look_row
 
 # Arrows
-arrows | Main | Arrows | style
 arrows | Main | Arrows | show_when
 arrows | Main | Arrows | warn_at
 arrows | Main | Arrows | sound
-arrows | Main | Appearance | look_row
+arrows | Main | Look | style
+arrows | Main | Look | look_row
 
 # Storage
 storage_overlay | Main | Storage | height
@@ -67,10 +68,8 @@ storage_overlay | Main | Keys | key.lumio-skyblock.storage_preview | Open the ov
 # Item list: grouped as in the settings sheet of the item search
 item_list | Page Search @search | Search | search_lore | Search item lore
 item_list | Page Search @search | Search | tab_search | Tab focuses the search
-item_list | Page Search @search | Search | right_clear | Right-click clears
 item_list | Page Search @search | Search | keep_search | Remember the search
 item_list | Page Search @search | Search | highlight_matches | Highlight matches in the inventory
-item_list | Page Search @search | Search | info_highlight
 item_list | Page Show in @eye | Show in | show_inventory | Inventory
 item_list | Page Items @grid | Items | item_size
 item_list | Page Items @grid | Items | sort
@@ -87,67 +86,54 @@ item_list | Page Pinned @pin | Pinned | pinned_trend | Trend | Once Lumio has ke
 item_list | Page Pinned @pin | Pinned | pinned_first | Pinned first in results
 item_list | Page Pinned @pin | Pinned | pinned_item_size
 item_list | Page Recent @clock | Recent | recent_count | How many
-item_list | Page Recent @clock | Recent | recent_clear | Clear
 item_list | Page Recent @clock | Recent | recent_item_size
 item_list | Page Layout @layout | Layout | lock_layout | Lock layout
-item_list | Page Layout @layout | Layout | snap_grid | Snap to the grid
-item_list | Page Layout @layout | Layout | reset_layout | Reset layout
 item_list | Page Panels @window | Panels | panel_items
 item_list | Page Panels @window | Panels | panel_pinned
 item_list | Page Panels @window | Panels | panel_recent
 item_list | Page Panels @window | Panels | panel_details
 item_list | Page Data @list | Data | info_items
 item_list | Page Data @list | Data | refresh_items | Refresh items
-item_list | Main | Keys | key.lumio-skyblock.item_list_toggle
+item_list | Main | Keys | key.lumio-skyblock.item_list_toggle | | | Show / hide the item list
 item_list | Main | Keys | key.lumio-skyblock.item_list_recipe
 item_list | Main | Keys | key.lumio-skyblock.item_list_usage
 item_list | Main | Keys | key.lumio-skyblock.item_list_wiki
 item_list | Main | Keys | key.lumio-skyblock.item_list_pin
 item_list | Main | Keys | key.lumio-skyblock.item_list_craft
+item_list | Main | Keys | key.lumio-skyblock.item_list_market
 
 # Dungeon waypoints: as in the mockup of its sheet
-dungeon_waypoints | Main | Rooms | rooms_row | Rooms and points
-dungeon_waypoints | Page Shows @eye > Look | Shows | label
-dungeon_waypoints | Page Shows @eye > Look | Shows | types
-dungeon_waypoints | Page Shows @eye > Look | Shows | hide_found
-dungeon_waypoints | Page Shows @eye > Look | Shows | show
-dungeon_waypoints | Page Shows @eye > Look | Shows | through_walls | | Only where a point says so.
-dungeon_waypoints | Page Look @palette > Look | Look | use_general_look
-dungeon_waypoints | Page Look @palette > Look | Look | look_text_size
-dungeon_waypoints | Page Look @palette > Look | Look | look_text_distance
-dungeon_waypoints | Page Look @palette > Look | Look | look_show_name
-dungeon_waypoints | Page Look @palette > Look | Look | look_show_distance
-dungeon_waypoints | Page Look @palette > Look | Look | look_text_shadow
-dungeon_waypoints | Page Look @palette > Look | Look | look_text_background
-dungeon_waypoints | Page Look @palette > Look | Look | look_marker
-dungeon_waypoints | Page Look @palette > Look | Look | look_line_width
-dungeon_waypoints | Page Look @palette > Look | Look | look_fill
-dungeon_waypoints | Page Look @palette > Look | Look | look_beam
-dungeon_waypoints | Page Look @palette > Look | Look | look_beam_height
-dungeon_waypoints | Page Look @palette > Look | Look | look_beam_strength
-dungeon_waypoints | Page Look @palette > Look | Look | look_fade_near
-dungeon_waypoints | Page Look @palette > Look | Look | look_max_distance
-dungeon_waypoints | Page Look @palette > Look | Look | look_icon_size
+dungeon_waypoints | Main | Rooms | rooms_row | Rooms and points | | delete all points
+dungeon_waypoints | Main | Shows | label
+dungeon_waypoints | Main | Shows | types
+dungeon_waypoints | Main | Shows | hide_found
+dungeon_waypoints | Main | Shows | show
+dungeon_waypoints | Main | Shows | through_walls | | Only where a point says so.
+dungeon_waypoints | Main | Place in the room | new_type
+dungeon_waypoints | Main | Place in the room | new_filled
 dungeon_waypoints | Main | Place in the room | key.lumio.waypoint_place | Place or edit a point
 dungeon_waypoints | Main | Place in the room | key.lumio-skyblock.dungeon_waypoint_remove | Remove a point
-dungeon_waypoints | Advanced | Place in the room | new_type
-dungeon_waypoints | Advanced | Place in the room | new_filled
+dungeon_waypoints | Page Look @palette > Look | Look | use_general_look
+dungeon_waypoints | Page Look @palette > Look | Look | look_text_size
+dungeon_waypoints | Page Look @palette > Look | Look | look_text_background
+dungeon_waypoints | Page Look @palette > Look | Look | look_strength
+dungeon_waypoints | Page Look @palette > Look | Look | look_max_distance
 dungeon_waypoints | Page Import and export @link > Rooms | Import and export | import_row | Import
 dungeon_waypoints | Page Import and export @link > Rooms | Import and export | export_row | Export
 dungeon_waypoints | Page Import and export @link > Rooms | Import and export | format
-dungeon_waypoints | Main | Delete | delete_row | Delete all points
 
 # Item pickup log
 pickup_log | Main | Shows | show
 pickup_log | Main | Shows | sacks
 pickup_log | Main | Shows | coins
 pickup_log | Main | Shows | value
-pickup_log | Advanced | Shows | while_menu
-pickup_log | Advanced | Shows | hide_list | | Items, by name or part of it, separated by commas (* for anything).
+pickup_log | Main | Shows | while_menu
+pickup_log | Main | Shows | hide_list | | Items, by name or part of it, separated by commas (* for anything).
 pickup_log | Main | Look | style
 pickup_log | Main | Look | max_lines
 pickup_log | Main | Look | duration
 pickup_log | Main | Look | text_size
+pickup_log | Main | Look | look_row
 
 # Custom scoreboard
 custom_scoreboard | Main | Lines | parts | Lines
@@ -155,7 +141,6 @@ custom_scoreboard | Main | Text | title_text | | Empty: as the server writes it.
 custom_scoreboard | Main | Text | footer_text
 
 # Slayer panel
-slayer_phase | Main | Look | look
 slayer_phase | Main | Shows | show_health
 slayer_phase | Main | Shows | show_phase
 slayer_phase | Main | Shows | show_timer
@@ -166,14 +151,15 @@ slayer_phase | Main | Shows | show_next_boss
 slayer_phase | Main | Shows | show_session_total
 slayer_phase | Main | Carry | carry_mode
 slayer_phase | Main | Carry | carry_name
-slayer_phase | Main | Appearance | look_row
+slayer_phase | Main | Look | look
+slayer_phase | Main | Look | look_row
 
 # Boss label
+boss_label | Main | Look | shows
 boss_label | Main | Look | look
-boss_label | Advanced | Look | panel_theme
+boss_label | Main | Look | panel_theme
 boss_label | Main | Look | size
 boss_label | Main | Look | height
-boss_label | Main | Shows | shows
 boss_label | Main | Look | preview
 
 # Highlights
@@ -182,52 +168,54 @@ minibosses | Main | Highlight | boss_highlight
 minibosses | Main | Highlight | drops
 minibosses | Main | Highlight | color
 minibosses | Main | Alerts | alert
-minibosses | Main | Alerts | sound
-minibosses | Main | Alerts | volume
 minibosses | Main | Alerts | boss_alert | Also for the boss
-minibosses | Advanced | Alerts | preview | Try it
+minibosses | Main | Alerts | sound_row | | | try it hear the sound
+minibosses | Main | Alerts | volume
 
 # Sea creatures
-sea_creatures | Main | Look | range
+sea_creatures | Main | Shows | range
 sea_creatures | Main | Shows | percentages
-sea_creatures | Advanced | General | double_as_two
 sea_creatures | Main | Shows | show_double_hooks
+sea_creatures | Main | Shows | double_as_two
 sea_creatures | Main | Shows | show_per_hour
-sea_creatures | Main | Shows | rarity_colors
 sea_creatures | Main | Shows | show_rare
 sea_creatures | Main | Shows | show_list
-sea_creatures | Main | Look | sort | Sort
-sea_creatures | Main | Look | rows
-sea_creatures | Advanced | Reset | reset_session | Reset session
-sea_creatures | Advanced | Reset | reset_today | Reset today
-sea_creatures | Advanced | Reset | reset_lifetime | Reset all time
-sea_creatures | Main | Appearance | look_row
+sea_creatures | Main | Shows | sort | Sort
+sea_creatures | Main | Shows | rows
+sea_creatures | Main | Look | rarity_colors
+sea_creatures | Main | Look | look_row
+sea_creatures | Main | | reset_numbers | | | reset session today all time start over count of this
 
 # Commissions
 commissions_hud | Main | Commissions | keep_done | Keep finished
 commissions_hud | Main | Commissions | highlight_menu | Highlight finished in the menu
-commissions_hud | Main | Appearance | look_row
+commissions_hud | Main | Look | look_row
+
+# Corpses: its parts, each one section of the sheet under its name; the profit panel is laid out with the other trackers
+corpse_highlight | Main | | pulse
+corpse_highlight | Main | | hide_looted | Hide looted
+corpse_highlight | Main | | announce | Announce found
+corpse_highlight | Main | | waypoints | | Also those shared by SkyHanni.
+corpse_spots | Main | | line
+corpse_spots | Main | | guess_color
+mineshaft_info | Main | | show_as
 
 # Mineshaft pity
 mineshaft_pity | Main | Shows | show_needed | Blocks still to go
 mineshaft_pity | Main | Shows | show_stats | Stats
-mineshaft_pity | Main | Appearance | look_row
+mineshaft_pity | Main | Look | look_row
 
 # Mining ability
-mining_ability | Main | Look | look
-mining_ability | Main | Look | show_name | Name
-mining_ability | Main | Look | show_icon
-mining_ability | Advanced | General | bar_color
-mining_ability | Advanced | General | ready_color
-mining_ability | Main | Look | show_seconds
+mining_ability | Main | Shows | show_name | Name
+mining_ability | Main | Shows | show_icon
+mining_ability | Main | Shows | show_seconds
 mining_ability | Main | Ready | ready_notice | Alert
 mining_ability | Main | Ready | ready_sound
-mining_ability | Advanced | Ready alert | ready_volume
-mining_ability | Main | Pickobulus | pickobulus
-mining_ability | Main | Pickobulus | pickobulus_ready
-mining_ability | Main | Pickobulus | pickobulus_color
-mining_ability | Main | Pickobulus | pickobulus_full
-mining_ability | Main | Appearance | look_row
+mining_ability | Main | Ready | ready_volume
+mining_ability | Main | Look | look
+mining_ability | Main | Look | bar_color
+mining_ability | Main | Look | ready_color
+mining_ability | Main | Look | look_row
 
 # Tick glide
 tick_glide | Main | Counter | show_count | Counter
@@ -241,32 +229,30 @@ tick_glide | Main | Timing | gemstone_speed
 tick_glide | Main | Timing | metal_speed
 
 # HotM tree
-hotm_tree_hud | Main | Appearance | look_row
+hotm_tree_hud | Main | Look | look_row
 
 # Pests
-pest_hud | Main | Look | look
 pest_hud | Main | Shows | show_plots
 pest_hud | Main | Shows | show_cooldown
-pest_hud | Main | Shows | show_last | | How long ago the last pest came, and the usual time between them.
-pest_hud | Advanced | Alerts | custom_cooldown
+pest_hud | Main | Shows | show_last
 pest_hud | Main | Alerts | alert
-pest_hud | Main | Alerts | spawn_alert
-pest_hud | Advanced | Alerts | alert_seconds
+pest_hud | Main | Alerts | alert_seconds | Warn before | | Duration
 pest_hud | Main | Alerts | alert_sound
-pest_hud | Advanced | Alerts | alert_volume
+pest_hud | Main | Alerts | alert_volume
+pest_hud | Main | Alerts | spawn_alert
+pest_hud | Main | Alerts | custom_cooldown
+pest_hud | Main | Look | look
+pest_hud | Main | Look | look_row
 
 # Pest highlight
 pest_highlight | Main | Look | menu_color
 pest_highlight | Main | Look | color
-pest_highlight | Main | Look | glow | | 0: only the line.
-pest_highlight | Main | Look | line_width
-pest_hud | Main | Appearance | look_row
 
 # Visitors
 visitor_hud | Main | Shows | show_names | Names
 visitor_hud | Main | Shows | show_next | Next visitor
 visitor_hud | Main | Shows | notify | Alert
-visitor_hud | Main | Appearance | look_row
+visitor_hud | Main | Look | look_row
 
 # Farming panel
 farming_hud | Main | Shows | show_vinyl
@@ -274,7 +260,7 @@ farming_hud | Main | Shows | show_spray | Spray
 farming_hud | Main | Shows | show_phillip
 farming_hud | Main | Shows | show_bpc
 farming_hud | Main | Shows | show_mantid
-farming_hud | Main | Appearance | look_row
+farming_hud | Main | Look | look_row
 
 # Mouse lock
 mouse_lock | Main | Lock | mode | | Lock: the camera doesn't turn. Slow: it turns less, for small adjustments.
@@ -283,12 +269,13 @@ mouse_lock | Main | Lock | unlock_on_teleport | Unlock on teleport
 mouse_lock | Main | Lock | notices | Alerts
 mouse_lock | Main | Automatic | auto_lock | Lock by itself while farming | While you hold a farming tool in the Garden and are not flying. It lets go at once when you fly, switch items, open a screen, step on the Barn or teleport.
 mouse_lock | Main | Automatic | lock_mark | Lock mark
+mouse_lock | Main | Look | look_row
 mouse_lock | Main | Keys | key.lumio-skyblock.mouse_lock
-mouse_lock | Main | Appearance | look_row
 
 # Farming Keys
+farming_keys | Main | Look | mark | Show a small mark while active
+farming_keys | Main | Look | look_row
 farming_keys | Main | Keys | normal_off | Game's keys off
-farming_keys | Main | Keys | mark | Show a small mark while active
 farming_keys | Main | Keys | key.lumio-skyblock.farming_break
 farming_keys | Main | Keys | key.lumio-skyblock.farming_use
 farming_keys | Main | Keys | key.lumio-skyblock.farming_left
@@ -309,7 +296,6 @@ etherwarp | Main | Look | full_block
 drop_toasts | Main | Drops | show_from
 drop_toasts | Main | Drops | show_as
 drop_toasts | Main | Drops | title_from
-drop_toasts | Main | Drops | title_seconds
 drop_toasts | Main | Sound | sound
 drop_toasts | Main | Sound | volume
 
@@ -320,7 +306,7 @@ enchant_colors | Main | Colors | perfect
 enchant_colors | Main | Colors | great
 enchant_colors | Main | Colors | good
 enchant_colors | Main | Colors | poor
-enchant_colors | Main | Colors | hide_game_lines | | The game's own line under the name, when the lore lists the same enchant.
+enchant_colors | Main | Colors | hide_game_lines
 enchant_colors | Page Perfect @sparkle | Perfect | perfect_look | Style
 enchant_colors | Page Perfect @sparkle | Perfect | perfect_count
 enchant_colors | Page Perfect @sparkle | Perfect | perfect_first
@@ -335,26 +321,20 @@ enchant_colors | Page Ultimate @star | Ultimate | ultimate_third
 enchant_colors | Page Ultimate @star | Ultimate | ultimate_speed
 
 # Cocoons
+cocoons | Main | Shows | shows
+cocoons | Main | Shows | only_when_i_can | Only when I can
 cocoons | Main | Look | look
-cocoons | Advanced | Look | panel_theme
+cocoons | Main | Look | panel_theme
 cocoons | Main | Look | size
 cocoons | Main | Look | height
-cocoons | Main | Shows | shows
 cocoons | Main | Look | preview
-cocoons | Main | Shows | only_when_i_can | Only when I can
 
 
 # Pages that stay as they are, and only take new names
-slayer_helpers | Name | | gummy_reminder | Reminder
-slayer_helpers | Name | | gummy_style | Show in
-voidgloom_helper | Name | | beacon_alert | Alert
-voidgloom_helper | Name | | beacon_highlight | Highlight
-tarantula_helper | Name | | highlight_eggs | Highlight
-tarantula_helper | Name | | egg_color | Color
-corpse_highlight | Name | | hide_looted | Hide looted
-corpse_highlight | Name | | announce | Announce found
-keep_terrain | Name | | delete_saved | Delete saved terrain
+slayer_helpers | Name | | highlight_eggs | | | highlight egg sacs
+slayer_helpers | Name | | egg_color | | | color of the egg sacs
 pet_candy | Name | | hide_on_max | Hide on max level
+diana_warps | Name | | key.lumio-skyblock.diana_warp | | | Warp to the nearest point
 skyblock_chat_tab | Name | | keep_out_of_all | Keep out of All
 
 # SkyBlock tooltip lines: the rows without a group
@@ -369,17 +349,14 @@ experiments | Main | Chronomatron and Ultrasequencer | next_clicks
 experiments | Main | Chronomatron and Ultrasequencer | block_wrong_clicks
 experiments | Main | Shows | info
 experiments | Main | Shows | alerts
-experiments | Advanced | Shows | guardian
-wardrobe_overlay | Main | Wardrobe | about
+experiments | Main | Shows | guardian
+experiments | Main | Keys | key.lumio-skyblock.dungeon_wrong_click_override | | | Let wrong clicks through
 wardrobe_overlay | Main | Wardrobe | show_set_names
 wardrobe_overlay | Main | Wardrobe | follow_mouse
 wardrobe_overlay | Main | Background | background
 wardrobe_overlay | Main | Background | background_strength
-celebrations | Main | Celebrations | about
-break_reset_fix | Main | Break Reset Fix | about
-explosions_hider | Main | Explosions | about
-grappling_hook | Main | Appearance | look_row
-last_dragons | Main | Appearance | look_row
+grappling_hook | Main | Look | look_row
+last_dragons | Main | Look | look_row
 
 # Item protection
 item_protection | Main | General | protect
@@ -397,129 +374,43 @@ item_protection | Main | Extras | notice
 
 # Pages outlined on 2026-11-17 (settings audit), longest first: their groups as before, with sub-pages and Advanced where they were long
 
-# Fishing alerts: the alerts on the page, the rest on sub-pages
-fishing_alerts | Main | Alerts | title
-fishing_alerts | Main | Alerts | sound
-fishing_alerts | Main | Alerts | sound_which
-fishing_alerts | Main | Alerts | sound_volume
-fishing_alerts | Page Party @people > Alerts | Party | share
-fishing_alerts | Page Party @people > Alerts | Party | share_coords
-fishing_alerts | Page Party @people > Alerts | Party | share_text
-fishing_alerts | Page From others @eye > Alerts | From others | from_chat
-fishing_alerts | Page From others @eye > Alerts | From others | chat_party
-fishing_alerts | Page From others @eye > Alerts | From others | chat_coop
-fishing_alerts | Page From others @eye > Alerts | From others | chat_guild
-fishing_alerts | Page From others @eye > Alerts | From others | chat_public
-fishing_alerts | Page From others @eye > Alerts | From others | nearby | | A sea creature of the list that appears near you and is not yours.
-fishing_alerts | Page From others @eye > Alerts | From others | nearby_within
-fishing_alerts | Page From others @eye > Alerts | From others | highlight
-fishing_alerts | Page From others @eye > Alerts | From others | highlight_color
-fishing_alerts | Page From others @eye > Alerts | On screen | others_show
-fishing_alerts | Page From others @eye > Alerts | On screen | others_sound
-fishing_alerts | Page From others @eye > Alerts | On screen | others_sound_which
-fishing_alerts | Page From others @eye > Alerts | On screen | others_sound_volume
-fishing_alerts | Page Alert list @list_check > Alerts | Alert list | list_rare
-fishing_alerts | Page Alert list @list_check > Alerts | Alert list | list_all
-fishing_alerts | Page Alert list @list_check > Alerts | Alert list | list_none
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_night_squid
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_squid
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_sea_walker
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_sea_guardian
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_sea_archer
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_rider_of_the_deep
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_sea_witch
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_oasis_sheep
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_oasis_rabbit
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_agarimoo
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_carrot_king
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_catfish
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_sea_leech
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_guardian_defender
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_deep_sea_protector
-fishing_alerts | Page Alert list @list_check > Alerts | Water | alert_water_hydra
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_small_mithril_grubber
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_medium_mithril_grubber
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_large_mithril_grubber
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_bloated_mithril_grubber
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_lava_blaze
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_lava_pigman
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_flaming_worm
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_water_worm
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_poisoned_water_worm
-fishing_alerts | Page Alert list @list_check > Alerts | Mines | alert_abyssal_miner
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_moogma
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_magma_slug
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_pyroclastic_worm
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_lava_flame
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_fire_eel
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_lava_leech
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_taurus
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_thunder
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_lord_jawbus
-fishing_alerts | Page Alert list @list_check > Alerts | Crimson Isle | alert_plhlegblast
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_scarecrow
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_jumpin'_jack
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_nightmare
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_werewolf
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_phantom_fisher
-fishing_alerts | Page Alert list @list_check > Alerts | Spooky Festival | alert_grim_reaper
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_frozen_steve
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_frosty
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_grinch
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_nutcracker
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_yeti
-fishing_alerts | Page Alert list @list_check > Alerts | Jerry's Workshop | alert_reindrake
-fishing_alerts | Page Alert list @list_check > Alerts | Fishing Festival | alert_nurse_shark
-fishing_alerts | Page Alert list @list_check > Alerts | Fishing Festival | alert_blue_shark
-fishing_alerts | Page Alert list @list_check > Alerts | Fishing Festival | alert_tiger_shark
-fishing_alerts | Page Alert list @list_check > Alerts | Fishing Festival | alert_great_white_shark
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_trash_gobbler
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_dumpster_diver
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_banshee
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_bayou_sludge
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_alligator
-fishing_alerts | Page Alert list @list_check > Alerts | Backwater Bayou | alert_titanoboa
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_fried_chicken
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_frog_man
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_volcanic_snail
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_inkling
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_fireproof_witch
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_snapping_turtle
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_magma_pillar
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_manta_ray
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_fiery_scuttler
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_blue_ringed_octopus
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_ragnarok
-fishing_alerts | Page Alert list @list_check > Alerts | Hotspots | alert_wiki_tiki
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_bogged
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_wetwing
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_tadgang
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_stridersurfer
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_ent
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_the_loch_emperor
-fishing_alerts | Page Alert list @list_check > Alerts | Galatea | alert_nessie
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_atoll_croaker
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_lotus_guardian
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_gorf
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_drowned_captain
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_puddle_jumper
-fishing_alerts | Page Alert list @list_check > Alerts | Lotus Atoll | alert_frog_prince
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_haggard
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_brineling
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_sprawl
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_torrid
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_silkbreeze
-fishing_alerts | Page Alert list @list_check > Alerts | Torrhus Canyon | alert_giant_isopod
+# Fishing alerts: the alerts on the page, the creature list on a sub-page
+fishing_alerts | Main | My catch | title
+fishing_alerts | Main | My catch | sound_which | | | Which sound
+fishing_alerts | Main | My catch | sound_volume
+fishing_alerts | Main | My catch | share
+fishing_alerts | Main | My catch | share_coords | | | Include my coordinates
+fishing_alerts | Main | My catch | share_text | | | Message text
+fishing_alerts | Main | Catches of others | chat_row | | | Seen in chat From others
+fishing_alerts | Main | Catches of others | nearby
+fishing_alerts | Main | Catches of others | nearby_within
+fishing_alerts | Main | Catches of others | highlight | | | Highlight it
+fishing_alerts | Main | Catches of others | highlight_color
+fishing_alerts | Main | Catches of others | others_show
+fishing_alerts | Main | Catches of others | others_sound_which | | | Which sound
+fishing_alerts | Main | Catches of others | others_sound_volume
+fishing_alerts | Page Which creatures @list_check > Creatures | | list_pick | | | Alert list Rare only All None
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_water | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_mines | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_crimson_isle | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_spooky_festival | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_workshop | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_fishing_festival | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_bayou | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_hotspot | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_galatea | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_lotus_atoll | | | Alert list
+fishing_alerts | Page Which creatures @list_check > Creatures | By place | list_torrhus_canyon | | | Alert list
 hotspot_helper | Main | Highlight | highlight
 hotspot_helper | Main | Highlight | color
 hotspot_helper | Main | Highlight | fill
 hotspot_helper | Main | Highlight | hide_particles
 hotspot_helper | Main | Radar | radar
 hotspot_helper | Main | Radar | beam_color
-hotspot_helper | Main | Radar | label
-bite_timer | Main | Look | size
-bite_timer | Main | Look | sound | Sound on bite
-bite_timer | Main | Look | hide_at_bobber
+bite_timer | Main | Timer | size
+bite_timer | Main | Timer | sound | Sound on bite
+bite_timer | Main | Timer | hide_at_bobber
+bite_timer | Main | Look | look_row
 
 # command_suggestions
 command_suggestions | Main | Suggestions | command_suggestions
@@ -533,36 +424,47 @@ precision_mining | Main | General | feedback
 precision_mining | Main | General | crosshair
 
 # dungeon_party_finder
+dungeon_party_finder | Main | On the head | floor_label
+dungeon_party_finder | Main | On the head | missing_classes
+dungeon_party_finder | Main | On the head | tooltip_lines
+dungeon_party_finder | Main | Notes | dim_notes
+dungeon_party_finder | Main | Notes | note_words
 dungeon_party_finder | Main | Colors | green
 dungeon_party_finder | Main | Colors | yellow
 dungeon_party_finder | Main | Colors | red
 dungeon_party_finder | Main | Colors | box
 dungeon_party_finder | Main | Colors | taken
-dungeon_party_finder | Main | On the head | floor_label
-dungeon_party_finder | Main | On the head | missing_classes
-dungeon_party_finder | Main | On the head | level_needed
-dungeon_party_finder | Main | Tooltip | tooltip_lines | | Missing classes, whether your class is free, and why you can't join.
-dungeon_party_finder | Main | Notes | dim_notes
-dungeon_party_finder | Main | Notes | note_words
 
 # loadout_keys
-loadout_keys | Main | General | hotbar_keys
-loadout_keys | Main | General | show_keys
+loadout_keys | Main | Keys | hotbar_keys
+loadout_keys | Main | Keys | show_keys
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_1
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_2
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_3
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_4
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_5
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_6
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_7
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_8
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_9
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_10
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_11
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_12
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_previous_page
+loadout_keys | Main | Keys | key.lumio-skyblock.loadout_next_page
 
 # dungeon_highlights
 dungeon_highlights | Main | Mobs | starred
-dungeon_highlights | Main | Look | starred_look
-dungeon_highlights | Main | Look | line_width
-dungeon_highlights | Main | Look | glow_size
-dungeon_highlights | Main | Mobs | starred_color
 dungeon_highlights | Main | Mobs | bats
-dungeon_highlights | Main | Mobs | bat_color
 dungeon_highlights | Main | Mobs | minibosses
-dungeon_highlights | Main | Mobs | miniboss_color
 dungeon_highlights | Main | Mobs | hide_unstarred_tags
 dungeon_highlights | Main | Teammates | teammates
 dungeon_highlights | Main | Teammates | teammate_names
 dungeon_highlights | Main | Teammates | hide_game_names
+dungeon_highlights | Main | Look | starred_look
+dungeon_highlights | Main | Look | starred_color
+dungeon_highlights | Main | Look | bat_color
+dungeon_highlights | Main | Look | miniboss_color
 
 # dungeon_doors
 dungeon_doors | Main | General | look
@@ -570,39 +472,39 @@ dungeon_doors | Main | General | key_ready
 dungeon_doors | Main | General | no_key
 
 # dungeon_splits
-dungeon_splits | Main | General | show
-dungeon_splits | Main | General | compare
-dungeon_splits | Main | General | compare_with
-dungeon_splits | Main | General | reset_bests
-dungeon_splits | Main | General | summary
-dungeon_splits | Advanced | Boss | boss_phases
-dungeon_splits | Advanced | Boss | terminal_sections
-dungeon_splits | Main | Header | show_header_title
-dungeon_splits | Main | Header | show_header_status
-dungeon_splits | Main | Appearance | look_row
+dungeon_splits | Main | Shows | show
+dungeon_splits | Main | Shows | compare
+dungeon_splits | Main | Shows | compare_with | | | compare with
+dungeon_splits | Main | Shows | summary
+dungeon_splits | Main | Shows | boss_phases
+dungeon_splits | Main | Shows | terminal_sections
+dungeon_splits | Main | Look | show_header_title
+dungeon_splits | Main | Look | show_header_status
+dungeon_splits | Main | Look | look_row
+dungeon_splits | Main | | reset_numbers | | | bests of this floor
 
 # dungeon_map
-dungeon_map | Main | General | size
-dungeon_map | Main | General | room_name_show
-dungeon_map | Main | General | teammates
-dungeon_map | Main | General | player_names
-dungeon_map | Main | General | room_secrets
-dungeon_map | Main | General | count_over_check | | Where a room on the map is too small for both; off keeps the check.
-dungeon_map | Main | General | unopened
+dungeon_map | Main | Shows | room_name_show
+dungeon_map | Main | Shows | teammates
+dungeon_map | Main | Shows | player_names
+dungeon_map | Main | Shows | room_secrets
+dungeon_map | Main | Shows | count_over_check
+dungeon_map | Main | Shows | unopened
+dungeon_map | Main | Look | size
 dungeon_map | Main | Look | background
 dungeon_map | Main | Look | rotate
-dungeon_map | Main | Appearance | look_row
+dungeon_map | Main | Look | look_row
 
 # dungeon_score
-dungeon_score | Main | General | style
-dungeon_score | Main | General | show_marks
-dungeon_score | Main | General | show_max
-dungeon_score | Main | General | show_300
-dungeon_score | Main | General | aim
+dungeon_score | Main | Shows | show_marks | | | show the bonus marks
+dungeon_score | Main | Shows | show_max | | | show max
+dungeon_score | Main | Shows | show_300 | | | show the next-step line
+dungeon_score | Main | Shows | aim
 dungeon_score | Main | Score | first_death
 dungeon_score | Main | Score | paul
 dungeon_score | Main | Score | alert
-dungeon_score | Main | Appearance | look_row
+dungeon_score | Main | Look | style
+dungeon_score | Main | Look | look_row
 
 # dungeon_announcements
 dungeon_announcements | Main | Fixed texts | mimic
@@ -610,19 +512,14 @@ dungeon_announcements | Main | Fixed texts | prince
 dungeon_announcements | Main | Fixed texts | bat
 dungeon_announcements | Main | Your texts | score_270
 dungeon_announcements | Main | Your texts | text_270
-dungeon_announcements | Main | Your texts | preview_270
 dungeon_announcements | Main | Your texts | score_300
 dungeon_announcements | Main | Your texts | text_300
-dungeon_announcements | Main | Your texts | preview_300
 dungeon_announcements | Main | Your texts | leap
 dungeon_announcements | Main | Your texts | text_leap
-dungeon_announcements | Main | Your texts | preview_leap
-dungeon_announcements | Main | Sending | timing
 
 # dungeon_leap
 dungeon_leap | Main | General | keys
 dungeon_leap | Main | General | order
-dungeon_leap | Main | General | show_room
 dungeon_leap | Main | Custom order | custom_top_left
 dungeon_leap | Main | Custom order | custom_top_right
 dungeon_leap | Main | Custom order | custom_bottom_left
@@ -630,31 +527,22 @@ dungeon_leap | Main | Custom order | custom_bottom_right
 
 # dungeon_chests
 dungeon_chests | Main | General | prices
-dungeon_chests | Main | General | breakdown
+dungeon_chests | Main | General | breakdown | | | breakdown
 
 # dungeon_boss
-dungeon_boss | Main | General | bear_color
-dungeon_boss | Main | Appearance | look_row
+dungeon_boss | Main | Look | bear_color
+dungeon_boss | Main | Look | look_row
 
 # dungeon_livid
+dungeon_livid | Main | General | outline_color_from
 dungeon_livid | Main | General | livid_color
-dungeon_livid | Main | General | hide_others | | The fakes and their name tags aren't drawn; nothing else changes.
-dungeon_livid | Main | Tracer | tracer
-dungeon_livid | Main | Tracer | tracer_color_from
-dungeon_livid | Main | Tracer | tracer_color
-dungeon_livid | Main | Tracer | tracer_width
+dungeon_livid | Main | General | hide_others
+dungeon_livid | Main | General | tracer
 
 # dungeon_puzzles
 dungeon_puzzles | Main | Solvers | weirdos
 dungeon_puzzles | Main | Solvers | quiz
-dungeon_puzzles | Main | Solvers | answer_color
-dungeon_puzzles | Main | Solvers | quiz_chat
 dungeon_puzzles | Main | Solvers | blaze
-dungeon_puzzles | Main | Solvers | blaze_next
-dungeon_puzzles | Main | Look | style
-dungeon_puzzles | Main | Tic Tac Toe | click_now_color
-dungeon_puzzles | Main | Tic Tac Toe | show_next | | Weaker, the button you will most likely press after the game's reply.
-dungeon_puzzles | Main | Tic Tac Toe | next_color
 dungeon_puzzles | Main | Solvers | water_board
 dungeon_puzzles | Main | Solvers | teleport_maze
 dungeon_puzzles | Main | Solvers | tic_tac_toe
@@ -662,20 +550,28 @@ dungeon_puzzles | Main | Solvers | creeper_beams
 dungeon_puzzles | Main | Solvers | boulder
 dungeon_puzzles | Main | Solvers | ice_fill
 dungeon_puzzles | Main | Solvers | ice_path
+dungeon_puzzles | Main | Hints | style
+dungeon_puzzles | Main | Hints | quiz_chat | | | show the answer in chat
+dungeon_puzzles | Main | Hints | show_next | | | show the move after next
+dungeon_puzzles | Main | Colors | answer_color | | | answer color
+dungeon_puzzles | Main | Colors | click_now_color
+dungeon_puzzles | Main | Colors | next_color | | | move after next
+dungeon_puzzles | Main | Colors | blaze_next_color | | | higher or lower
+dungeon_puzzles | Main | Colors | blaze_after_color | | | higher or lower
+dungeon_puzzles | Main | Colors | blaze_third_color | | | higher or lower
 
 # dungeon_blood_camp
-dungeon_blood_camp | Main | General | landing_color
-dungeon_blood_camp | Main | General | flying_color
-dungeon_blood_camp | Main | General | box_size
-dungeon_blood_camp | Main | General | show_countdown
-dungeon_blood_camp | Main | General | line
-dungeon_blood_camp | Main | General | ping_ahead | | Ahead of what you see by the mob's speed times your ping.
-dungeon_blood_camp | Main | Watcher | kill_title
-dungeon_blood_camp | Main | Watcher | learned
-dungeon_blood_camp | Advanced | Timing | spawn_tick
-dungeon_blood_camp | Advanced | Timing | offset_millis
-dungeon_blood_camp | Advanced | Timing | ping_offset
-dungeon_blood_camp | Main | Appearance | look_row
+dungeon_blood_camp | Main | Mobs | show_countdown | | | show the countdown
+dungeon_blood_camp | Main | Mobs | line | | | show the line
+dungeon_blood_camp | Main | Mobs | ping_ahead
+dungeon_blood_camp | Main | Mobs | kill_title
+dungeon_blood_camp | Main | Look | landing_color
+dungeon_blood_camp | Main | Look | flying_color
+dungeon_blood_camp | Main | Look | box_size
+dungeon_blood_camp | Main | Look | look_row
+dungeon_blood_camp | Main | Timing | spawn_tick
+dungeon_blood_camp | Main | Timing | timer_offset_millis
+dungeon_blood_camp | Main | Timing | ping_offset
 
 # dungeon_auto_requeue
 dungeon_auto_requeue | Main | When | delay
@@ -687,7 +583,8 @@ dungeon_auto_requeue | Main | When | after_failed
 dungeon_auto_requeue | Main | When | party_words | | Party chat: dt or downtime with a reason, undt, stop, and rq or requeue for the leader, after the Party commands prefix (!).
 dungeon_auto_requeue | Main | Shows | chat_line
 dungeon_auto_requeue | Main | Shows | say_why
-dungeon_auto_requeue | Main | Appearance | look_row
+dungeon_auto_requeue | Main | Look | look_row
+dungeon_auto_requeue | Main | Keys | key.lumio-skyblock.dungeon_requeue_cancel
 
 # dungeon_abilities
 dungeon_abilities | Main | Alerts | ability_ready
@@ -696,28 +593,31 @@ dungeon_abilities | Main | Alerts | use_ultimate | | Maxor enraged and the end o
 dungeon_abilities | Main | Alerts | style
 
 # dungeon_invincibility
-dungeon_invincibility | Main | General | show
-dungeon_invincibility | Main | General | on_slot
+dungeon_invincibility | Main | Shows | show
+dungeon_invincibility | Main | Shows | on_slot
 dungeon_invincibility | Main | Alerts | saved_alert
 dungeon_invincibility | Main | Alerts | ready_alert
 dungeon_invincibility | Main | Alerts | style
-dungeon_invincibility | Main | Alerts | announce | | Through the same slow queue as the announcements.
-dungeon_invincibility | Main | Appearance | look_row
+dungeon_invincibility | Main | Alerts | announce
+dungeon_invincibility | Main | Look | look_row
 
 # dungeon_terminals
 dungeon_terminals | Main | General | look | | Lumio GUI: your click on a cell is exactly one click on that slot.
+dungeon_terminals | Main | General | tiles
 dungeon_terminals | Main | General | hide_wrong
 dungeon_terminals | Main | General | rubix
-dungeon_terminals | Main | General | first_click
+dungeon_terminals | Main | General | middle_click | | Your click goes as a middle click, so no item lands on the cursor; the color terminal keeps left and right.
+dungeon_terminals | Main | General | first_click | | Also holds back the click that would finish a terminal for its first 350 ms.
 dungeon_terminals | Main | General | sounds
 dungeon_terminals | Main | General | times
-dungeon_terminals | Main | Block wrong clicks | block_wrong_clicks | | Hold the key under Keys to click anyway.
+dungeon_terminals | Main | Block wrong clicks | block_wrong_clicks | | Five terminals; the melody is never judged. Hold the key under Keys to click anyway.
 dungeon_terminals | Main | Block wrong clicks | blocked_sound
+dungeon_terminals | Main | Keys | key.lumio-skyblock.dungeon_wrong_click_override | | | Let wrong clicks through
 
 # dungeon_f7
-dungeon_f7 | Main | General | unit
-dungeon_f7 | Main | General | titles
-dungeon_f7 | Main | Appearance | look_row
+dungeon_f7 | Main | Timers | unit
+dungeon_f7 | Main | Timers | titles
+dungeon_f7 | Main | Look | look_row
 
 # dungeon_f7_devices
 dungeon_f7_devices | Main | Devices | simon_says
@@ -730,16 +630,25 @@ dungeon_f7_devices | Main | Block wrong clicks | start_clicks
 dungeon_f7_devices | Main | Block wrong clicks | block_arrow_align
 dungeon_f7_devices | Main | Block wrong clicks | block_lights
 dungeon_f7_devices | Main | Block wrong clicks | blocked_sound
+dungeon_f7_devices | Main | Keys | key.lumio-skyblock.dungeon_wrong_click_override | | | Let wrong clicks through
 
 # dungeon_practice
 dungeon_practice | Main | Practice | practice
 
+# wither_dragons
+wither_dragons | Main | Spawns | spawn_alert
+wither_dragons | Main | Spawns | team_split
+wither_dragons | Main | Spawns | statue_timers
+wither_dragons | Main | Dragons | dragon_boxes
+wither_dragons | Main | Dragons | debuff_panel
+wither_dragons | Main | Dragons | kill_times
+wither_dragons | Main | Look | look_row
+
 # dungeon_terracotta
-dungeon_terracotta | Main | Timer | timer
-dungeon_terracotta | Main | Timer | text_size
-dungeon_terracotta | Main | Colors | above_5_color
-dungeon_terracotta | Main | Colors | above_2_color
-dungeon_terracotta | Main | Colors | under_2_color
+dungeon_terracotta | Main | Look | text_size
+dungeon_terracotta | Main | Look | above_5_color
+dungeon_terracotta | Main | Look | above_2_color
+dungeon_terracotta | Main | Look | under_2_color
 
 # party_commands
 party_commands | Main | Who may ask | prefix
@@ -747,7 +656,7 @@ party_commands | Main | Who may ask | allowed
 party_commands | Main | Who may ask | whitelist
 party_commands | Main | Who may ask | cooldown
 party_commands | Main | Who may ask | blocked
-party_commands | Main | Who may ask | guild_and_messages | | Info commands only; the leader's commands only from party chat.
+party_commands | Main | Who may ask | guild_and_messages
 party_commands | Page Leader commands @people | Leader commands | command_warp
 party_commands | Page Leader commands @people | Leader commands | command_transfer
 party_commands | Page Leader commands @people | Leader commands | command_all_invite
@@ -757,8 +666,6 @@ party_commands | Page Leader commands @people | Leader commands | command_promot
 party_commands | Page Leader commands @people | Leader commands | command_demote
 party_commands | Page Leader commands @people | Leader commands | command_reinvite
 party_commands | Page Leader commands @people | Leader commands | command_floor
-party_commands | Page Info commands @info | Info commands | command_downtime
-party_commands | Page Info commands @info | Info commands | command_undowntime
 party_commands | Page Info commands @info | Info commands | command_coords
 party_commands | Page Info commands @info | Info commands | command_ping
 party_commands | Page Info commands @info | Info commands | command_tps
@@ -766,109 +673,85 @@ party_commands | Page Info commands @info | Info commands | command_fps
 party_commands | Page Info commands @info | Info commands | command_time
 party_commands | Page Info commands @info | Info commands | command_help
 party_commands | Page Info commands @info | Info commands | command_dice
+party_commands | Page Diana @skull | Diana | diana_answers
+party_commands | Page Diana @skull | Diana | diana_commands
+party_commands | Page Diana @skull | Diana | diana_since_words
 
 # slot_binds
-slot_binds | Main | General | how_to
-slot_binds | Main | Bind sets | set_in_use
-slot_binds | Main | Bind sets | manage
-slot_binds | Main | Display | show
-slot_binds | Main | Display | line_color
-slot_binds | Main | Display | line_width
+slot_binds | Main | Binds | manage | | | Set in use
+slot_binds | Main | Binds | show
+slot_binds | Main | Binds | line_color
+slot_binds | Main | Keys | key.lumio-skyblock.slot_bind | | In your inventory: hover a slot, press the bind key, hover a hotbar slot, press again. Shift-click a bound slot to swap.
 
 # dungeon_alerts
-dungeon_alerts | Main | Room cleared | room_cleared
-dungeon_alerts | Main | Room cleared | room_cleared_show_as
-dungeon_alerts | Main | Room cleared | room_cleared_sound
-dungeon_alerts | Main | Room cleared | room_cleared_sound_kind
-dungeon_alerts | Main | Room cleared | room_cleared_volume
-dungeon_alerts | Main | Room cleared | room_cleared_seconds
-dungeon_alerts | Main | Room cleared | all_secrets
-dungeon_alerts | Main | Room cleared | special_rooms
-dungeon_alerts | Main | Key picked up | key_picked
-dungeon_alerts | Main | Key picked up | key_picked_show_as
-dungeon_alerts | Main | Key picked up | key_picked_sound
-dungeon_alerts | Main | Key picked up | key_picked_sound_kind
-dungeon_alerts | Main | Key picked up | key_picked_volume
-dungeon_alerts | Main | Key picked up | key_picked_seconds
+dungeon_alerts | Main | Tell me when | room_cleared
+dungeon_alerts | Main | Tell me when | all_secrets
+dungeon_alerts | Main | Tell me when | special_rooms
+dungeon_alerts | Main | Tell me when | key_picked
+dungeon_alerts | Main | How | show_as
+dungeon_alerts | Main | How | sound | | | which sound
+dungeon_alerts | Main | How | volume
 
 # powder_helper
-powder_helper | Main | HUD | powder
-powder_helper | Main | HUD | compact
-powder_helper | Main | HUD | background
-powder_helper | Main | HUD | only_mining
-powder_helper | Advanced | Tracker | tracker
-powder_helper | Advanced | Tracker | range
-powder_helper | Advanced | Tracker | chests_opened
-powder_helper | Advanced | Tracker | chests_per_hour
-powder_helper | Advanced | Tracker | powder_per_chest
-powder_helper | Advanced | Tracker | double_powder
-powder_helper | Advanced | Reset | reset_session
-powder_helper | Advanced | Reset | reset_today
-powder_helper | Advanced | Reset | reset_lifetime
+powder_helper | Main | Powder | powder
+powder_helper | Main | Powder | compact
+powder_helper | Main | Powder | only_mining
+powder_helper | Main | Tracker | tracker
+powder_helper | Main | Tracker | range
+powder_helper | Main | Tracker | tracker_shows
 powder_helper | Main | Chests | chest_highlight
-powder_helper | Advanced | Chests | chest_color
-powder_helper | Advanced | Chests | line_width
-powder_helper | Advanced | Chests | chest_fill
+powder_helper | Main | Chests | chest_color
+powder_helper | Main | Chests | chest_fill
 powder_helper | Main | Chests | despawn_timer
 powder_helper | Main | Chests | chest_alert
 powder_helper | Main | Tracer | tracer
-powder_helper | Advanced | Tracer | tracer_color
-powder_helper | Main | Appearance | look_row
+powder_helper | Main | Tracer | tracer_color
+powder_helper | Main | Look | background
+powder_helper | Main | Look | look_row
+powder_helper | Main | | reset_numbers | | | reset this session today all time start over
 
 # crystal_hollows_map
-crystal_hollows_map | Main | Map | size
-crystal_hollows_map | Main | Map | opacity
-crystal_hollows_map | Main | Map | show_names
-crystal_hollows_map | Main | Map | quadrant_labels
-crystal_hollows_map | Main | Map | my_coords
-crystal_hollows_map | Main | Map | party
-crystal_hollows_map | Main | Waypoints | waypoints
+crystal_hollows_map | Main | Shows | show_names | | | Show names
+crystal_hollows_map | Main | Shows | quadrant_labels | | | Show quadrant labels
+crystal_hollows_map | Main | Shows | my_coords | | | Show my coordinates
+crystal_hollows_map | Main | Shows | party
+crystal_hollows_map | Main | Shows | waypoints
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_jungle_temple | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_mines_of_divan | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_goblin_queens_den | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_lost_precursor_city | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_khazad_dum | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_fairy_grotto | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_dragons_lair | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_goblin_king | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_odawa | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_key_guardian | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | found_corleone | | | Color
+crystal_hollows_map | Page Places in this lobby @map > Shows | | clear_lobby
 crystal_hollows_map | Main | Sharing | share_to
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_jungle_temple
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_mines_of_divan
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_goblin_queens_den
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_lost_precursor_city
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_khazad_dum
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_fairy_grotto
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_dragons_lair
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_goblin_king
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_odawa
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_key_guardian
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | found_corleone
-crystal_hollows_map | Page Places in this lobby @map > Map | Places in this lobby | clear_lobby
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_jungle_temple
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_mines_of_divan
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_goblin_queens_den
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_lost_precursor_city
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_khazad_dum
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_fairy_grotto
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_dragons_lair
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_goblin_king
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_odawa
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_key_guardian
-crystal_hollows_map | Page Colors @palette > Appearance | Colors | color_corleone
-crystal_hollows_map | Main | Appearance | look_row
+crystal_hollows_map | Main | Sharing | key.lumio-skyblock.hollows_share
+crystal_hollows_map | Main | Look | size
+crystal_hollows_map | Main | Look | opacity
+crystal_hollows_map | Main | Look | look_row
 
 # inventory_buttons
+inventory_buttons | Main | Buttons | edit_row | | | Remove all
+inventory_buttons | Main | Buttons | starter_row
+inventory_buttons | Main | Buttons | share_row
+inventory_buttons | Main | Buttons | per_profile
 inventory_buttons | Main | Shows | in_inventory
 inventory_buttons | Main | Shows | in_chests
 inventory_buttons | Main | Shows | only_skyblock
 inventory_buttons | Main | Shows | outside
 inventory_buttons | Main | Shows | hide_pencil
+inventory_buttons | Main | Click | close_after
+inventory_buttons | Main | Click | click_sound
 inventory_buttons | Main | Look | size
 inventory_buttons | Main | Look | look
 inventory_buttons | Main | Look | icon_glow
 inventory_buttons | Main | Look | name_on_hover
-inventory_buttons | Main | Click | close_after
-inventory_buttons | Main | Click | click_sound
-inventory_buttons | Main | Sets | per_profile
-inventory_buttons | Main | Shows | edit_row
-inventory_buttons | Main | Sets | starter_row
-inventory_buttons | Main | Sets | share_row
-inventory_buttons | Main | Sets | remove_row
+inventory_buttons | Main | Keys | key.lumio-skyblock.inventory_buttons_editor
 
 # dungeon_terminal_status
-dungeon_terminal_status | Main | Appearance | look_row
+dungeon_terminal_status | Main | Look | look_row
 
-# Tooltips of pages laid out in code: names only, the layout stays.
-corpse_highlight | Name | - | waypoints | | Also those shared by SkyHanni.

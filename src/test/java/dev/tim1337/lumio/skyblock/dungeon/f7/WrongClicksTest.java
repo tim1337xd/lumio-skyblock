@@ -31,21 +31,19 @@ class WrongClicksTest {
 	}
 
 	private static boolean blocks(Terminals.Kind kind, Terminals.Solution solution, int slot) {
-		return WrongClicks.terminal(true, false, kind, solution, true, slot, CHEST, 0);
+		return WrongClicks.terminal(true, false, kind, solution, true, slot, CHEST);
 	}
 
 	/** What every terminal shares: off, the key held, not loaded, no terminal, and a slot outside the terminal block nothing. */
 	private static void neverWhenUnsure(Terminals.Kind kind, Terminals.Solution solution, int wrongSlot) {
 		assertTrue(blocks(kind, solution, wrongSlot));
-		assertFalse(WrongClicks.terminal(false, false, kind, solution, true, wrongSlot, CHEST, 0), "switched off");
-		assertFalse(WrongClicks.terminal(true, true, kind, solution, true, wrongSlot, CHEST, 0), "the override key");
-		assertFalse(WrongClicks.terminal(true, false, kind, solution, false, wrongSlot, CHEST, 0), "menu not loaded");
-		assertFalse(WrongClicks.terminal(true, false, null, solution, true, wrongSlot, CHEST, 0), "no terminal");
-		assertFalse(WrongClicks.terminal(true, false, kind, solution, true, CHEST + 3, CHEST, 0), "the player's inventory");
-		assertFalse(WrongClicks.terminal(true, false, kind, solution, true, -999, CHEST, 0), "outside the menu");
-		if (kind != Terminals.Kind.MELODY) {
-			assertFalse(blocks(kind, Terminals.Solution.NONE, wrongSlot), "no solution known");
-		}
+		assertFalse(WrongClicks.terminal(false, false, kind, solution, true, wrongSlot, CHEST), "switched off");
+		assertFalse(WrongClicks.terminal(true, true, kind, solution, true, wrongSlot, CHEST), "the override key");
+		assertFalse(WrongClicks.terminal(true, false, kind, solution, false, wrongSlot, CHEST), "menu not loaded");
+		assertFalse(WrongClicks.terminal(true, false, null, solution, true, wrongSlot, CHEST), "no terminal");
+		assertFalse(WrongClicks.terminal(true, false, kind, solution, true, CHEST + 3, CHEST), "the player's inventory");
+		assertFalse(WrongClicks.terminal(true, false, kind, solution, true, -999, CHEST), "outside the menu");
+		assertFalse(blocks(kind, Terminals.Solution.NONE, wrongSlot), "no solution known");
 	}
 
 	@Test
@@ -67,9 +65,12 @@ class WrongClicksTest {
 		assertTrue(blocks(Terminals.Kind.NUMBERS, solution, 10), "a later number");
 		assertTrue(blocks(Terminals.Kind.NUMBERS, solution, 12), "a number already done");
 		// one right click on its way: the number after it passes, the one sent does not pass a second time
-		assertFalse(WrongClicks.terminal(true, false, Terminals.Kind.NUMBERS, solution, true, 10, CHEST, 1));
-		assertTrue(WrongClicks.terminal(true, false, Terminals.Kind.NUMBERS, solution, true, 11, CHEST, 1));
-		assertTrue(WrongClicks.terminal(true, false, Terminals.Kind.NUMBERS, solution, true, 13, CHEST, 1));
+		ClicksOnTheWay onTheWay = new ClicksOnTheWay();
+		onTheWay.sent(11, cells.get(1), 0);
+		Terminals.Solution predicted = onTheWay.apply(solution);
+		assertFalse(blocks(Terminals.Kind.NUMBERS, predicted, 10));
+		assertTrue(blocks(Terminals.Kind.NUMBERS, predicted, 11));
+		assertTrue(blocks(Terminals.Kind.NUMBERS, predicted, 13));
 		neverWhenUnsure(Terminals.Kind.NUMBERS, solution, 13);
 	}
 
@@ -100,17 +101,49 @@ class WrongClicksTest {
 	}
 
 	@Test
-	void melody() {
+	void melodyIsNeverJudged() {
 		// the marked column is 3; the second row's pane stands in it, the third row's does not
 		List<Terminals.Cell> cells = List.of(pane(3, "magenta"), pane(12, "lime"), item(16, "lime_terracotta", ""), pane(23, "lime"),
 			item(25, "lime_terracotta", ""));
 		Terminals.Solution solution = solve(Terminals.Kind.MELODY, "Click the button on time!", cells);
 		assertEquals(List.of(16), solution.order());
-		assertFalse(blocks(Terminals.Kind.MELODY, solution, 16), "the button of the row that is in place");
-		assertTrue(blocks(Terminals.Kind.MELODY, solution, 25), "the button of another row");
-		// no pane in the marked column: every button is the wrong moment
-		assertTrue(blocks(Terminals.Kind.MELODY, Terminals.Solution.NONE, 16));
-		neverWhenUnsure(Terminals.Kind.MELODY, solution, 25);
+		// "Block wrong clicks" on: no slot of the melody is ever held back by it, a button out of its time, another lane's button, a lane, the
+		// column's mark, with or without a solution
+		for (int slot = 0; slot < CHEST; slot++) {
+			assertFalse(blocks(Terminals.Kind.MELODY, solution, slot), "slot " + slot);
+			assertFalse(blocks(Terminals.Kind.MELODY, Terminals.Solution.NONE, slot), "slot " + slot + ", no pane in the column");
+		}
+	}
+
+	@Test
+	void melodyButtonsAreTheTerracottaOfEveryLane() {
+		assertTrue(Terminals.melodyButton("lime_terracotta"));
+		assertTrue(Terminals.melodyButton("red_terracotta"));
+		assertFalse(Terminals.melodyButton("lime_stained_glass_pane"));
+		assertFalse(Terminals.melodyButton("magenta_stained_glass_pane"));
+	}
+
+	/** The block decision, per terminal, in one table: which click is held back with the switch on, and that nothing is with it off. */
+	@Test
+	void blockDecisionPerTerminal() {
+		Terminals.Solution panes = solve(Terminals.Kind.PANES, "Correct all the panes!", List.of(pane(11, "red"), pane(12, "lime")));
+		Terminals.Solution numbers = solve(Terminals.Kind.NUMBERS, "Click in order!", List.of(new Terminals.Cell(10, "red_stained_glass_pane", 2, "2", false),
+			new Terminals.Cell(11, "red_stained_glass_pane", 1, "1", false)));
+		Terminals.Solution melody = solve(Terminals.Kind.MELODY, "Click the button on time!", List.of(pane(3, "magenta"), pane(12, "lime"),
+			item(16, "lime_terracotta", ""), item(25, "red_terracotta", "")));
+		Object[][] table = {
+			// kind, solution, slot, blocked with the switch on
+			{Terminals.Kind.PANES, panes, 11, false}, {Terminals.Kind.PANES, panes, 12, true},
+			{Terminals.Kind.NUMBERS, numbers, 11, false}, {Terminals.Kind.NUMBERS, numbers, 10, true},
+			// the melody: never, the button in time, the button out of it, or a lane
+			{Terminals.Kind.MELODY, melody, 16, false}, {Terminals.Kind.MELODY, melody, 25, false}, {Terminals.Kind.MELODY, melody, 12, false}};
+		for (Object[] row : table) {
+			Terminals.Kind kind = (Terminals.Kind) row[0];
+			Terminals.Solution solution = (Terminals.Solution) row[1];
+			int slot = (Integer) row[2];
+			assertEquals(row[3], blocks(kind, solution, slot), kind + " slot " + slot);
+			assertFalse(WrongClicks.terminal(false, false, kind, solution, true, slot, CHEST), kind + " slot " + slot + " switched off");
+		}
 	}
 
 	@Test

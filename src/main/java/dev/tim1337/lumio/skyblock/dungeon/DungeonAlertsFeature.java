@@ -4,6 +4,7 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -11,8 +12,6 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.hud.ShowAs;
 import dev.tim1337.lumio.skyblock.hud.TitleQueue;
-
-import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
@@ -30,9 +29,9 @@ import java.util.regex.Matcher;
  * up, from Hypixel's own line (the same line the door colors follow, so both agree). Each alert as a title, a pop-up or a chat line (or several of them), with a sound.
  */
 public final class DungeonAlertsFeature extends AddonFeature {
-	/** The sound an alert plays: a few of the game's own. */
+	/** The sound an alert plays: a few of the game's own, or none. */
 	public enum Sound {
-		PLING("Pling", () -> SoundEvents.NOTE_BLOCK_PLING.value()), BELL("Bell", () -> SoundEvents.NOTE_BLOCK_BELL.value()),
+		OFF("Off", () -> null), PLING("Pling", () -> SoundEvents.NOTE_BLOCK_PLING.value()), BELL("Bell", () -> SoundEvents.NOTE_BLOCK_BELL.value()),
 		CHIME("Chime", () -> SoundEvents.NOTE_BLOCK_CHIME.value()), LEVEL_UP("Level up", () -> SoundEvents.PLAYER_LEVELUP),
 		ORB("Orb", () -> SoundEvents.EXPERIENCE_ORB_PICKUP);
 
@@ -45,47 +44,24 @@ public final class DungeonAlertsFeature extends AddonFeature {
 		}
 	}
 
-	/** One alert's own settings. */
-	private final class Style {
-		final Toggle on;
-		final ShowAs look;
-		final Toggle sound;
-		final Choice<Sound> which;
-		final Slider volume;
-		final Slider seconds;
-		final String oldLookKey;
-
-		Style(String key, String label, String section) {
-			on = add(make().toggle(key, Component.literal(label), true), section);
-			// the same chips as the Drop alerts: any of them together; the one choice older versions saved is taken over on load
-			look = new ShowAs(key + "_show_as", true, false, false);
-			add(look.setting(), section);
-			oldLookKey = key + "_look";
-			sound = add(make().toggle(key + "_sound", Component.literal("Sound"), true), section);
-			which = add(make().choice(key + "_sound_kind", Component.literal("Which sound"), Sound.PLING, value -> Component.literal(value.label)), section);
-			volume = add(make().slider(key + "_volume", Component.literal("Volume"), 0.7f, 0.05f, 1f, 2).percent(), section);
-			seconds = add(make().slider(key + "_seconds", Component.literal("Duration"), 1.5f, 1f, 5f, 1).unit(" s"), section);
-			look.setting().visibleWhen(on::get);
-			sound.visibleWhen(on::get);
-			which.visibleWhen(() -> on.get() && sound.get());
-			volume.visibleWhen(() -> on.get() && sound.get());
-			// a chat line has no duration: only the title and the pop-up use it
-			seconds.visibleWhen(() -> on.get() && (look.chosen().title() || look.chosen().popup()));
-		}
-	}
-
 	static final String WITHER = "Wither";
 	private static final int WITHER_KEY_COLOR = 0xFF8E8E93;
-	private static final int TICKS_PER_SECOND = 20;
+	/** How long the pop-up and the title stay. */
+	private static final long SHOW_MILLIS = 1_500;
+	private static final int TITLE_STAY_TICKS = 30;
 	private static final int TITLE_FADE_TICKS = 3;
 	private static final float PITCH = 1.2f;
-	private static final String ROOMS = "Room cleared";
-	private static final String KEYS = "Key picked up";
+	private static final String WHEN = "Tell me when";
+	private static final String HOW = "How";
 
-	private final Style roomStyle = new Style("room_cleared", "Room cleared", ROOMS);
-	private final Toggle allSecrets = add(make().toggle("all_secrets", Component.literal("All secrets found"), false), ROOMS);
-	private final Toggle specialRooms = add(make().toggle("special_rooms", Component.literal("Special rooms too"), false), ROOMS, "Entrance, fairy and blood rooms");
-	private final Style keyStyle = new Style("key_picked", "Key picked up", KEYS);
+	private final Toggle roomCleared = add(make().toggle("room_cleared", Component.literal("Room cleared"), true), WHEN);
+	private final Toggle allSecrets = add(make().toggle("all_secrets", Component.literal("All secrets found"), false), WHEN);
+	private final Toggle specialRooms = add(make().toggle("special_rooms", Component.literal("Special rooms too"), false), WHEN, "Entrance, fairy and blood rooms");
+	private final Toggle keyPicked = add(make().toggle("key_picked", Component.literal("Key picked up"), true), WHEN);
+	/** How every alert shows and sounds: the same chips as the Drop alerts, any of them together. */
+	private final ShowAs look = new ShowAs("show_as", true, false, false);
+	private final Choice<Sound> sound;
+	private final Slider volume;
 	private final RoomAlerts rooms = new RoomAlerts();
 
 	public DungeonAlertsFeature() {
@@ -94,20 +70,23 @@ public final class DungeonAlertsFeature extends AddonFeature {
 		iconRgb(SystemColors.YELLOW_RGB);
 		iconName("bell");
 		summary("Room cleared, keys");
-		allSecrets.visibleWhen(roomStyle.on::get);
-		specialRooms.visibleWhen(roomStyle.on::get);
+		allSecrets.visibleWhen(roomCleared::get);
+		specialRooms.visibleWhen(roomCleared::get);
+		add(look.setting(), HOW);
+		sound = add(make().choice("sound", Component.literal("Sound"), Sound.PLING, value -> Component.literal(value.label), Choice.Style.DROPDOWN), HOW);
+		volume = add(make().slider("volume", Component.literal("Volume"), 0.7f, 0.05f, 1f, 2).percent(), HOW);
+		look.setting().visibleWhen(this::anyAlert);
+		sound.visibleWhen(this::anyAlert);
+		volume.visibleWhen(() -> anyAlert() && sound.get() != Sound.OFF);
 	}
 
-	@Override
-	public void load(JsonObject json) {
-		super.load(json);
-		roomStyle.look.takeOver(json, roomStyle.oldLookKey);
-		keyStyle.look.takeOver(json, keyStyle.oldLookKey);
+	private boolean anyAlert() {
+		return roomCleared.get() || keyPicked.get();
 	}
 
 	/** Watches the map and the chat; once, while the add-on starts. */
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void serverLine(String line) {
@@ -122,7 +101,7 @@ public final class DungeonAlertsFeature extends AddonFeature {
 	}
 
 	private void tick(Minecraft client) {
-		if (!isEnabled() || !roomStyle.on.get() || !Dungeon.inClear() || client.player == null) {
+		if (!isEnabled() || !roomCleared.get() || !Dungeon.inClear() || client.player == null) {
 			return;
 		}
 		DungeonMapFeature map = SkyBlockFeatures.DUNGEON_MAP;
@@ -133,20 +112,20 @@ public final class DungeonAlertsFeature extends AddonFeature {
 		int alerts = rooms.update(room, map.kindOf(room), map.checkOf(room), specialRooms.get(), allSecrets.get());
 		String name = map.roomAt(client.player.getX(), client.player.getZ());
 		if ((alerts & RoomAlerts.CLEARED) != 0) {
-			alert(roomStyle, "Room cleared", name, SystemColors.GREEN);
+			alert("Room cleared", name, SystemColors.GREEN);
 		}
 		if ((alerts & RoomAlerts.ALL_SECRETS) != 0) {
-			alert(roomStyle, "All secrets", name, SystemColors.GREEN);
+			alert("All secrets", name, SystemColors.GREEN);
 		}
 	}
 
 	private void keyLine(String line) {
-		if (!isEnabled() || !keyStyle.on.get()) {
+		if (!isEnabled() || !keyPicked.get()) {
 			return;
 		}
 		String[] key = keyOf(line);
 		if (key != null) {
-			alert(keyStyle, key[0] + " Key", key[1], WITHER.equals(key[0]) ? WITHER_KEY_COLOR : SystemColors.RED);
+			alert(key[0] + " Key", key[1], WITHER.equals(key[0]) ? WITHER_KEY_COLOR : SystemColors.RED);
 		}
 	}
 
@@ -159,23 +138,20 @@ public final class DungeonAlertsFeature extends AddonFeature {
 		return matcher.group(2) != null ? new String[] {matcher.group(2), matcher.group(1)} : new String[] {matcher.group(3), ""};
 	}
 
-	/** Shows an alert as its style says: "Room cleared · Redstone Crypt", only here. */
-	private void alert(Style style, String title, String detail, int color) {
-		Minecraft client = Minecraft.getInstance();
-		long millis = Math.round(style.seconds.get() * 1000f);
-		ShowAs.Chosen shows = style.look.chosen();
+	/** Shows an alert as chosen: "Room cleared · Redstone Crypt", only here. */
+	private void alert(String title, String detail, int color) {
+		ShowAs.Chosen shows = look.chosen();
 		if (shows.title()) {
-			int stay = Math.round(style.seconds.get() * TICKS_PER_SECOND);
-			TitleQueue.show(Component.literal(title).withColor(color & 0xFFFFFF), Component.literal(detail), TITLE_FADE_TICKS, stay, TITLE_FADE_TICKS, true);
+			TitleQueue.show(Component.literal(title).withColor(color & 0xFFFFFF), Component.literal(detail), TITLE_FADE_TICKS, TITLE_STAY_TICKS, TITLE_FADE_TICKS, true);
 		}
 		if (shows.popup()) {
-			DungeonAlert.toast(title, detail, color, millis);
+			DungeonAlert.toast(title, detail, color, SHOW_MILLIS);
 		}
 		if (shows.chat()) {
 			LumioChat.info(Component.literal(detail.isEmpty() ? title : title + " · " + detail).withColor(color & 0xFFFFFF));
 		}
-		if (style.sound.get()) {
-			client.getSoundManager().play(SimpleSoundInstance.forUI(style.which.get().event.get(), PITCH, style.volume.get()));
+		if (sound.get() != Sound.OFF) {
+			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound.get().event.get(), PITCH, volume.get()));
 		}
 	}
 }

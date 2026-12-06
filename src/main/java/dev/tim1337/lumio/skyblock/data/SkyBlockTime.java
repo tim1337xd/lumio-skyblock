@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 
 /** Parses SkyBlock durations ("1h 3m", "12m 5s", "45s", "3:20") into milliseconds, and formats them back as a clock. */
 public final class SkyBlockTime {
-	private static final Pattern PART = Pattern.compile("(\\d+)\\s*([hms])", Pattern.CASE_INSENSITIVE);
+	/** A number of hours, minutes or seconds: a whole run of digits, at most nine, so a longer one from outside is no number rather than an error. */
+	private static final Pattern PART = Pattern.compile("(?<!\\d)(\\d{1,9})\\s*([hms])", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CLOCK = Pattern.compile("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?");
 
 	private SkyBlockTime() {
@@ -38,9 +39,16 @@ public final class SkyBlockTime {
 		return any ? total : -1;
 	}
 
+	/** The clocks' texts, kept by their whole seconds: a countdown asked every frame is formatted once a second. */
+	private static final NumberTexts CLOCKS = new NumberTexts(SkyBlockTime::clockOfSeconds);
+
 	/** @return a duration formatted as a clock: 1:05:20, 4:07, 0:09 */
 	public static String clock(long millis) {
-		long seconds = Math.max(0, (millis + 999) / 1000);
+		// the text depends on these whole seconds alone
+		return CLOCKS.of(Math.max(0, (millis + 999) / 1000));
+	}
+
+	private static String clockOfSeconds(long seconds) {
 		long hours = seconds / 3600;
 		long minutes = seconds / 60 % 60;
 		return hours > 0 ? String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds % 60) : String.format(Locale.ROOT, "%d:%02d", minutes, seconds % 60);

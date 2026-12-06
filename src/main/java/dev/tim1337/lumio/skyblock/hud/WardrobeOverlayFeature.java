@@ -11,7 +11,6 @@ import net.minecraft.network.chat.Component;
 
 /** The game's Wardrobe menu as your character in every set. Nothing is sent to open it: it covers the menu while the player has that open. */
 public class WardrobeOverlayFeature extends AddonFeature {
-	private final dev.tim1337.lumio.api.setting.InfoLine about = add(SkyBlockAddon.make().info("about", Component.literal(""), () -> "Your character in every armor set."), "General");
 	private final Toggle followMouse = add(SkyBlockAddon.make().toggle("follow_mouse", Component.literal("Players follow the mouse"), false), "General");
 	private final Toggle setNames = add(SkyBlockAddon.make().toggle("show_set_names", Component.literal("Set names when unnamed"), false), "General");
 	private final Choice<OverlayBackdrop.Kind> background = add(SkyBlockAddon.make().choice("background", Component.literal("Background"), OverlayBackdrop.Kind.BLUR_AND_DIM, OverlayBackdrop.Kind::label));

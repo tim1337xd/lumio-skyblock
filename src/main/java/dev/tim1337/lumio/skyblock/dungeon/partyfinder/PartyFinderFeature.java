@@ -11,6 +11,7 @@ import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Choice;
@@ -18,8 +19,8 @@ import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonClass;
 import dev.tim1337.lumio.skyblock.dungeon.partyfinder.PartyFinderVerdict.Mark;
 import dev.tim1337.lumio.skyblock.dungeon.partyfinder.PartyFinderVerdict.Verdict;
@@ -50,8 +51,9 @@ import java.util.Optional;
 /**
  * The Party Finder Helper: in Hypixel's dungeon "Party Finder" menu each party's head gets a colored box (green: the player can join and the
  * player's class is free; yellow: the class is taken; red: the player cannot join), small marks on the head (the floor, the classes nobody
- * plays yet, the Catacombs level needed) and a few lines at the end of its tooltip. Parties whose note has one of the player's words are
- * dimmed. Display only: it reads the items the menu shows and draws; it never clicks, joins, kicks or sends anything and asks no server.
+ * plays yet) and a few lines at the end of its tooltip. The floor turns red when a known fact says the player does not fit. Parties whose note
+ * has one of the player's words are dimmed. Display only: it reads the items the menu shows and draws; it never clicks, joins, kicks or sends
+ * anything and asks no server.
  */
 public class PartyFinderFeature extends AddonFeature implements TooltipLineProvider {
 	/** How a slot is marked. */
@@ -85,6 +87,9 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 	private static final float MARK_SIZE = 0.5f;
 	private static final float OTHER_CLASS_OPACITY = 0.75f;
 	private static final float LETTER_STEP = 4f;
+	/** The floor label: its text's height at the mark size, and the plate's margin around it, in menu pixels. */
+	private static final int LABEL_HEIGHT = 4;
+	private static final int PLATE_PAD = 1;
 	private static final int OWN_CLASS_UNDERLINE = 1;
 	/** A menu's items are read anew when the server changed it, and at most this many heads are kept. */
 	private static final int MOST_HEADS = 64;
@@ -97,10 +102,10 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 	private final Choice<Box> box = add(make().choice("box", Component.literal("Box"), Box.FILL, Box::label, Choice.Style.SEGMENTED), COLORS);
 	private final Choice<PartyFinderVerdict.Taken> taken = add(make().choice("taken", Component.literal("A taken class counts as"), PartyFinderVerdict.Taken.YELLOW,
 		value -> Component.literal(value.label()), Choice.Style.SEGMENTED), COLORS);
-	private final Toggle floorLabel = add(make().toggle("floor_label", Component.literal("Floor"), true), ON_THE_HEAD, "\"F7\" or \"M5\" in a corner");
+	private final Toggle floorLabel = add(make().toggle("floor_label", Component.literal("Floor"), true), ON_THE_HEAD,
+		"\"M5\" in a corner; red if you don't fit");
 	private final Toggle missingClasses = add(make().toggle("missing_classes", Component.literal("Missing classes"), true), ON_THE_HEAD,
 		"Free classes; yours underlined");
-	private final Toggle levelNeeded = add(make().toggle("level_needed", Component.literal("Catacombs level needed"), true), ON_THE_HEAD);
 	private final Toggle tooltipLines = add(make().toggle("tooltip_lines", Component.literal("Lines in the tooltip"), true), TOOLTIP,
 		"Missing classes and why you can't join");
 	private final Toggle dimNotes = add(make().toggle("dim_notes", Component.literal("Dim parties by their note"), false), NOTES);
@@ -111,6 +116,11 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 	private AbstractContainerScreen<?> menu;
 	private int menuState = -1;
 	private DungeonClass selected = DungeonClass.NONE;
+	/** The floor label's red, and the chosen color it was made from. */
+	private int labelRed;
+	private int labelRedOf = -1;
+	/** The menu whose items the debug log has (once per menu opened). */
+	private AbstractContainerScreen<?> recorded;
 
 	/** The player's own Catacombs and class levels, by profile, as the player list's Dungeons card told them. */
 	private final DungeonLevels levels = new DungeonLevels();
@@ -131,7 +141,7 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 		for (PlayerInfo info : infos) {
 			lines.add(TextColors.noColors(client.gui.hud.getTabList().getNameForDisplay(info).getString()));
 		}
-		if (levels.read(StorageTracker.profile(), lines)) {
+		if (levels.read(PlayedProfile.id(), lines)) {
 			LumioApi.saveSoon();
 		}
 	}
@@ -164,16 +174,16 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 
 	/** Draws behind and over the heads of the Party Finder menu. */
 	public void register() {
-		SlotLayer.addBehind((screen, graphics, mouseX, mouseY) -> {
+		SlotLayer.addBehind(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (reads(screen)) {
 				drawBoxes(screen, graphics);
 			}
-		});
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		}));
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (reads(screen)) {
 				drawMarks(screen, graphics);
 			}
-		});
+		}));
 	}
 
 	/** @return whether a menu is the Party Finder, read now: its heads are parsed once per change of the menu, not per frame */
@@ -196,12 +206,43 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 			}
 			readLevels();
 			if (DebugHooks.ACTIVE) {
-				DungeonLevels.Levels own = levels.of(StorageTracker.profile());
+				DungeonLevels.Levels own = levels.of(PlayedProfile.id());
 				DebugHooks.log(SkyBlockDebug.DUNGEON, "Party Finder: menu read, selected class {}, own Catacombs level {}, own class level {} (-1: not known)",
 					selected.label(), own.catacombs(), own.of(selected));
+				if (screen != recorded) {
+					recordLore(screen);
+				}
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Writes the lore of the menu's items to the debug log once per menu opened (a "!" before a line the game wrote in red), so the wordings the
+	 * parser expects (the class item, the requirements, a rule about duplicate classes) can be checked against what Hypixel really sends. Only
+	 * once the heads have come: the menu's first state is often still empty.
+	 */
+	private void recordLore(AbstractContainerScreen<?> screen) {
+		if (!DebugHooks.wants(SkyBlockDebug.DUNGEON)) {
+			return;
+		}
+		boolean anyParty = false;
+		for (Slot slot : screen.getMenu().slots) {
+			if (!slot.hasItem() || slot.getItem().get(DataComponents.LORE) == null) {
+				continue;
+			}
+			String name = TextColors.noColors(slot.getItem().getHoverName().getString());
+			List<PartyFinderLore.Line> lore = lines(slot.getItem());
+			anyParty |= PartyFinderLore.read(name, lore) != null;
+			StringBuilder text = new StringBuilder();
+			for (PartyFinderLore.Line line : lore) {
+				text.append(" | ").append(line.red() ? "!" : "").append(line.text());
+			}
+			DebugHooks.log(SkyBlockDebug.DUNGEON, "Party Finder: slot {} \"{}\"{}", slot.index, name, text);
+		}
+		if (anyParty) {
+			recorded = screen;
+		}
 	}
 
 	private Read read(ItemStack stack) {
@@ -211,7 +252,7 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 			Minecraft client = Minecraft.getInstance();
 			String name = client.player == null ? "" : client.player.getGameProfile().name();
 			// the player's own levels as the player list's Dungeons card last told them for this profile; a level never seen never makes a party red
-			DungeonLevels.Levels own = levels.of(StorageTracker.profile());
+			DungeonLevels.Levels own = levels.of(PlayedProfile.id());
 			Verdict verdict = PartyFinderVerdict.of(party, new PartyFinderVerdict.Me(name, selected, own.catacombs(), own.of(selected)), taken.get());
 			known = new Read(party, verdict, party != null && dimNotes.get() && PartyFinderLore.noteHas(party.note(), noteWords.get()));
 			heads.put(stack, known);
@@ -305,11 +346,10 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 				continue;
 			}
 			if (floorLabel.get() && !party.floorLabel().isEmpty()) {
-				shadowed(ui, party.floorLabel(), x, y, 0xFFFFFFFF);
-			}
-			if (levelNeeded.get() && party.dungeonLevel() > 0) {
-				String level = Integer.toString(party.dungeonLevel());
-				shadowed(ui, level, x + ITEM_SIZE - ui.widthScaled(level, MARK_SIZE), y, SystemColors.YELLOW);
+				String floor = party.floorLabel();
+				// on its own dark plate, so white and red read alike on a light or a dark head and in every look
+				ui.fill(x, y, (int) Math.ceil(ui.widthScaled(floor, MARK_SIZE)) + 2 * PLATE_PAD, LABEL_HEIGHT + 2 * PLATE_PAD, FloorLabel.PLATE);
+				ui.textAtScaled(floor, x + PLATE_PAD, y + PLATE_PAD, MARK_SIZE, head.verdict().misfits() ? labelRed() : FloorLabel.NORMAL);
 			}
 			if (missingClasses.get()) {
 				float letterX = x;
@@ -327,6 +367,16 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 				}
 			}
 		}
+	}
+
+	/** @return the floor label's red: the chosen "can't join" color, made readable on the label's plate; worked out again only when it changes */
+	private int labelRed() {
+		int chosen = red.argb() & 0xFFFFFF;
+		if (chosen != labelRedOf) {
+			labelRedOf = chosen;
+			labelRed = FloorLabel.red(chosen);
+		}
+		return labelRed;
 	}
 
 	private static void shadowed(Canvas ui, String text, float x, float y, int color) {
@@ -363,7 +413,8 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 			}
 		}
 		if (verdict.mark() == Mark.RED && !verdict.reason().isEmpty()) {
-			lines.add(new TooltipLine(TooltipLine.Kind.ROW, "Can't join", verdict.reason(), "", red.argb() & 0xFFFFFF));
+			// the reason the floor is red, in the floor's red; the game's own lines above stay as the game sent them
+			lines.add(new TooltipLine(TooltipLine.Kind.ROW, "Can't join", verdict.reason(), "", (verdict.misfits() ? labelRed() : red.argb()) & 0xFFFFFF));
 		}
 	}
 }

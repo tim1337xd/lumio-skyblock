@@ -78,6 +78,105 @@ class BlazeAndQuizTest {
 		assertEquals(300L + 1_500L, level.blazes().getFirst().health() + level.other().health(), "the first of both orders");
 	}
 
+	/** The blazes' entity ids in the order to shoot them; the predicate says which are still alive. */
+	private static final int[] IN_ORDER = {11, 12, 13, 14, 15};
+
+	@Test
+	void theStepsAreTheNextThreeInTheOrder() {
+		java.util.function.IntPredicate all = id -> true;
+		assertEquals(0, BlazeOrder.step(IN_ORDER, 5, 11, false, all), "the next to shoot");
+		assertEquals(1, BlazeOrder.step(IN_ORDER, 5, 12, false, all), "the one after it");
+		assertEquals(2, BlazeOrder.step(IN_ORDER, 5, 13, false, all), "the third");
+		assertEquals(-1, BlazeOrder.step(IN_ORDER, 5, 14, false, all), "the rest are not marked");
+		assertEquals(-1, BlazeOrder.step(IN_ORDER, 5, 99, false, all), "a blaze of no tag");
+		assertEquals(-1, BlazeOrder.step(IN_ORDER, 2, 13, false, all), "only the ids in use count");
+		int[] marked = new int[BlazeOrder.STEPS];
+		assertEquals(3, BlazeOrder.marked(IN_ORDER, 5, false, all, marked));
+		assertEquals(List.of(11, 12, 13), List.of(marked[0], marked[1], marked[2]));
+	}
+
+	@Test
+	void aDeadBlazeDropsOutAtOnce() {
+		// the next one was shot: the one after it is next at once, without waiting for a new scan
+		java.util.function.IntPredicate firstDead = id -> id != 11;
+		assertEquals(-1, BlazeOrder.step(IN_ORDER, 5, 11, false, firstDead), "a dead blaze has no color");
+		assertEquals(0, BlazeOrder.step(IN_ORDER, 5, 12, false, firstDead));
+		assertEquals(1, BlazeOrder.step(IN_ORDER, 5, 13, false, firstDead));
+		assertEquals(2, BlazeOrder.step(IN_ORDER, 5, 14, false, firstDead), "the fourth moves up to third");
+		// a wrong hit: the third was killed out of order; the steps are worked out again from the blazes still alive
+		java.util.function.IntPredicate thirdDead = id -> id != 13;
+		assertEquals(0, BlazeOrder.step(IN_ORDER, 5, 11, false, thirdDead));
+		assertEquals(1, BlazeOrder.step(IN_ORDER, 5, 12, false, thirdDead));
+		assertEquals(-1, BlazeOrder.step(IN_ORDER, 5, 13, false, thirdDead));
+		assertEquals(2, BlazeOrder.step(IN_ORDER, 5, 14, false, thirdDead));
+		int[] marked = new int[BlazeOrder.STEPS];
+		assertEquals(3, BlazeOrder.marked(IN_ORDER, 5, false, thirdDead, marked));
+		assertEquals(List.of(11, 12, 14), List.of(marked[0], marked[1], marked[2]), "the line goes from the second to the fourth");
+		// the last one left
+		assertEquals(0, BlazeOrder.step(IN_ORDER, 5, 15, false, id -> id == 15));
+		assertEquals(1, BlazeOrder.marked(IN_ORDER, 5, false, id -> id == 15, marked));
+		assertEquals(0, BlazeOrder.marked(IN_ORDER, 5, false, id -> false, marked), "all dead: nothing");
+	}
+
+	@Test
+	void whenTheRoomCannotBeToldBothFirstsAreNext() {
+		java.util.function.IntPredicate all = id -> true;
+		int[] either = {11, 15};
+		assertEquals(0, BlazeOrder.step(either, 2, 11, true, all));
+		assertEquals(0, BlazeOrder.step(either, 2, 15, true, all));
+		assertEquals(-1, BlazeOrder.step(either, 2, 15, true, id -> id != 15));
+		assertEquals(0, BlazeOrder.marked(either, 2, true, all, new int[BlazeOrder.STEPS]), "no line while it is not known which comes first");
+	}
+
+	@Test
+	void eachStepHasItsColor() {
+		assertEquals(0x00FF00, BlazeOrder.color(0, 0x00FF00, 0xFFFF00, 0xFF0000));
+		assertEquals(0xFFFF00, BlazeOrder.color(1, 0x00FF00, 0xFFFF00, 0xFF0000));
+		assertEquals(0xFF0000, BlazeOrder.color(2, 0x00FF00, 0xFFFF00, 0xFF0000));
+		assertEquals(-1, BlazeOrder.color(-1, 0x00FF00, 0xFFFF00, 0xFF0000));
+		assertEquals(-1, BlazeOrder.color(3, 0x00FF00, 0xFFFF00, 0xFF0000));
+		// the colors at first: green, yellow, red, as NoammAddons orders them
+		int[] colors = {BlazeOrder.NEXT_RGB, BlazeOrder.AFTER_RGB, BlazeOrder.THIRD_RGB};
+		assertTrue(green(colors[0]) > red(colors[0]) && green(colors[0]) > blue(colors[0]), "the next one is green");
+		assertTrue(red(colors[1]) > 0xC0 && green(colors[1]) > 0xC0 && blue(colors[1]) < 0x40, "the one after it is yellow");
+		assertTrue(red(colors[2]) > green(colors[2]) && red(colors[2]) > blue(colors[2]), "the third is red");
+		// told apart by lightness too (for a red-green blind player), and each clearly seen against a dark room
+		for (int i = 0; i < colors.length; i++) {
+			assertTrue(contrast(colors[i], 0x2B2B2B) >= 4.0, "step " + i + " against a dark wall: " + contrast(colors[i], 0x2B2B2B));
+			for (int j = i + 1; j < colors.length; j++) {
+				assertTrue(contrast(colors[i], colors[j]) >= 1.4, "steps " + i + " and " + j + " differ in lightness: " + contrast(colors[i], colors[j]));
+			}
+		}
+	}
+
+	private static int red(int rgb) {
+		return rgb >> 16 & 0xFF;
+	}
+
+	private static int green(int rgb) {
+		return rgb >> 8 & 0xFF;
+	}
+
+	private static int blue(int rgb) {
+		return rgb & 0xFF;
+	}
+
+	/** The relative luminance of a color, as WCAG defines it. */
+	private static double luminance(int rgb) {
+		return 0.2126 * linear(red(rgb)) + 0.7152 * linear(green(rgb)) + 0.0722 * linear(blue(rgb));
+	}
+
+	private static double linear(int channel) {
+		double c = channel / 255.0;
+		return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+	}
+
+	private static double contrast(int a, int b) {
+		double la = luminance(a);
+		double lb = luminance(b);
+		return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+	}
+
 	// ------------------------------------------------------------------------------------------------ the Quiz
 
 	private static final Map<String, List<String>> KNOWN = Map.of("What is the status of The Watcher?", List.of("Stalker"),

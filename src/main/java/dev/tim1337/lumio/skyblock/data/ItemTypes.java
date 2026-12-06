@@ -3,6 +3,7 @@ package dev.tim1337.lumio.skyblock.data;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -63,6 +64,17 @@ public final class ItemTypes {
 			KNOWN.put(entry.id, known);
 		}
 		return known;
+	}
+
+	/** @return what an item with these lore lines is, from its last line with a rarity; nothing without one */
+	public static Info ofLore(List<String> lore) {
+		for (int i = lore.size() - 1; i >= 0; i--) {
+			Info info = parse(TextColors.noColors(lore.get(i)), "");
+			if (info.rank() >= 0) {
+				return info;
+			}
+		}
+		return NOTHING;
 	}
 
 	private static String lastLine(ItemRepo.Entry entry) {

@@ -2,6 +2,7 @@ package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
@@ -15,7 +16,9 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.motion.Easing;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.skyblock.data.PetIcons;
+import dev.tim1337.lumio.skyblock.data.PetItems;
 import dev.tim1337.lumio.skyblock.data.PetTracker;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 
 import com.google.gson.JsonArray;
@@ -87,7 +90,7 @@ public class PetHudFeature extends AddonPanel {
 
 	private static PetTracker.Pet sample() {
 		if (sample == null) {
-			sample = new PetTracker.Pet("Golden Dragon", 87, 0xFFAA00, "Tier Boost", new ItemStack(Items.PLAYER_HEAD));
+			sample = new PetTracker.Pet("Golden Dragon", 87, Rarity.LEGENDARY.gameRgb(), "Tier Boost", new ItemStack(Items.PLAYER_HEAD));
 		}
 		return sample;
 	}
@@ -154,10 +157,13 @@ public class PetHudFeature extends AddonPanel {
 
 	public PetHudFeature() {
 		super("pet_hud", "Pet", "The pet that is out in Hypixel SkyBlock.", true, Anchor.LEFT, false, 12f, 120f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, true, 8f, 8f, 0.85f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, true, 4f, 3f, 0.6f);
 		pageGroup("On screen");
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("paw");
 		summary("The pet you have out");
+		lookIn("Look");
 		offerCardSize();
 		offerNoBackground();
 		offerModes(look);
@@ -174,7 +180,7 @@ public class PetHudFeature extends AddonPanel {
 			PetTracker.restore(keptPets);
 			savedCache = PetTracker.cacheVersion();
 			if (!savedName.isEmpty() && PetTracker.current() == null) {
-				PetTracker.restoreLast(new PetTracker.Pet(savedName, savedLevel, savedColor, savedHeld, PetTracker.decodeIcon(savedIcon)));
+				PetTracker.restoreLast(new PetTracker.Pet(savedName, savedLevel, savedColor, savedHeld, PetItems.decodeIcon(savedIcon)));
 			}
 			savedChanges = PetTracker.changes();
 		}
@@ -197,7 +203,7 @@ public class PetHudFeature extends AddonPanel {
 			savedLevel = pet == null ? 0 : pet.level();
 			savedColor = pet == null ? 0xFFFFFF : pet.color();
 			savedHeld = pet == null ? "" : pet.heldItem();
-			savedIcon = pet == null ? "" : PetTracker.encodeIcon(pet.icon());
+			savedIcon = pet == null ? "" : PetItems.encodeIcon(pet.icon());
 			LumioApi.saveSoon();
 		}
 		boolean isSample = pet == null && (HudEditor.isOpen() || simulated());
@@ -255,7 +261,31 @@ public class PetHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		// the simple row keeps the width set: its bar takes what the name and the level leave, and would only get short (2026-11-29)
+		return simple() ? cardWidth() : fit.width(cardWidth(), !hasBackground());
+	}
+
+	/** The least gap between the experience and the held item, where the item's name is cut. */
+	private static final float HELD_GAP = 6f;
+	/** What the card's rows need, for the width of a Plain panel and in the Minecraft font. */
+	private final PlainFit fit = new PlainFit();
+	/** The experience text with its digits as zeros, made again only when it changes: measured instead of the live one, so the width does not move as it grows. */
+	private String xpMeasuredOf = "";
+	private String xpMeasured = "";
+
+	/** @return the experience text measured for the Plain width: every digit a zero */
+	private String xpMeasured() {
+		if (!xpMeasuredOf.equals(xpText)) {
+			xpMeasuredOf = xpText;
+			char[] letters = xpText.toCharArray();
+			for (int i = 0; i < letters.length; i++) {
+				if (Character.isDigit(letters[i])) {
+					letters[i] = '0';
+				}
+			}
+			xpMeasured = new String(letters);
+		}
+		return xpMeasured;
 	}
 
 	@Override
@@ -278,7 +308,7 @@ public class PetHudFeature extends AddonPanel {
 	/** @return the height of the rows beside the ring, as they are shown now */
 	private float columnHeight(PetTracker.Pet pet) {
 		boolean editing = HudEditor.isOpen();
-		String rarity = PetTracker.rarityName(pet.color());
+		String rarity = PetItems.rarityName(pet.color());
 		boolean nameRow = showName.get() || editing;
 		boolean infoRow = (showRarity.get() && !rarity.isEmpty()) || showLevel.get() || editing;
 		boolean barRow = (showXpBar.get() || editing) && progress >= 0f;
@@ -289,7 +319,7 @@ public class PetHudFeature extends AddonPanel {
 
 	/** @return the pet's color for its name, ring and plate: its rarity color, or the accent */
 	private int tint(PetTracker.Pet pet) {
-		return HudTheme.readable(0xFF000000 | (rarityColor.get() ? pet.color() : accentArgb() & 0xFFFFFF));
+		return HudTheme.readable(rarityColor.get() ? Rarity.shown(pet.color()) : 0xFF000000 | accentArgb() & 0xFFFFFF);
 	}
 
 	@Override
@@ -313,7 +343,10 @@ public class PetHudFeature extends AddonPanel {
 			part("Level ring", showIcon, PanelKit.PAD, PanelKit.TOP + (bodyHeight() - RING) / 2f, RING, RING);
 			textX = PanelKit.PAD + RING + BESIDE;
 		}
+		fit.begin();
+		fit.need(textX + PanelKit.PAD);
 		drawColumn(ui, pet, tint, textX, width - PanelKit.PAD - textX, millis);
+		fit.end();
 	}
 
 	private void drawRing(Canvas ui, GuiGraphicsExtractor graphics, PetTracker.Pet pet, int tint, float millis, float alpha) {
@@ -344,7 +377,7 @@ public class PetHudFeature extends AddonPanel {
 	/** Draws the rows beside the ring, centered on it: the name, the rarity and level, the bar, and the experience and held item. */
 	private void drawColumn(Canvas ui, PetTracker.Pet pet, int tint, float x, float room, float millis) {
 		boolean editing = HudEditor.isOpen();
-		String rarity = PetTracker.rarityName(pet.color());
+		String rarity = PetItems.rarityName(pet.color());
 		boolean nameRow = showName.get() || editing;
 		boolean infoRow = (showRarity.get() && !rarity.isEmpty()) || showLevel.get() || editing;
 		boolean barRow = (showXpBar.get() || editing) && progress >= 0f;
@@ -354,8 +387,11 @@ public class PetHudFeature extends AddonPanel {
 		float before = Draw.alpha();
 		if (nameRow) {
 			Draw.setAlpha(before * HudEditor.partAlpha(showName.get()));
-			ui.textAtScaledBold(ui.fit(pet.name(), Math.round(room / NAME)), x, y, NAME, tint);
+			RarityText.bold(ui, BoldText.fit(ui, pet.name(), room, NAME, tint), x, y, NAME, tint);
 			Draw.setAlpha(before);
+			if (showName.get()) {
+				fit.nameRow(x + ui.boldWidthScaled(pet.name(), NAME), 0f);
+			}
 			part("Name", showName, x, y, room, NAME_ROW);
 			y += NAME_ROW + ROW_GAP;
 		}
@@ -371,6 +407,8 @@ public class PetHudFeature extends AddonPanel {
 			Draw.setAlpha(before * HudEditor.partAlpha(showLevel.get()));
 			drawLevel(ui, cursor, y + 1.5f, millis);
 			Draw.setAlpha(before);
+			// the level measured with three digits, so a level up does not move the width
+			fit.row(showLevel.get() ? cursor + ui.widthScaled("Level ", PanelKit.META) + ui.boldWidthScaled("000", PanelKit.META) : cursor - 5f, 0f);
 			part("Level", showLevel, cursor, y, x + room - cursor, INFO_ROW);
 			y += INFO_ROW + ROW_GAP;
 		}
@@ -383,14 +421,24 @@ public class PetHudFeature extends AddonPanel {
 		}
 		if (xpRow) {
 			float half = room / 2f;
+			// the experience and the held item each get half the row: a Plain panel is wide enough for the wider of the two halves, twice
+			float xpHalf = showXp.get() && !xpText.isEmpty() ? ui.widthScaled(xpMeasured(), PanelKit.SMALL) : 0f;
+			float heldHalf = showItem.get() && !pet.heldItem().isEmpty() ? ui.widthScaled(pet.heldItem(), PanelKit.SMALL) + 4f : 0f;
+			fit.measure(x + 2f * Math.max(xpHalf, heldHalf) + PanelKit.PAD);
+			// in the Minecraft font no halves: the experience is whole, the held item has the rest of the row
+			boolean whole = Draw.pixelFont();
+			fit.grow(x + xpHalf + PanelKit.PAD);
+			fit.growName(x + xpHalf, heldHalf);
+			float xpShown = whole && !xpText.isEmpty() && (showXp.get() || editing) ? ui.widthScaled(xpText, PanelKit.SMALL) + HELD_GAP : 0f;
+			float heldRoom = whole ? room - xpShown : half - 4f;
 			if (!xpText.isEmpty() && (showXp.get() || editing)) {
 				Draw.setAlpha(before * HudEditor.partAlpha(showXp.get()));
-				ui.textAtScaled(ui.fit(xpText, Math.round(half / PanelKit.SMALL)), x, y, PanelKit.SMALL, HudTheme.secondary());
+				ui.textAtScaled(whole ? xpText : ui.fitScaled(xpText, half, PanelKit.SMALL), x, y, PanelKit.SMALL, HudTheme.secondary());
 				Draw.setAlpha(before);
 				part("XP numbers", showXp, x, y - 1f, half, XP_ROW + 2f);
 			}
 			if (!pet.heldItem().isEmpty() && (showItem.get() || editing)) {
-				String held = ui.fit(pet.heldItem(), Math.round((half - 4f) / PanelKit.SMALL));
+				String held = ui.fitScaled(pet.heldItem(), heldRoom, PanelKit.SMALL);
 				float heldWidth = ui.widthScaled(held, PanelKit.SMALL);
 				Draw.setAlpha(before * HudEditor.partAlpha(showItem.get()));
 				ui.textAtScaled(held, x + room - heldWidth, y, PanelKit.SMALL, HudTheme.secondary());

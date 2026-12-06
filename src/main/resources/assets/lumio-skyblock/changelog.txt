@@ -1,3 +1,37 @@
+## 1.0.0-beta.3 | 2026-12-06
+> ! Needs Lumio 1.0.0-beta.3. Update both together: in the game, Update all does it in one go; by hand, replace both jars.
+> Third beta: Diana's Ritual, corpse spots, steadier profits.
+# highlight
++ Diana · Burrows: a spade use marks its burrow until dug, digs counted, a color per kind, metres from afar; unsure guesses show best blocks; eggs are no burrow; mute bugged music @diana_burrow_guess
++ Diana · Warps: the line goes to the nearest burrow at once; one hint names a warp there when it pays, decided as SBO does ("Warp: Hub · Press R"), and the key sends it @diana_warps
++ Diana · Rare mobs: titles and sounds for mobs, cocoons and drops, an outline red until a Shuriken is on, shared ones through hills and with the line, the Sphinx's answer marked @diana_rare_mobs
++ Diana · Panels and chat: mobs, loot with profit per hour, kills since each rare one, loot share; a click hides a row; range, price, Reset on top; "RARE DROP | …" lines, own text, b2b @skyblock_diana
++ Diana · Crown of Avarice: the coins in your crown, its next step and about how long that takes at your pace @diana_crown
++ Diana · Overview: a window with every drop, your rate, the chance now and how lucky you are @skyblock_diana
+# highlight
++ Mineshafts: which shaft you entered in its gemstone's color, its corpses in theirs, and corpse spots: where corpses lay in that kind of shaft before, until each is found @corpse_spots
++ Wither Dragons (M7, work in progress): which dragon spawns and which to go to, a statue timer, outlines with health, and whether Ice Spray is on it and how many of your arrows hit @wither_dragons
++ No paths from grass: shovels and Diana spades leave grass as it is, except on your own island and in the Garden @no_grass_paths
+* Profit trackers: rows by value with counts, during the activity and as long after as you like; one set of settings for all panels, a click switches all prices; "Reset numbers" clears @fishing_profit
+* Item search: the item window moves and resizes, lists every ingredient and a recipe's cost; shards have their rarity's color; panels snap (Shift places freely), right-click clears @item_list
+* Corpses are spotted at once, also behind ice or fences; Mineshaft info and Corpse spots are in that entry now, the Voidgloom and Tarantula helpers in Slayer helpers @corpses
+* Leap: bigger cards with faces, no room, no head left on the cursor. Wardrobe: pages of one size, the open one in color. Celebrations is gone: small animations follow Animations @dungeon_leap
+* Dungeons: terminals as plain tiles with middle click, wrong clicks blocked but not in the melody; the Teleport Maze marks the pad to take, blazes are green, yellow and red @dungeon_terminals
+* Dungeon alerts share one look, sound and volume and, like drop titles, stay 1.5 s; fishing alerts are one sheet, creatures as chips, "Off" is a sound; hotspots always have a label @dungeon_alerts
+* One width and glow: outlines of dungeon mobs, doors and pests, lines of Powder Helper, slot binds and Livid's tracer, which has the outline's color @dungeon_highlights
+* Prices: another player's item in a trade or the auction house gets its exact price when you hover it, not before
+* The Pickobulus preview is gone
+! Fishing: the bite timer's countdown shows again, in water and lava and in its panel's middle; the Hotspot Radar's waypoint lands on the hotspot, seen through walls @bite_timer
+! Party commands: the party is no longer forgotten after a warp, the leader comes only from the server, their own !w and !ai work; !dt is gone, Auto Requeue still waits for downtime @party_commands
+! Profit trackers: numbers were counted again at every game start, so totals from beta.2 can be too high and can't be corrected; "Reset numbers" starts clean. Today ends at midnight @fishing_profit
+! Profit trackers: what you craft or compact from what you collected no longer counts twice; the used items leave the list and what you made comes in, by hand, from the sacks or by a compactor
+! Farming: flowers count for the trackers again, pests are highlighted and announced again, drops show their price, Phillip's bonus is read from the tab list @farming_profit
+! Cocoons are recognised again, also another player's or your slayer boss's, labels on every island; "Only when I can cocoon" needs no Equipment panel and shows them until your belt is known @cocoons
+# highlight
+! Mining: gems the sack messages leave out on a server change count, a profile switch adds no powder, and corpses shared by the party only show in a mineshaft @mining_profit
+! Dungeons: the map fills from the start and fits its grid; the Fairy room's way in is outlined until you're in; Blood camp markers end on time, the quiz works in any room, waypoint lists end right
+! Safer: other players' chat no longer changes tracker numbers, long server texts no longer slow the game, price requests send no ids of your items, and big files are read with limits
+
 ## 1.0.0-beta.2 | 2026-11-25
 > ! Coming from Beta 1? Install this one by hand once: replace the old jar. From Beta 2 on, Lumio tells you about new versions itself.
 > Second beta: dungeons, the Party Finder Helper, fishing alerts and a calmer item search.

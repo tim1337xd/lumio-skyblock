@@ -5,9 +5,6 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 import dev.tim1337.lumio.api.setting.MultiToggle;
 import dev.tim1337.lumio.api.setting.Toggle;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -60,23 +57,6 @@ public final class ShowAs {
 
 	public boolean title() {
 		return title.get();
-	}
-
-	/**
-	 * Takes over the one choice an older version saved under another key ("TITLE", "TOAST" or "CHAT"), when these chips were never saved.
-	 * Called after the feature loaded its settings.
-	 */
-	public void takeOver(JsonObject json, String oldKey) {
-		JsonElement old = json.get(oldKey);
-		if (json.has(key) || old == null || !old.isJsonPrimitive()) {
-			return;
-		}
-		Chosen was = fromOld(old.getAsString());
-		if (was != null) {
-			popup.set(was.popup());
-			title.set(was.title());
-			chat.set(was.chat());
-		}
 	}
 
 	/** @return the chips for an old single choice, or null for a value that is none */

@@ -15,10 +15,15 @@ final class PanelSnap {
 	static final String ON_GRID = "Snaps to the grid";
 	static final String ON_CENTER = "Centered";
 
-	/** A guide line across the screen: vertical at x = at or horizontal at y = at, and whether it is the screen's center line (else a grid line). */
-	record Guide(boolean vertical, int at, boolean center) {
+	/** A guide line across the screen: vertical at x = at or horizontal at y = at, whether it is the screen's center line (else a grid line), and a label of its own or null. */
+	record Guide(boolean vertical, int at, boolean center, String text) {
+		Guide(boolean vertical, int at, boolean center) {
+			this(vertical, at, center, null);
+		}
+
+		/** @return what the label over the held box says: its own text (an edge it snapped to), else the grid or the center */
 		String label() {
-			return center ? ON_CENTER : ON_GRID;
+			return text != null ? text : center ? ON_CENTER : ON_GRID;
 		}
 	}
 

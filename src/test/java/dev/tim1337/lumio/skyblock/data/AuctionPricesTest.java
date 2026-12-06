@@ -17,6 +17,8 @@ class AuctionPricesTest {
 		assertEquals(60_000L, SkyBlockPrices.retryAfterMillis("Wed, 21 Oct 2015 07:28:00 GMT"), "a date: a minute");
 		assertEquals(1_000L, SkyBlockPrices.retryAfterMillis("0"), "at least a second");
 		assertEquals(15 * 60_000L, SkyBlockPrices.retryAfterMillis("999999"), "at most a quarter of an hour");
+		assertEquals(15 * 60_000L, SkyBlockPrices.retryAfterMillis("9223372036854775807"), "a huge number is the most, not a second");
+		assertEquals(15 * 60_000L, SkyBlockPrices.retryAfterMillis("99999999999999999999"), "beyond a long: the most");
 	}
 
 	@Test

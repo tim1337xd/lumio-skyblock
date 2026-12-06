@@ -179,6 +179,13 @@ public final class Dungeon {
 		return DungeonParse.find(PARTY, name);
 	}
 
+	/** @return the player's own class, as the player list shows it, or null while the player is not known there */
+	public static DungeonClass selfClass() {
+		LocalPlayer self = Minecraft.getInstance().player;
+		DungeonPlayer player = self == null ? null : player(self.getName().getString());
+		return player == null ? null : player.dungeonClass();
+	}
+
 	/** Called every tick: follows the world, the scoreboard and the player list. */
 	public static void tick(Minecraft client) {
 		if (client.level != level) {

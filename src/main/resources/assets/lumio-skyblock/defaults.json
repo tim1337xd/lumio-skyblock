@@ -148,7 +148,7 @@
     "glow" : false
   },
   "grappling_hook" : {
-    "background" : false,
+    "panel_style" : "PLAIN",
     "glow" : false,
     "glow_soft" : false,
     "look_mode" : "CUSTOM",
@@ -221,8 +221,7 @@
     "show_name" : false
   },
   "mining_profit" : {
-    "glow" : false,
-    "price_mode" : "SELL_OFFER"
+    "glow" : false
   },
   "mouse_lock" : {
     "glow" : false
@@ -255,16 +254,10 @@
     "enabled" : true,
     "height" : 90
   },
-  "tarantula_helper" : {
-    "enabled" : true
-  },
   "visitor_hud" : {
     "enabled" : true,
     "glow" : false,
     "glow_soft" : false,
     "look_mode" : "CUSTOM"
-  },
-  "voidgloom_helper" : {
-    "enabled" : true
   }
 }

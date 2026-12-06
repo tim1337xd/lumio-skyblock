@@ -4,6 +4,7 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
@@ -16,6 +17,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockSimulation;
 import dev.tim1337.lumio.skyblock.data.Activity;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -123,10 +125,9 @@ public class DungeonScoreFeature extends AddonPanel {
 
 	private final Choice<Style> style = add(make().choice(STYLE_KEY, Component.literal("Style"), Style.SCORE_BAR, value -> Component.literal(value.label),
 		Choice.Style.SEGMENTED), "General");
-	private final Toggle showMarks = add(make().toggle("show_marks", Component.literal("Show the bonus marks"), true), "General", "Mimic, Prince and Bat");
-	private final Toggle showMax = add(make().toggle("show_max", Component.literal("Show \"max\""), true), "General", "The most the score can still reach");
-	private final Toggle showStep = add(make().toggle("show_300", Component.literal("Show the next-step line"), true), "General",
-		"What your rank still needs");
+	private final Toggle showMarks = add(make().toggle("show_marks", Component.literal("Bonus marks"), true), "General", "Mimic, Prince and Bat");
+	private final Toggle showMax = add(make().toggle("show_max", Component.literal("Best possible score"), true), "General");
+	private final Toggle showStep = add(make().toggle("show_300", Component.literal("Next step"), true), "General");
 	private final Choice<Aim> aim = add(make().choice("aim", Component.literal("Rank to aim for"), Aim.S_PLUS, value -> Component.literal(value.label),
 		Choice.Style.SEGMENTED), "General");
 	private final Choice<FirstDeath> firstDeath = add(make().choice("first_death", Component.literal("First death"), FirstDeath.SPIRIT,
@@ -146,9 +147,12 @@ public class DungeonScoreFeature extends AddonPanel {
 	public DungeonScoreFeature() {
 		super("dungeon_score", "Score & info", "The live score, rank and next step.", false,
 			Anchor.LEFT, false, 8f, 216f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.LEFT, false, 184f, 34f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
 		iconRgb(SystemColors.YELLOW_RGB);
 		iconName("star");
 		summary("Live score, the next step");
+		lookIn("Look");
 		showMarks.visibleWhen(() -> style.get() != Style.ONE_LINE);
 		showMax.visibleWhen(() -> style.get() != Style.ONE_LINE);
 		aim.visibleWhen(showStep::get);
@@ -234,7 +238,7 @@ public class DungeonScoreFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return style.get() == Style.ONE_LINE ? lineWidth : BAR_WIDTH;
+		return style.get() == Style.ONE_LINE ? lineWidth : fit.width(BAR_WIDTH, false);
 	}
 
 	@Override
@@ -254,14 +258,32 @@ public class DungeonScoreFeature extends AddonPanel {
 	private record Shown(DungeonStats stats, DungeonFloor floor, DungeonScore.Result score, DungeonScore.Step step, boolean clearingOver) {
 	}
 
+	/** The example as made last, and for which moment and aim: it depends on nothing else, so it is not made anew every frame. */
+	private Shown example;
+	private boolean exampleAtEnd;
+	private Aim exampleAim;
+	/** The counts' texts as drawn last, made anew only when a count changes. */
+	private final CountText totalText = new CountText();
+	private final CountText maxText = new CountText();
+	private final CountText secretsText = new CountText();
+	private final CountText cryptsText = new CountText();
+	private final CountText puzzlesText = new CountText();
+	private final CountText deathsText = new CountText();
+
 	private Shown shownNow() {
 		boolean live = Dungeon.in();
 		if (!live) {
 			// the example in the HUD editor: a run half way, or at its end while a boss fight is simulated
 			boolean end = SkyBlockSimulation.active() && SkyBlockSimulation.activity() == Activity.DUNGEON_BOSS;
-			DungeonStats stats = end ? sampleEnd() : sampleMidRun();
-			DungeonScore.Result score = DungeonScore.of(stats, DungeonFloor.F7, end, DungeonScore.Options.DEFAULT);
-			return new Shown(stats, DungeonFloor.F7, score, DungeonScore.step(stats, DungeonFloor.F7, end, DungeonScore.Options.DEFAULT, aim.get().score), end);
+			Aim target = aim.get();
+			if (example == null || exampleAtEnd != end || exampleAim != target) {
+				DungeonStats stats = end ? sampleEnd() : sampleMidRun();
+				DungeonScore.Result score = DungeonScore.of(stats, DungeonFloor.F7, end, DungeonScore.Options.DEFAULT);
+				example = new Shown(stats, DungeonFloor.F7, score, DungeonScore.step(stats, DungeonFloor.F7, end, DungeonScore.Options.DEFAULT, target.score), end);
+				exampleAtEnd = end;
+				exampleAim = target;
+			}
+			return example;
 		}
 		boolean ended = Dungeon.endedAt() != 0 && Dungeon.finalScore() != null;
 		DungeonStats stats = Dungeon.stats();
@@ -294,8 +316,27 @@ public class DungeonScoreFeature extends AddonPanel {
 
 	// ------------------------------------------------------------------------------------------------ the score bar
 
+	/** What the score bar's rows need, for its width in the Minecraft font. */
+	private final PlainFit fit = new PlainFit();
+	/** The next step in its usual words at their widest, so the width stays as what is missing changes; and the widest count of a column. */
+	private static final String WIDEST_STEP = "00 secrets to S+";
+	private static final String WIDEST_COUNT = "00/00";
+	private static final int VALUES = 4;
+	/** The least gap between two of the values, and between the next step and the marks. */
+	private static final float VALUE_GAP = 6f;
+	private static final float STEP_GAP = 4f;
+
 	private void drawScoreBar(Canvas ui, Shown shown) {
-		int width = BAR_WIDTH;
+		int width = panelWidth();
+		fit.begin();
+		try {
+			drawScoreBar(ui, shown, width);
+		} finally {
+			fit.end();
+		}
+	}
+
+	private void drawScoreBar(Canvas ui, Shown shown, int width) {
 		DungeonScore.Result score = shown.score();
 		DungeonStats stats = shown.stats();
 		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
@@ -305,12 +346,14 @@ public class DungeonScoreFeature extends AddonPanel {
 		int rankColor = rankColor(rank);
 
 		// the score, its rank in a box, and "max N"
-		String total = String.valueOf(score.total());
+		String total = totalText.number(score.total());
 		TabularText.draw(ui, total, PAD, PAD, SCORE_SCALE, true, text);
 		float numberWidth = TabularText.width(ui, total, SCORE_SCALE, true);
-		rankBox(ui, rank, rankColor, PAD + numberWidth + 6, PAD + 2);
+		float rankWidth = rankBox(ui, rank, rankColor, PAD + numberWidth + 6, PAD + 2);
 		if (showMax.get()) {
-			TabularText.drawRight(ui, "max " + score.best(), width - PAD, PAD + 5, TextScale.SMALL, false, secondary);
+			String max = maxText.prefixed("max ", score.best());
+			fit.grow(PAD + numberWidth + 6 + rankWidth + PlainFit.COLUMN_GAP + TabularText.width(ui, max, TextScale.SMALL, false) + PAD);
+			TabularText.drawRight(ui, max, width - PAD, PAD + 5, TextScale.SMALL, false, secondary);
 		}
 
 		// the bar with the rank marks on it, filled in the rank's color
@@ -336,12 +379,16 @@ public class DungeonScoreFeature extends AddonPanel {
 		float column = barWidth / 4f;
 		int totalSecrets = score.totalSecrets();
 		int puzzles = Math.max(stats.puzzleCount, stats.puzzles.size());
-		value(ui, "Secrets", stats.secretsFound + "/" + (totalSecrets > 0 ? String.valueOf(totalSecrets) : "–"), PAD, y,
+		value(ui, "Secrets", secretsText.fraction(stats.secretsFound, totalSecrets), PAD, y,
 			progress(stats.secretsFound, score.secretsNeeded(), text), secondary);
-		value(ui, "Crypts", Math.min(stats.crypts, 99) + "/" + CRYPTS_COUNTED, PAD + column, y, progress(stats.crypts, CRYPTS_COUNTED, text), secondary);
-		value(ui, "Puzzles", stats.puzzlesDone() + "/" + (puzzles > 0 ? String.valueOf(puzzles) : "–"), PAD + 2 * column, y,
+		value(ui, "Crypts", cryptsText.fraction(Math.min(stats.crypts, 99), CRYPTS_COUNTED), PAD + column, y, progress(stats.crypts, CRYPTS_COUNTED, text), secondary);
+		value(ui, "Puzzles", puzzlesText.fraction(stats.puzzlesDone(), puzzles), PAD + 2 * column, y,
 			stats.puzzlesFailed() > 0 ? SystemColors.RED : progress(stats.puzzlesDone(), puzzles, text), secondary);
-		value(ui, "Deaths", String.valueOf(stats.deaths()), PAD + 3 * column, y, stats.deaths() > 0 ? SystemColors.RED : SystemColors.GREEN, secondary);
+		value(ui, "Deaths", deathsText.number(stats.deaths()), PAD + 3 * column, y, stats.deaths() > 0 ? SystemColors.RED : SystemColors.GREEN, secondary);
+
+		float widest = Math.max(TabularText.width(ui, WIDEST_COUNT, TextScale.BODY, true), Math.max(ui.widthScaled("Secrets", TextScale.SMALL),
+			Math.max(ui.widthScaled("Puzzles", TextScale.SMALL), ui.widthScaled("Crypts", TextScale.SMALL))));
+		fit.grow(2 * PAD + VALUES * (widest + VALUE_GAP));
 
 		// the last line: the next step in words, and the bonus marks written out
 		if (!lastLine()) {
@@ -356,8 +403,9 @@ public class DungeonScoreFeature extends AddonPanel {
 		if (showStep.get()) {
 			String words = stepWords(shown.step(), aim.get().label, false);
 			if (!words.isEmpty()) {
+				fit.grow(PAD + Math.max(ui.boldWidthScaled(words, TextScale.SMALL), ui.boldWidthScaled(WIDEST_STEP, TextScale.SMALL)) + STEP_GAP + width - marksLeft);
 				int color = shown.step().reached() ? SystemColors.GREEN : shown.step().outOfReach() ? secondary : SystemColors.YELLOW;
-				ui.textAtScaledBold(ui.fitScaled(words, marksLeft - PAD - 4, TextScale.SMALL), PAD, y + 4, TextScale.SMALL, color);
+				ui.textAtScaledBold(BoldText.fit(ui, words, marksLeft - PAD - STEP_GAP, TextScale.SMALL, color), PAD, y + 4, TextScale.SMALL, color);
 			}
 		}
 	}
@@ -444,15 +492,15 @@ public class DungeonScoreFeature extends AddonPanel {
 		float y = (LINE_HEIGHT - 8) / 2f;
 		float x = PAD - 2;
 		x += rankBox(ui, score.rank(), rankColor(score.rank()), x, (LINE_HEIGHT - RANK_BOX) / 2f) + LINE_GAP;
-		String total = String.valueOf(score.total());
+		String total = totalText.number(score.total());
 		TabularText.draw(ui, total, x, y, TextScale.BODY, true, text);
 		x += TabularText.width(ui, total, TextScale.BODY, true) + LINE_GAP;
 		int totalSecrets = score.totalSecrets();
 		int puzzles = Math.max(stats.puzzleCount, stats.puzzles.size());
-		x = linePart(ui, "Secrets", stats.secretsFound + "/" + (totalSecrets > 0 ? String.valueOf(totalSecrets) : "–"), x, y,
+		x = linePart(ui, "Secrets", secretsText.fraction(stats.secretsFound, totalSecrets), x, y,
 			progress(stats.secretsFound, score.secretsNeeded(), text), secondary);
-		x = linePart(ui, "Crypts", Math.min(stats.crypts, 99) + "/" + CRYPTS_COUNTED, x, y, progress(stats.crypts, CRYPTS_COUNTED, text), secondary);
-		x = linePart(ui, "Puzzles", stats.puzzlesDone() + "/" + (puzzles > 0 ? String.valueOf(puzzles) : "–"), x, y,
+		x = linePart(ui, "Crypts", cryptsText.fraction(Math.min(stats.crypts, 99), CRYPTS_COUNTED), x, y, progress(stats.crypts, CRYPTS_COUNTED, text), secondary);
+		x = linePart(ui, "Puzzles", puzzlesText.fraction(stats.puzzlesDone(), puzzles), x, y,
 			stats.puzzlesFailed() > 0 ? SystemColors.RED : progress(stats.puzzlesDone(), puzzles, text), secondary);
 		String step = showStep.get() ? stepWords(shown.step(), aim.get().label, true) : "";
 		if (!step.isEmpty()) {

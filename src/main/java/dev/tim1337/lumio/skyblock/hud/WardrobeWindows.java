@@ -1,52 +1,63 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 /**
- * The wardrobe's measures: a bar above one window per page, the open page's at full size and the others a little smaller. Plain numbers, so it is unit tested. Everything inside a window is measured at full size; a window is then drawn scaled around
- * its middle, so the math of its cards stays the same at every size.
+ * The wardrobe's measures: a bar above one window per page, all of one size, stacked, and a hint row under the last. Every slot has its card at
+ * the same place on every page: its column. Plain numbers, so it is unit tested.
  */
 public final class WardrobeWindows {
-	/** How large the windows of the other pages are drawn. */
-	public static final float OTHER_SCALE = 0.86f;
-	/** How long a window takes to grow or shrink when another page opens. */
-	public static final float CHANGE_SECONDS = 0.25f;
-	/** How much larger the worn set is drawn, around its middle, without pushing the cards beside it. */
-	public static final float WORN_SCALE = 1.06f;
 	public static final int EDGE = 4;
 	public static final int BAR = 22;
 	public static final int BAR_GAP = 6;
-	public static final int WINDOW_GAP = 7;
-	public static final int PAD = 7;
-	public static final int TOP = 5;
-	public static final int HEADER = 12;
-	/** Between the header and the cards: the worn set's tag stands here. */
-	public static final int HEADER_GAP = 10;
-	public static final int BOTTOM = 7;
-	public static final int CARD_GAP = 5;
+	public static final int WINDOW_GAP = 4;
+	public static final int PAD = 5;
+	/** A page's head is one slim line: the dot, "Page 1" and its count, in small text. */
+	public static final int TOP = 3;
+	public static final int HEADER = 7;
+	public static final int HEADER_GAP = 3;
+	public static final int BOTTOM = 5;
+	public static final int CARD_GAP = 4;
 	public static final int CARDS = WardrobeMenu.SETS;
-	/** How much of the tag stands above the worn card's top edge, and how high it is. */
-	public static final int TAG_ABOVE = 5;
-	public static final int TAG_HEIGHT = 9;
-	private static final int CARD_LEAST_WIDTH = 36;
+	/** The hint row under the last window, and the room above it. */
+	public static final int HINT = 14;
+	public static final int HINT_GAP = 4;
+	/** The star in a card's top right corner (the worn set's chip in the top left is as high), and the room between it and the figure. */
+	public static final int STAR_SIZE = 9;
+	public static final int STAR_INSET = 4;
+	private static final int FIGURE_GAP = 1;
+	/** The number at the bottom of a card: from its top to the card's bottom. */
+	public static final int NUMBER_ROW = 10;
+	private static final int CARD_LEAST_WIDTH = 30;
 	private static final int CARD_MOST_WIDTH = 100;
-	private static final float CARD_RATIO = 1.3f;
+	/** Cards are tall, as the mockup's: their height to their width, the least of it where the screen is low and the most where it is narrow. */
+	private static final float CARD_RATIO = 1.8f;
+	private static final float CARD_LOWEST = 1.35f;
+	private static final float CARD_TALLEST = 2.1f;
 	/** Windows that fit without scrolling where there is room. */
 	private static final int WINDOWS_IN_VIEW = 3;
+	/** An empty slot's dashed outline: a dash and the least gap beside it, along a card's straight edges. */
+	public static final int DASH = 3;
+	public static final int DASH_GAP = 2;
+	private static final int LEAST_GAP = 1;
 
 	private WardrobeWindows() {
 	}
 
-	/** A card's size and the size of a window at full size. */
+	/** A card's size and the size of every window. */
 	public record Sizes(int cardWidth, int cardHeight, int windowWidth, int windowHeight) {
 	}
 
-	/** @return the sizes for a screen: nine cards across, as large as width and height let them be */
+	/** A card's rectangle in its window. */
+	public record Box(int x, int y, int width, int height) {
+	}
+
+	/** @return the sizes for a screen: nine tall cards across, as high as the screen lets the windows in view be, as wide as that height and the width let them */
 	public static Sizes sizes(int screenWidth, int screenHeight, int windows) {
 		int byWidth = (screenWidth - 2 * EDGE - 2 * PAD - (CARDS - 1) * CARD_GAP) / CARDS;
 		int inView = Math.clamp(windows, 1, WINDOWS_IN_VIEW);
-		float room = screenHeight - 2 * EDGE - BAR - BAR_GAP - (inView - 1) * WINDOW_GAP;
-		float cardHeight = room / (1f + (inView - 1) * OTHER_SCALE) - chrome();
-		int cardWidth = Math.clamp(Math.min(byWidth, (int) (cardHeight / CARD_RATIO)), CARD_LEAST_WIDTH, CARD_MOST_WIDTH);
-		int height = Math.round(cardWidth * CARD_RATIO);
+		float room = screenHeight - 2 * EDGE - BAR - BAR_GAP - HINT_GAP - HINT - (inView - 1) * WINDOW_GAP;
+		float byHeight = room / inView - chrome();
+		int cardWidth = Math.clamp(Math.min(byWidth, Math.round(byHeight / CARD_RATIO)), CARD_LEAST_WIDTH, CARD_MOST_WIDTH);
+		int height = Math.clamp((int) byHeight, Math.round(cardWidth * CARD_LOWEST), Math.round(cardWidth * CARD_TALLEST));
 		return new Sizes(cardWidth, height, 2 * PAD + CARDS * cardWidth + (CARDS - 1) * CARD_GAP, chrome() + height);
 	}
 
@@ -59,67 +70,62 @@ public final class WardrobeWindows {
 		return TOP + HEADER + HEADER_GAP;
 	}
 
-	/** @return how far a card starts in a window, by its place in the row */
-	public static int cardLeft(int place, int cardWidth) {
-		return PAD + place * (cardWidth + CARD_GAP);
+	/** @return where a card's figure may start, from the card's top: under the star and the worn set's chip */
+	public static int figureTop() {
+		return STAR_INSET + STAR_SIZE + FIGURE_GAP;
 	}
 
-	/** @return the bottom of a window's header, inside the window */
-	public static int headerBottom() {
-		return TOP + HEADER;
+	/** @return where a card's figure ends, from the card's top: above its number */
+	public static int figureBottom(int cardHeight) {
+		return cardHeight - NUMBER_ROW - FIGURE_GAP;
 	}
 
-	/** @return the top of the worn set's tag, inside the window: it stands on the card's edge, and the card is drawn larger around its middle */
-	public static float wornTagTop(int cardHeight) {
-		return cardsTop() - cardHeight * (WORN_SCALE - 1f) / 2f - TAG_ABOVE;
+	/** @return how far a slot's card starts in its window: by its column, the same on every page, whatever is shown beside it */
+	public static int cardLeft(int number, int cardWidth) {
+		return PAD + (number - 1) % CARDS * (cardWidth + CARD_GAP);
 	}
 
-	/** @return a window's size as the way from another page's window (0) to the open one (1) goes */
-	public static float scale(float openness) {
-		return OTHER_SCALE + (1f - OTHER_SCALE) * openness;
+	/** @return a slot's card in its window: the same rectangle for every kind of card (a set, the worn one, an empty or a locked slot), by its column */
+	public static Box card(int number, Sizes sizes) {
+		return new Box(cardLeft(number, sizes.cardWidth()), cardsTop(), sizes.cardWidth(), sizes.cardHeight());
 	}
 
 	/**
-	 * @param step    how far it has come on its even way from 0 to 1
-	 * @param opening whether it is growing
-	 * @return how open it is seen: both ways quick at first, then settling
+	 * The dashes of an empty card's outline along one straight edge, between the corner pieces at its two ends: a gap after each corner piece, the gaps
+	 * spread evenly so both ends look alike, and nothing beyond the corners.
+	 *
+	 * @param length the edge's length, corners included
+	 * @param corner how far each corner piece reaches along the edge
+	 * @return each dash as its start (from the edge's start) and its length
 	 */
-	public static float eased(float step, boolean opening) {
-		float rest = opening ? 1f - step : step;
-		float out = 1f - rest * rest * rest;
-		return opening ? out : 1f - out;
-	}
-
-	/** @return the next step on a window's even way, after a moment */
-	public static float advance(float step, boolean open, float seconds, boolean animated) {
-		if (!animated) {
-			return open ? 1f : 0f;
+	public static int[] dashes(int length, int corner) {
+		int room = length - 2 * corner;
+		int count = Math.max(0, Math.round((room - DASH_GAP) / (float) (DASH + DASH_GAP)));
+		while (count > 0 && count * DASH + (count + 1) * LEAST_GAP > room) {
+			count--;
 		}
-		float moved = seconds / CHANGE_SECONDS;
-		return open ? Math.min(1f, step + moved) : Math.max(0f, step - moved);
-	}
-
-	/** @return how high all the windows are together, at these scales */
-	public static float height(float[] scales, int count, int windowHeight) {
-		float sum = 0f;
+		float gap = (room - count * DASH) / (float) (count + 1);
+		int[] out = new int[2 * count];
 		for (int i = 0; i < count; i++) {
-			sum += windowHeight * scales[i] + (i > 0 ? WINDOW_GAP : 0);
+			out[2 * i] = corner + Math.round(gap * (i + 1) + DASH * i);
+			out[2 * i + 1] = DASH;
 		}
-		return sum;
+		return out;
 	}
 
-	/** Writes where each window starts: each below the one before as it is drawn now, so the windows below follow one that grows. */
-	public static void tops(float[] scales, int count, int windowHeight, float start, float[] out) {
-		float y = start;
-		for (int i = 0; i < count; i++) {
-			out[i] = y;
-			y += windowHeight * scales[i] + WINDOW_GAP;
-		}
+	/** @return how high the windows and the hint row under them are together */
+	public static int height(int count, int windowHeight) {
+		return count <= 0 ? 0 : count * windowHeight + (count - 1) * WINDOW_GAP + HINT_GAP + HINT;
 	}
 
-	/** @return where a window starts across: centered, whatever its size */
-	public static float left(int screenWidth, int windowWidth, float scale) {
-		return (screenWidth - windowWidth * scale) / 2f;
+	/** @return where a window starts, below the ones before it */
+	public static float top(int window, int windowHeight, float start) {
+		return start + window * (windowHeight + WINDOW_GAP);
+	}
+
+	/** @return where the windows start across: centered */
+	public static int left(int screenWidth, int windowWidth) {
+		return (screenWidth - windowWidth) / 2;
 	}
 
 	/** @return the pages that have a window: those with a card to show, in order */
@@ -134,8 +140,8 @@ public final class WardrobeWindows {
 		return pages;
 	}
 
-	/** @return where the whole of it starts: centered by the size it has at rest, so nothing shifts while the windows change */
-	public static float start(int screenHeight, float restHeight) {
-		return Math.max(EDGE, (screenHeight - BAR - BAR_GAP - restHeight) / 2f);
+	/** @return where the whole of it starts: centered by its height, which no page change alters */
+	public static float start(int screenHeight, float height) {
+		return Math.max(EDGE, (screenHeight - BAR - BAR_GAP - height) / 2f);
 	}
 }

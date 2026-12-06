@@ -62,12 +62,13 @@ public final class SkyBlockSuggestions {
 	private SkyBlockSuggestions() {
 	}
 
-	/** The party is forgotten on every server join: it was learned on another one. */
+	/**
+	 * The names seen are forgotten on every server join; the party only when the player leaves the network: a server change within it (a warp, a
+	 * party warp) keeps the party, which goes on there (2026-11-29: forgotten on each warp, its leader was not known any more).
+	 */
 	public static void register() {
-		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-			PartyList.INSTANCE.clear();
-			RecentChatNames.INSTANCE.clear();
-		});
+		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> RecentChatNames.INSTANCE.clear());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PartyList.INSTANCE.clear());
 		CommandHints.setUsage(SkyBlockSuggestions::usage);
 		LearnedCommands.register();
 		AbiphoneContacts.register();

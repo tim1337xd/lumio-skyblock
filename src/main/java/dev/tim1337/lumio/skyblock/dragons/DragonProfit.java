@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What a dragon brings in, for its profit panel: what lands in the inventory during the fight and shortly after it, and the Summoning Eyes the player placed as a cost. A dragon the player placed no eye for does not count, unless asked. It only
@@ -60,6 +61,21 @@ public final class DragonProfit {
 		// a drop the server announced reaches the trackers this way, once
 		ItemGains.listenDrops((id, name, count, fromChat) -> gained(id, name, count, false));
 		ItemGains.listenTaken((id, name, count, sacks) -> panel.tracker().remove(id, countedLately.takeBack(id, count, System.currentTimeMillis())));
+		// its dragon loot crafted on: the used items leave, the product comes in, as in every profit tracker
+		ItemGains.listenConversions(new ItemGains.ConversionListener() {
+			@Override
+			public long holds(String id) {
+				ProfitTracker.Entry entry = panel.isEnabled() ? panel.tracker().bucket(ProfitTracker.Range.SESSION).items.get(id) : null;
+				return entry == null ? 0L : entry.count;
+			}
+
+			@Override
+			public void converted(Map<String, Long> share, Map<String, Long> used, String product, String name, long made) {
+				panel.tracker().convert(share, used, product, name, made);
+				long now = System.currentTimeMillis();
+				share.forEach((id, count) -> countedLately.takeBack(id, count, now));
+			}
+		});
 	}
 
 	/** @return the last dragons, the newest first */

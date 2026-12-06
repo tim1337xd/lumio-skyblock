@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.mining;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -31,6 +32,8 @@ final class PowderTab {
 	private static final int MOST_CHARS = 18;
 
 	private final long[] amounts = {UNKNOWN, UNKNOWN, UNKNOWN};
+	/** Which powders this world's list has shown. */
+	private final boolean[] here = new boolean[amounts.length];
 
 	/**
 	 * Reads the powders from the player list lines (without colors); a powder the lines do not show keeps its last value.
@@ -44,9 +47,10 @@ final class PowderTab {
 			for (Powder powder : Powder.values()) {
 				if (line.startsWith(powder.prefix)) {
 					long amount = amount(line.substring(powder.prefix.length()));
-					if (amount != UNKNOWN && amounts[powder.ordinal()] != amount) {
+					if (amount != UNKNOWN) {
+						here[powder.ordinal()] = true;
+						changed |= amounts[powder.ordinal()] != amount;
 						amounts[powder.ordinal()] = amount;
-						changed = true;
 					}
 					break;
 				}
@@ -58,6 +62,16 @@ final class PowderTab {
 	/** @return a powder's amount, or {@link #UNKNOWN} while it was never read */
 	long amount(Powder powder) {
 		return amounts[powder.ordinal()];
+	}
+
+	/** Another world: its list has to show a powder before {@link #amountHere} has it. */
+	void worldChanged() {
+		Arrays.fill(here, false);
+	}
+
+	/** @return a powder's amount as this world's list showed it, or {@link #UNKNOWN} while it did not */
+	long amountHere(Powder powder) {
+		return here[powder.ordinal()] ? amount(powder) : UNKNOWN;
 	}
 
 	/** @return whether any powder was read at least once */

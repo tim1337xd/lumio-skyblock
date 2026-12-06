@@ -7,6 +7,11 @@
 	"authors": [
 		"tim1337"
 	],
+	"contact": {
+		"homepage": "https://github.com/tim1337xd/Lumio-SkyBlock",
+		"sources": "https://github.com/tim1337xd/Lumio-SkyBlock",
+		"issues": "https://github.com/tim1337xd/Lumio-SkyBlock/issues"
+	},
 	"license": "GPL-3.0-only",
 	"icon": "assets/lumio-skyblock/icon.png",
 	"environment": "client",
@@ -19,8 +24,8 @@
 		"lumio-skyblock.mixins.json"
 	],
 	"depends": {
-		"lumio": ">=1.0.0-beta.2",
-		"lumio-api": ">=1.29.0 <2.0.0",
+		"lumio": ">=1.0.0-beta.3",
+		"lumio-api": ">=1.38.0 <2.0.0",
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.2",
 		"java": ">=25",
@@ -29,7 +34,7 @@
 	"custom": {
 		"lumio:build": "${build}",
 		"lumio:release": ${release},
-		"lumio:api": ">=1.29.0 <2.0.0",
+		"lumio:api": ">=1.38.0 <2.0.0",
 		"modmenu": {
 			"parent": "lumio"
 		}

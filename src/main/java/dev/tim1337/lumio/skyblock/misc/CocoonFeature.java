@@ -9,6 +9,7 @@ import dev.tim1337.lumio.api.experimental.hud.StyledFeature;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.AddonSetting;
@@ -18,6 +19,8 @@ import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.api.experimental.draw.WorldLabel;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
+import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.skyblock.data.EquipmentTracker;
 import dev.tim1337.lumio.skyblock.data.SkullTextures;
 import dev.tim1337.lumio.skyblock.slayer.SlayerBosses;
@@ -52,12 +55,14 @@ import java.util.Map;
  * already gets; new armor stands are looked at when they load, and the few cocoons a few times a second. The idea is SkyHanni's Cocoon Overlay.
  */
 public class CocoonFeature extends AddonFeature implements StyledFeature {
-	/** How far around a stand others with its head make a group, in blocks. */
-	private static final double GROUP_ACROSS = 6.0;
+	/** How far around a stand others with its head belong to the same spot, in blocks: a cocoon's own stands stand within this of each other. */
+	private static final double GROUP_ACROSS = 2.0;
 	/** The end of the larva head's texture address, which identifies a cocoon. */
 	private static final String COCOON_TEXTURE = "4ceb0ed8fc2272b3d3d820676d52a38e7b2e8da8c687a233e0dabaa16c0e96df";
-	private static final int LOOK_TICKS = 40;
+	private static final int LOOK_TICKS = 100;
 	private static final int SIGHT_CHECK_TICKS = 5;
+	/** The point checked for the label's line of sight, this far above the cocoon's stand, in blocks. */
+	private static final double SIGHT_ABOVE_BLOCKS = 0.5;
 	private static final int MOST_LOOKED_AT = 128;
 	private static final int MOST_COCOONS = 16;
 	private static final double NANOS = 1_000_000_000.0;
@@ -68,7 +73,7 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 	private static final double LABEL_UP = 4.0;
 	private static final int MOST_DEATHS = 32;
 	/** The stands of one cocoon stand on one spot: within this distance across, in blocks. */
-	private static final double SAME_SPOT = 0.5;
+	private static final double SAME_SPOT = 1.5;
 	/** How long the chat's name waits for its cocoon and the other way around, and how long a label stays after its time ran out, in seconds. */
 	private static final double NAME_WAIT_SECONDS = 3.0;
 	private static final double STAYS_AFTER_SECONDS = 3.0;
@@ -210,11 +215,15 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 				rememberDeath(entity.getX(), entity.getY(), entity.getZ(), System.nanoTime());
 			}
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 	}
 
+	/**
+	 * @return whether an entity is a mob that can be cocooned: anything living but a stand and a real player. Some mobs are player-shaped NPCs (the
+	 * Diana Minos Champion, 2026-11-28: its cocoon was missed because its death was never noted); real players are told by their id
+	 */
 	private static boolean isMob(Entity entity) {
-		return entity instanceof LivingEntity && !(entity instanceof ArmorStand) && !(entity instanceof Player);
+		return entity instanceof LivingEntity && !(entity instanceof ArmorStand) && !(entity instanceof Player player && CocoonCheck.realPlayer(player.getUUID()));
 	}
 
 	private void rememberDeath(double x, double y, double z, long nanos) {
@@ -222,6 +231,11 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 			deaths.removeFirst();
 		}
 		deaths.addLast(new double[]{x, y, z, nanos});
+	}
+
+	/** @return whether an entity is a stand with the larva's head, as a cocoon is made of; also asked while this module is off */
+	public static boolean wearsCocoon(Entity entity) {
+		return entity instanceof ArmorStand stand && SkullTextures.is(stand.getItemBySlot(EquipmentSlot.HEAD), COCOON_TEXTURE);
 	}
 
 	/** @return whether a stand counts as a cocoon: the Tarantula's helper does not ask for what is one already */
@@ -295,13 +309,14 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 				it.remove();
 				continue;
 			}
+			// the head is read again every tick while the stand is new: its equipment can come after it, or change (2026-11-28)
 			ItemStack head = stand.getItemBySlot(EquipmentSlot.HEAD);
-			if (head.isEmpty()) {
+			if (!SkullTextures.is(head, COCOON_TEXTURE)) {
 				continue;
 			}
 			lookingSince.remove(entry.getKey());
 			it.remove();
-			if (SkullTextures.is(head, COCOON_TEXTURE) && !known(stand) && waiting.size() < MOST_COCOONS) {
+			if (!known(stand) && waiting.size() < MOST_COCOONS) {
 				waiting.add(stand);
 				waitingSince.add(System.nanoTime());
 			}
@@ -318,6 +333,12 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 			if (verdict == CocoonCheck.Verdict.WAIT) {
 				continue;
 			}
+			if (DebugHooks.ACTIVE && !stand.isRemoved()) {
+				CocoonCheck.Sighting seen = sighting(client, stand, now);
+				DebugHooks.log(SkyBlockDebug.COCOONS, "Larva head at {} {} {} after {} s: {} (chat {} s ago, death {} s ago, same heads {}, boss part {}, label {})",
+					Math.round(stand.getX()), Math.round(stand.getY()), Math.round(stand.getZ()), Math.round((now - since) / NANOS * 100) / 100.0, verdict,
+					seconds(seen.fromChat()), seconds(seen.fromDeath()), seen.sameHeads(), seen.bossPart(), seen.helperLabel());
+			}
 			waiting.remove(i);
 			waitingSince.remove(i);
 			if (verdict == CocoonCheck.Verdict.COCOON && cocoons.size() < MOST_COCOONS) {
@@ -328,6 +349,11 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 				}
 			}
 		}
+	}
+
+	/** @return seconds as the probe writes them: two decimals, or "never" */
+	private static String seconds(double value) {
+		return value == CocoonCheck.NEVER ? "never" : String.valueOf(Math.round(value * 100) / 100.0);
 	}
 
 	private CocoonCheck.Sighting sighting(Minecraft client, ArmorStand stand, long now) {
@@ -401,22 +427,34 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 				// also when it turns out to be a boss's: its labels can come a moment after it
 				it.remove();
 			} else {
-				cocoon.inSight = Sight.visible(client, cocoon.stand);
+				// half a block above the stand: its own eye point lies on the block's top face, where the line of sight failed often (2026-11-28)
+				boolean seen = Sight.visible(client, cocoon.stand.position().add(0, SIGHT_ABOVE_BLOCKS, 0));
+				if (DebugHooks.ACTIVE && seen != cocoon.inSight) {
+					DebugHooks.log(SkyBlockDebug.COCOONS, "Cocoon at {} {} {}: label {}", Math.round(cocoon.x), Math.round(cocoon.y), Math.round(cocoon.z),
+						seen ? "in sight" : "out of sight");
+				}
+				cocoon.inSight = seen;
 			}
 		}
 	}
 
-	/** @return whether the labels are wanted now: always, or only with a belt that can cocoon */
+	/** @return whether the worn belt decides if the labels show: the equipment is read for it, also while its panel is off */
+	public boolean needsBelt() {
+		return isEnabled() && onlyWhenICan.get();
+	}
+
+	/** @return whether the labels are wanted now: always, or only with a belt that can cocoon, and while the belt is not known */
 	private boolean wanted() {
 		if (!onlyWhenICan.get()) {
 			return true;
 		}
 		ItemStack belt = EquipmentTracker.item(BELT);
-		return belt != null && !belt.isEmpty() && Cocoons.beltCanCocoon(belt.getHoverName().getString());
+		return Cocoons.showsWith(EquipmentTracker.known(BELT), belt.isEmpty() ? "" : belt.getHoverName().getString());
 	}
 
 	public void render(GuiGraphicsExtractor graphics, DeltaTracker tracker) {
-		if (cocoons.isEmpty() || !isEnabled() || !wanted() || !SlayerBosses.showsHere()) {
+		// Bloodshot cocoons any mob on any island: only "Only when I can cocoon" decides (2026-11-28)
+		if (cocoons.isEmpty() || !isEnabled() || !wanted()) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -454,9 +492,12 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 		String line = CocoonLook.line(name, seconds, names, times);
 		boolean card = chosen == CocoonLook.Style.CARD;
 		boolean filled = chosen != CocoonLook.Style.MINIMAL;
+		// measured at the label's size, as it is drawn, so it stands centered on its place in either font
+		float zoomBefore = WorldLabel.measuring(place);
 		float nameWidth = names ? ui.boldWidthScaled(name, TextScale.SMALL) : 0f;
 		float timeWidth = times ? ui.widthScaled(seconds, TextScale.SMALL) : 0f;
 		float textWidth = !hasText ? 0f : card ? nameWidth + timeWidth + (names && times ? PAD : 0f) : ui.widthScaled(line, TextScale.SMALL);
+		WorldLabel.measured(zoomBefore);
 		float width = Math.max(card ? LEAST_WIDTH : LEAST_WIDTH / 2f, textWidth + 2f * PAD);
 		float barY = TEXT_TOP + (hasText ? LINE : 0f) + (hasText ? 0f : BAR_GAP - TEXT_TOP);
 		float height = bars ? barY + BAR_HEIGHT + TEXT_TOP - BAR_GAP : TEXT_TOP + LINE;
@@ -478,7 +519,9 @@ public class CocoonFeature extends AddonFeature implements StyledFeature {
 				float lineX = (width - textWidth) / 2f;
 				if (!filled) {
 					ui.softLight(width / 2f, TEXT_TOP + LINE / 2f, width / 2f + SHADOW_REACH, LINE + SHADOW_REACH, Draw.withOpacity(0xFF000000, SOFT_SHADOW_OPACITY));
-					ui.textAtScaled(line, lineX + SHADOW_OFFSET, TEXT_TOP + SHADOW_OFFSET, TextScale.SMALL, Draw.withOpacity(0xFF000000, SHADOW_OPACITY));
+					// one font pixel in the game's pixel font, as its own shadow: a part of one would smear its letters
+					float shadow = Draw.pixelFont() ? Draw.pixelFontPixel(TextScale.SMALL) : SHADOW_OFFSET;
+					ui.textAtScaled(line, lineX + shadow, TEXT_TOP + shadow, TextScale.SMALL, Draw.withOpacity(0xFF000000, SHADOW_OPACITY));
 				}
 				ui.textAtScaled(line, lineX, TEXT_TOP, TextScale.SMALL, filled ? HudTheme.text() : 0xFFFFFFFF);
 			}

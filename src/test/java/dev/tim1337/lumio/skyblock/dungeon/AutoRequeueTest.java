@@ -244,9 +244,9 @@ class AutoRequeueTest {
 		assertNull(PartyCommands.said("Kiwi: !stop", "!"), "not party chat");
 		assertNull(PartyCommands.said("Party > Kiwi: !", "!"));
 		assertEquals(PartyCommands.Source.GUILD, PartyCommands.said("Guild > Kiwi: !stop", "!").source());
-		// the Party commands module knows undt beside dt; rq and stop are no commands of its own
-		assertEquals(PartyCommands.Command.UNDOWNTIME, PartyCommands.read("Party > Kiwi: !undt", "!").command());
-		assertEquals(PartyCommands.Command.DOWNTIME, PartyCommands.read("Party > Kiwi: !dt food", "!").command());
+		// dt, undt, rq and stop are words of the requeue only, no commands of the Party commands module (its downtime command is gone, 2026-11-30)
+		assertNull(PartyCommands.read("Party > Kiwi: !undt", "!"));
+		assertNull(PartyCommands.read("Party > Kiwi: !dt food", "!"));
 		assertNull(PartyCommands.read("Party > Kiwi: !rq", "!"));
 		assertNull(PartyCommands.read("Party > Kiwi: !stop", "!"));
 	}

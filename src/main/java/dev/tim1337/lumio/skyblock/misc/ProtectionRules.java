@@ -1,5 +1,13 @@
+/*
+ * The menu titles and the shop's sell place below are adapted from SkyHanni (https://github.com/hannibal002/SkyHanni):
+ * features/inventory/HideNotClickableItemsFeature.kt (isTradeMenu, isAuctionHouse) and features/inventory/ShiftClickNpcSell.kt,
+ * Copyright (C) 2025-2026 the SkyHanni contributors.
+ * SkyHanni is licensed under the GNU Lesser General Public License, version 2.1 (assets/lumio-skyblock/LICENSE-skyhanni.txt in this jar). As section 3 of that license
+ * allows, the adapted code is used under the GNU General Public License, version 3, the license of this add-on.
+ */
 package dev.tim1337.lumio.skyblock.misc;
 
+import java.util.List;
 import java.util.Set;
 
 /** What item protection decides, without the game: which menu a title stands for, and whether a click would give a protected item away. */
@@ -10,11 +18,16 @@ final class ProtectionRules {
 	static final long SECOND_PRESS_MILLIS = 2000L;
 	/** These turn into something better with time, and eating them before that throws it away; the evolved ones have ids of their own. */
 	private static final Set<String> EVOLVING = Set.of("NEW_BOTTLE_OF_JYRRE", "DARK_CACAO_TRUFFLE", "DISCRITE", "MOBY_DUCK", "ROSEWATER_FLASK");
-	private static final String TRADE_TITLE_START = "You  ";
+	/** A trade's title: "You", then spaces up to the other player's name (SkyHanni's test). */
+	private static final String TRADE_TITLE_START = "You    ";
 	private static final String SALVAGE_TITLE_START = "Salvage";
-	private static final String AUCTION_HOUSE_END = "Auction House";
-	private static final Set<String> AUCTION_TITLES = Set.of("Create Auction", "Create BIN Auction");
+	/** The auction house and its two menus that take an item (SkyHanni's list). */
+	private static final Set<String> AUCTION_TITLES = Set.of("Auction House", "Co-op Auction House", "Create Auction", "Create BIN Auction");
+	/** The game's own titles of a chest, as a dungeon's chests have them. */
 	private static final Set<String> DUNGEON_CHEST_TITLES = Set.of("Chest", "Large Chest");
+	/** A shop's sell place: the fifth slot from the end of its menu, whose last lore line is one of these (SkyHanni's test). */
+	static final int SELL_PLACE_FROM_END = 5;
+	private static final Set<String> SELL_PLACE_LAST_LINES = Set.of("them to this Shop!", "Click to buyback!");
 
 	/** What a menu can do to the items clicked in it. */
 	enum Menu {
@@ -74,13 +87,18 @@ final class ProtectionRules {
 		if (title.startsWith(SALVAGE_TITLE_START)) {
 			return Menu.SALVAGE;
 		}
-		if (title.endsWith(AUCTION_HOUSE_END) || AUCTION_TITLES.contains(title)) {
+		if (AUCTION_TITLES.contains(title)) {
 			return Menu.AUCTION;
 		}
 		if (inDungeon && DUNGEON_CHEST_TITLES.contains(title)) {
 			return Menu.DUNGEON_CHEST;
 		}
 		return Menu.OTHER;
+	}
+
+	/** @return whether the lore of the item at a menu's sell place says the menu is a shop: its last line asks to sell or to buy back */
+	static boolean isShopSellPlace(List<String> lore) {
+		return !lore.isEmpty() && SELL_PLACE_LAST_LINES.contains(lore.getLast().strip());
 	}
 
 	/** @return what a click would do that its switch stops; moving items around in the player's own inventory and storage is never stopped */

@@ -1,12 +1,12 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 /**
- * How a card is toned: how much color and light its figure has, how visible it is, and how much of a background it has. Plain numbers, so it is unit tested.
+ * How a card is toned: how much color and light its figure has, how visible it is, and how much of a background it has (in the theme's text color). Plain numbers, so it is unit tested.
  *
  * @param saturation how much color the figure keeps, from grey (0) to its own (1)
  * @param brightness how much light it keeps
  * @param opacity    how visible it is
- * @param background how much of a white background the card has
+ * @param background how much of a background the card has
  */
 public record WardrobeCardLook(float saturation, float brightness, float opacity, float background) {
 	/** What a card shows. */
@@ -15,11 +15,13 @@ public record WardrobeCardLook(float saturation, float brightness, float opacity
 	}
 
 	private static final WardrobeCardLook WORN = new WardrobeCardLook(1f, 1f, 1f, 0f);
-	private static final WardrobeCardLook OPEN_PAGE = new WardrobeCardLook(0.55f, 0.7f, 1f, 0.035f);
-	private static final WardrobeCardLook OTHER_PAGE = new WardrobeCardLook(0f, 0.4f, 0.55f, 0.02f);
-	private static final WardrobeCardLook EMPTY = new WardrobeCardLook(1f, 0.5f, 0.55f, 0.035f);
-	private static final WardrobeCardLook LOCKED = new WardrobeCardLook(1f, 0.35f, 0.45f, 0.035f);
-	private static final WardrobeCardLook FULL = new WardrobeCardLook(1f, 1f, 1f, 0.09f);
+	private static final WardrobeCardLook OPEN_PAGE = new WardrobeCardLook(1f, 1f, 1f, 0.045f);
+	/** A greyed page: less color, a little dimmer, and as large as the open one. */
+	private static final WardrobeCardLook OTHER_PAGE = new WardrobeCardLook(0.2f, 0.75f, 0.68f, 0.045f);
+	/** Empty and locked slots draw no figure: only their card. */
+	private static final WardrobeCardLook EMPTY = new WardrobeCardLook(1f, 1f, 1f, 0f);
+	private static final WardrobeCardLook LOCKED = new WardrobeCardLook(1f, 1f, 1f, 0.02f);
+	private static final WardrobeCardLook FULL = new WardrobeCardLook(1f, 1f, 1f, 0.1f);
 
 	/**
 	 * @param state    what the slot's button last said, or null for a slot not seen yet

@@ -8,6 +8,7 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.draw.WorldLabel;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.data.DropMessage;
@@ -15,6 +16,9 @@ import dev.tim1337.lumio.skyblock.data.DropPriceIds;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -26,21 +30,19 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
- * The drops on the ground ({@link DropRecognizer}): they get an outline and a soft glow in their rarity color until they are picked up or gone, and the rare ones their name above them, only while the player sees
- * them. New items are looked at for a while and again whenever their item, the chat or the boss's death changes, because their real name and the chat line arrive at any moment; the few kept ones are checked a
+ * The drops on the ground ({@link DropRecognizer}): they get an outline in their rarity color until they are picked up or gone (hidden by the world, no sight check), and a soft glow and, for
+ * the rare ones, their name above them only while the player sees them. New items are looked at for a while and again whenever their item, the chat or the boss's death changes, because their real name and the chat line arrive at any moment; the few kept ones are checked a
  * few times a second. No entity scan.
  */
 final class BossDropGlow {
 	/** How long a new item is looked at, in ticks: its real name, the chat line and the boss's death all come after it, in any order. */
 	private static final int LOOK_TICKS = 500;
-	private static final int SIGHT_CHECK_TICKS = 5;
+	private static final int SIGHT_CHECK_TICKS = 2;
 	private static final int MOST_LOOKED_AT = 96;
 	private static final int MOST_KEPT = 48;
 	/** The rarities' colors, as the mod's item lists show them, with common as gray. */
@@ -88,7 +90,10 @@ final class BossDropGlow {
 	private final Map<Integer, New> looking = new LinkedHashMap<>();
 	private final Map<Integer, Kept> kept = new LinkedHashMap<>();
 	private final DropRecognizer recognizer = new DropRecognizer();
-	private final List<Integer> inSight = new ArrayList<>();
+	/** The drops whose name and soft light are drawn: those in sight (drawn over the world). */
+	private final IntArrayList inSight = new IntArrayList();
+	/** The drops outlined: every kept one still there; the outline is hidden by the world, no sight check. */
+	private final IntOpenHashSet outlined = new IntOpenHashSet();
 
 	private final float[] screen = new float[WorldLabel.PLACE_VALUES];
 	private Object level;
@@ -110,7 +115,7 @@ final class BossDropGlow {
 				looking.put(item.getId(), new New(item, tick, System.currentTimeMillis()));
 			}
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of("boss drops").letGo(this::forget).tick(this::tick));
 	}
 
 	void onMessage(Component message) {
@@ -211,8 +216,10 @@ final class BossDropGlow {
 
 	private void checkSight(Minecraft client) {
 		inSight.clear();
+		outlined.clear();
 		kept.values().removeIf(drop -> drop.item().isRemoved());
 		for (Kept drop : kept.values()) {
+			outlined.add(drop.item().getId());
 			if (Sight.visible(client, drop.item())) {
 				inSight.add(drop.item().getId());
 			}
@@ -223,17 +230,18 @@ final class BossDropGlow {
 		looking.clear();
 		kept.clear();
 		inSight.clear();
+		outlined.clear();
 		recognizer.forget();
 	}
 
 	/** @return whether a drop is outlined now; called per entity and frame */
 	boolean glows(int id) {
-		return !inSight.isEmpty() && inSight.contains(id);
+		return !outlined.isEmpty() && outlined.contains(id);
 	}
 
 	/** @return the outline color of a kept drop as 0xRRGGBB, or -1 */
 	int color(int id) {
-		Kept drop = inSight.isEmpty() ? null : kept.get(id);
+		Kept drop = outlined.contains(id) ? kept.get(id) : null;
 		return drop == null ? -1 : drop.rgb();
 	}
 
@@ -244,7 +252,8 @@ final class BossDropGlow {
 		}
 		Minecraft client = Minecraft.getInstance();
 		Canvas ui = null;
-		for (int id : inSight) {
+		for (int i = 0; i < inSight.size(); i++) {
+			int id = inSight.getInt(i);
 			Kept drop = kept.get(id);
 			if (drop == null || client.player == null) {
 				continue;
@@ -264,7 +273,10 @@ final class BossDropGlow {
 			ui.softLight(screen[WorldLabel.X], screen[WorldLabel.Y], GLOW_RADIUS * size, GLOW_RADIUS * size, Draw.withOpacity(0xFF000000 | drop.rgb(), light));
 			String label = drop.label();
 			if (label != null && WorldLabel.project(client, x, y + LABEL_ABOVE, z, screen)) {
+				// measured at the label's size, as it is drawn, so it stands centered on the drop in either font
+				float zoomBefore = WorldLabel.measuring(screen);
 				float width = ui.boldWidthScaled(label, TextScale.SMALL) + 2f * LABEL_PAD;
+				WorldLabel.measured(zoomBefore);
 				WorldLabel.draw(graphics, screen, width, LABEL_HEIGHT, 1f, () -> {
 					canvas.roundedSmooth(0f, 0f, width, LABEL_HEIGHT, Radius.box(LABEL_HEIGHT), Draw.withOpacity(0xFF0A0A10, LABEL_OPACITY));
 					canvas.textAtScaledBold(label, LABEL_PAD, 3f, TextScale.SMALL, HudTheme.readable(0xFF000000 | drop.rgb()));

@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.data;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 
@@ -48,7 +49,9 @@ public final class HotmTree {
 	private static final Pattern SELECTED_SUFFIX = Pattern.compile("(?i)\\s*\\((?:selected|active|current)\\)$");
 	private static final Pattern ONLY_DIGITS = Pattern.compile("(?i)\\d+");
 	/** A wait in a message: "in 5s", "in 2m". */
-	private static final Pattern WAIT_TIME = Pattern.compile(".*\\d+[smh].*");
+	/** A time to wait ("5s", "2m") in a line; read with find on a line without breaks, as a whole-line match over it once did, without its slow tries. */
+	private static final Pattern WAIT_TIME = Pattern.compile("\\d[smh]");
+	private static final Pattern LINE_BREAK = Pattern.compile("[\\n\\r\\u0085\\u2028\\u2029]");
 
 	private static Supplier<String> load = () -> "";
 	private static Consumer<String> save = name -> {
@@ -60,7 +63,7 @@ public final class HotmTree {
 	}
 
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(HotmTree::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("HotM reader").tick(HotmTree::tick));
 	}
 
 	/** Sets where the tree is persisted between sessions. */
@@ -83,7 +86,7 @@ public final class HotmTree {
 
 	/** @return the name without redundant prefixes: "HotM Tree 2" becomes "Tree 2" */
 	private static String clean(String name) {
-		String plain = TextColors.noColors(name).strip();
+		String plain = TextColors.noColors(OutsideText.cut(name, OutsideText.MOST_NAME)).strip();
 		plain = TREE_PREFIX.matcher(plain).replaceFirst("");
 		plain = SELECTED_SUFFIX.matcher(plain).replaceFirst("");
 		if (ONLY_DIGITS.matcher(plain).matches()) {
@@ -134,7 +137,7 @@ public final class HotmTree {
 			}
 		}
 		// a message that the change must wait is not a change
-		if (lower.contains("cooldown") || lower.contains("wait") || lower.contains("can't") || lower.contains("cannot") || lower.contains(" in ") && WAIT_TIME.matcher(lower).matches()) {
+		if (lower.contains("cooldown") || lower.contains("wait") || lower.contains("can't") || lower.contains("cannot") || lower.contains(" in ") && WAIT_TIME.matcher(lower).find() && !LINE_BREAK.matcher(lower).find()) {
 			return;
 		}
 		Matcher switched = SWITCHED.matcher(text);

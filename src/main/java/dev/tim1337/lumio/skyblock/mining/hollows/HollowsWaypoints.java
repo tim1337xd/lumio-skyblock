@@ -89,12 +89,16 @@ final class HollowsWaypoints {
 			if (ui == null) {
 				ui = Draw.hudCanvas(graphics, 0xFF000000 | MainSettings.accentRgb(), 0f, false);
 			}
-			place[WorldLabel.SIZE] = WaypointLook.labelSize(distance);
+			place[WorldLabel.SIZE] = WorldLabel.fontSize(WaypointLook.labelSize(distance), client.getWindow().getGuiScale());
 			place[WorldLabel.FADE] = 1f;
 			String name = entry.getKey().title;
 			String far = WaypointLook.distance(distance);
 			Canvas canvas = ui;
-			WorldLabel.draw(graphics, place, WaypointLook.plainLabelWidth(ui, name, far), WaypointLook.plainLabelHeight(), opacity,
+			// measured at the label's size, as it is drawn, so it stands centered on its place in either font
+			float zoomBefore = WorldLabel.measuring(place);
+			float width = WaypointLook.plainLabelWidth(ui, name, far);
+			WorldLabel.measured(zoomBefore);
+			WorldLabel.draw(graphics, place, width, WaypointLook.plainLabelHeight(), opacity,
 				() -> WaypointLook.plainLabel(canvas, name, far, WaypointLook.State.SHOWN));
 		}
 	}

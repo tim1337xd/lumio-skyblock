@@ -1,6 +1,8 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.api.TooltipLine;
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
@@ -18,8 +20,9 @@ import java.util.Locale;
 
 /**
  * The hover card of an item in the item search's own panels (the game's tooltip stays the game's): its name in its rarity color, its rarity and type,
- * the lowest BIN or Bazaar price and the craft cost, how many the player has and where, and the keys: Click Details, then the bound keys for the recipe,
- * uses and Pin. What it says is worked out once per hovered item and again each second, never per frame.
+ * the lowest BIN or Bazaar price and the craft cost, for an ingredient of the recipe the item window shows what its amount there costs, how many
+ * the player has and where, and the keys: Click Details, then the bound keys for the recipe, uses and Pin. What it says is worked out once per
+ * hovered item and again each second, never per frame.
  */
 final class ItemHoverCard {
 	private static final int WIDTH = 168;
@@ -31,6 +34,7 @@ final class ItemHoverCard {
 	private static final int GOLD = 0xFFFFC94A;
 	private static final String COIN = "SKYBLOCK_COIN";
 	private static final String DRAG_HINT = "Or drag it into Pinned.";
+	private static final int OPAQUE = 0xFF000000;
 
 	/** A key cap and what it does. */
 	private record Hint(String key, String action) {
@@ -44,6 +48,9 @@ final class ItemHoverCard {
 	private String priceLabel = "";
 	private String craft = "";
 	private final List<Hint> hints = new ArrayList<>();
+	/** The ingredient's cost the recipe lines were made for (a new one each second), and those lines. */
+	private RecipeCost.Part recipeFor;
+	private List<TooltipLine> recipe = List.of();
 
 	ItemHoverCard(ItemListFeature feature) {
 		this.feature = feature;
@@ -101,11 +108,20 @@ final class ItemHoverCard {
 		return 0;
 	}
 
-	/** Draws the card beside the mouse, kept on the screen. */
-	void draw(Canvas ui, ItemRepo.Entry entry, int mouseX, int mouseY, int screenWidth, int screenHeight) {
+	/**
+	 * Draws the card beside the mouse, kept on the screen.
+	 *
+	 * @param cost what it costs as an ingredient of the recipe the item window shows, or null when it is none
+	 */
+	void draw(Canvas ui, ItemRepo.Entry entry, RecipeCost.Part cost, int mouseX, int mouseY, int screenWidth, int screenHeight) {
 		make(entry);
 		boolean withPrice = feature.pricesOnHover() && (!price.isEmpty() || !craft.isEmpty());
-		int rows = 1 + (label.isEmpty() ? 0 : 1) + (withPrice ? 1 : 0);
+		if (cost != recipeFor) {
+			recipeFor = cost;
+			recipe = cost == null ? List.of() : ItemSearchHover.recipeLines(cost);
+		}
+		List<TooltipLine> recipeLines = feature.pricesOnHover() ? recipe : List.<TooltipLine>of();
+		int rows = 1 + (label.isEmpty() ? 0 : 1) + (withPrice ? 1 : 0) + recipeLines.size();
 		int height = 2 * PAD + rows * ROW + 6 + HINT_HEIGHT + ROW;
 		int x = mouseX + OFFSET + WIDTH <= screenWidth - 4 ? mouseX + OFFSET : mouseX - OFFSET - WIDTH;
 		int y = Math.max(4, Math.min(mouseY - 4, screenHeight - 4 - height));
@@ -114,11 +130,11 @@ final class ItemHoverCard {
 		int left = x + PAD;
 		int width = WIDTH - 2 * PAD;
 		float rowY = y + PAD;
-		int rarity = HudTheme.readable(entry.rarityColor());
-		ui.textAtScaledBold(ui.fitScaled(entry.plainName(), width, TextScale.BODY), left, rowY, TextScale.BODY, rarity);
+		int rarity = RarityText.color(entry.rarityColor());
+		ui.textAtScaledBold(BoldText.fit(ui, entry.plainName(), width, TextScale.BODY, rarity), left, rowY, TextScale.BODY, rarity);
 		rowY += ROW + 1;
 		if (!label.isEmpty()) {
-			ui.textAtScaledBold(ui.fitScaled(label, width, TextScale.SMALL), left, rowY, TextScale.SMALL, Draw.withOpacity(rarity, 0.85f));
+			ui.textAtScaledBold(BoldText.fit(ui, label, width, TextScale.SMALL, Draw.withOpacity(rarity, 0.85f)), left, rowY, TextScale.SMALL, Draw.withOpacity(rarity, 0.85f));
 			rowY += ROW;
 		}
 		if (withPrice) {
@@ -128,6 +144,14 @@ final class ItemHoverCard {
 			}
 			if (!craft.isEmpty()) {
 				pair(ui, "Craft", craft, cursor + 8, rowY);
+			}
+			rowY += ROW;
+		}
+		for (TooltipLine line : recipeLines) {
+			if (line.text().isEmpty()) {
+				ui.textAtScaledBold(line.value(), left, rowY, TextScale.SMALL, OPAQUE | line.valueRgb());
+			} else {
+				pair(ui, line.text(), line.value(), left, rowY);
 			}
 			rowY += ROW;
 		}

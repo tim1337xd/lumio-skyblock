@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.dungeon;
 
+import dev.tim1337.lumio.skyblock.data.NumberTexts;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -133,8 +135,15 @@ public final class ChestValue {
 		}
 	}
 
+	/** The coins texts, kept by their values: the chest cards and the list write them every frame while the menu is open. */
+	private static final NumberTexts COIN_TEXTS = new NumberTexts(bits -> coinsNow(Double.longBitsToDouble(bits)));
+
 	/** @return "+5.48M", "−80k", "+12.4k" */
 	public static String coins(double value) {
+		return COIN_TEXTS.of(Double.doubleToRawLongBits(value));
+	}
+
+	private static String coinsNow(double value) {
 		double size = Math.abs(value);
 		String sign = value < 0 ? "−" : "+";
 		if (size >= 1_000_000) {

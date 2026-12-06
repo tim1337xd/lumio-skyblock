@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.farming;
 
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
@@ -19,7 +20,9 @@ import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.skyblock.data.ProfitTracker;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+import dev.tim1337.lumio.skyblock.hud.PanelEntrance;
 import dev.tim1337.lumio.skyblock.hud.PanelLooks;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -44,13 +47,17 @@ import java.util.regex.Pattern;
  */
 public class PestHudFeature extends AddonPanel {
 	// pests widget lines, parsed like SkyHanni
-	private static final Pattern ALIVE = Pattern.compile("^Alive:\\s*(\\d+)");
+	/** Where the plots start after their label's left, and the least gap to it. */
+	private static final float PLOTS_COLUMN = 22f;
+	private static final float PLOTS_GAP = 4f;
+	private static final Pattern ALIVE = Pattern.compile("^Alive:\\s*(\\d{1,9})");
 	private static final Pattern COOLDOWN = Pattern.compile("^Cooldown:\\s*(?:(\\d{1,2})m)?\\s*(?:(\\d{1,2})s)?\\s*(READY|MAX PESTS)?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PLOTS = Pattern.compile("^(?:Infested )?Plots?:\\s*(.+)$");
 	// pest spawn chat messages, matched after stripping color codes
 	private static final Pattern ONE_PEST = Pattern.compile("A Pest has appeared in Plot - ?(\\S+?)!?$", Pattern.CASE_INSENSITIVE);
-	private static final Pattern MANY_PESTS = Pattern.compile("(\\d+) Pests have spawned in Plot - ?(\\S+?)!?$", Pattern.CASE_INSENSITIVE);
-	private static final Pattern OFFLINE_PESTS = Pattern.compile("While you were offline, (\\d+) Pests? spawned", Pattern.CASE_INSENSITIVE);
+	/** "3 Pests have spawned in Plot - 7!", and since late 2026 with the pest sign between: "8 \uE07F Pest have spawned in Plot - 4!" */
+	private static final Pattern MANY_PESTS = Pattern.compile("(?<!\\d)(\\d{1,9}) (?:\\S{1,2} )?Pests? have spawned in Plot - ?(\\S+?)!?$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern OFFLINE_PESTS = Pattern.compile("While you were offline, (\\d{1,9}) Pests? spawned", Pattern.CASE_INSENSITIVE);
 	private static final int MAX_PESTS = 8;
 
 	private final Choice<PanelLooks.Pests> look = add(make().choice("look", Component.literal("Style"), PanelLooks.Pests.RING, PanelLooks.Pests::displayName,
@@ -64,7 +71,8 @@ public class PestHudFeature extends AddonPanel {
 		"Before pests can spawn");
 	private final Toggle spawnAlert = add(make().toggle("spawn_alert", Component.literal("Spawn alert"), true), "Alerts",
 		"With the plot and how many");
-	private final Slider alertSeconds = add(make().slider("alert_seconds", Component.literal("Duration"), 5f, 0f, 30f, 0).unit(" s"), "Alerts");
+	/** The alert comes, and the time turns yellow, this long before pests can spawn. */
+	private final Slider alertSeconds = add(make().slider("alert_seconds", Component.literal("Warn before"), 5f, 0f, 30f, 0).unit(" s"), "Alerts");
 	private final Toggle alertSound = add(make().toggle("alert_sound", Component.literal("Sound"), true), "Alerts");
 	private final Slider alertVolume = add(make().slider("alert_volume", Component.literal("Volume"), 0.8f, 0.05f, 1f, 2).percent(), "Alerts");
 
@@ -91,14 +99,17 @@ public class PestHudFeature extends AddonPanel {
 	public PestHudFeature() {
 		super("pest_hud", "Pests", "Garden pests: how many, where, when next.", true,
 			Anchor.LEFT, false, 200f, 120f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 8f, 4f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, true, 4f, 4f, 0.6f);
 		offerCardSize();
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("bug");
 		summary("Garden pests: how many, where, when next");
+		lookIn("Look");
 		offerNoBackground();
 		alertSeconds.under(alert);
 		alertSound.under(alert);
-		alertVolume.visibleWhen(() -> alert.get() && alertSound.get());
+		alertVolume.under(alert, () -> alert.get() && alertSound.get());
 		showLast.visibleWhen(() -> look.get() == PanelLooks.Pests.RING);
 		offerModes(look);
 		offerHeader();
@@ -128,22 +139,32 @@ public class PestHudFeature extends AddonPanel {
 		Toasts.info("Pests", what + (plot.isEmpty() ? "" : " in plot " + plot));
 	}
 
+	/** A line about spawned pests: how many and in which plot, as stated ("" where it says none), or that they spawned while the player was offline. */
+	record Spawn(String count, String plot, boolean offline) {
+	}
+
+	/** @return what a chat line without colors says about spawned pests, or null when it says nothing about them */
+	static Spawn spawnOf(String text) {
+		Matcher one = ONE_PEST.matcher(text);
+		if (one.find()) {
+			return new Spawn("1", one.group(1), false);
+		}
+		Matcher many = MANY_PESTS.matcher(text);
+		if (many.find()) {
+			return new Spawn(many.group(1), many.group(2), false);
+		}
+		return OFFLINE_PESTS.matcher(text).find() ? new Spawn("", "", true) : null;
+	}
+
 	/** Handles a chat message about spawned pests. The server embeds color codes in the text, which are stripped first. */
 	public void onMessage(Component message) {
-		String text = TextColors.noColors(message.getString()).strip();
-		Matcher one = ONE_PEST.matcher(text);
-		Matcher many = MANY_PESTS.matcher(text);
-		Matcher offline = OFFLINE_PESTS.matcher(text);
-		if (!one.find() && !many.find() && !offline.find()) {
+		Spawn spawn = spawnOf(TextColors.noColors(message.getString()).strip());
+		if (spawn == null) {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		if (!offline.find(0)) {
-			// count and plot, as stated in the message
-			boolean single = one.find(0);
-			String count = single ? "1" : many.find(0) ? many.group(1) : "";
-			String plot = single ? one.group(1) : many.find(0) ? many.group(2) : "";
-			spawned(count, plot);
+		if (!spawn.offline()) {
+			spawned(spawn.count(), spawn.plot());
 		}
 		if (lastSpawn != 0 && now - lastSpawn < 30 * 60_000L) {
 			spawnGaps.addLast(now - lastSpawn);
@@ -330,8 +351,12 @@ public class PestHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		// the simple look keeps its width in both styles: its bar would get too short to read (2026-11-29)
+		return mode() == PanelLooks.Pests.RING ? fit.width(cardWidth(), !hasBackground()) : cardWidth();
 	}
+
+	/** What the ring look's facts need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	/** The ring of the ring look. */
 	private static final int RING = 46;
@@ -354,34 +379,33 @@ public class PestHudFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		float amount = Mth.clamp(shownAmount.value(), 0f, 1f);
-		float alphaBefore = Draw.alpha();
-		Draw.setAlpha(alphaBefore * amount);
-		var pose = graphics.pose();
-		pose.pushMatrix();
-		pose.translate(0f, (1f - amount) * -8f);
-		pose.translate(panelWidth() / 2f, 0f);
-		pose.scale(0.94f + 0.06f * amount, 0.94f + 0.06f * amount);
-		pose.translate(-panelWidth() / 2f, 0f);
+		float alphaBefore = PanelEntrance.begin(graphics, shownAmount.value(), panelWidth());
 		try {
 			readPlots();
 			if (mode() == PanelLooks.Pests.SIMPLE) {
 				drawSimple(ui);
 				return;
 			}
-			int width = cardWidth();
+			int width = panelWidth();
+			fit.begin();
 			drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 			familyHeader(ui, width, "bug", PanelKit.TILE_GARDEN, "Pests", null, 0, false);
+			fit.header(ui, "Pests", 0f);
 			if (!widgetSeen && ownCooldown() <= 0 && !sampleShown()) {
 				ui.textAtScaledBold("Pests widget missing", PanelKit.PAD, contentTop(), PanelKit.META, PanelKit.readable(PanelKit.RED_TEXT));
 				ui.textAtScaled("Turn it on with /widgets", PanelKit.PAD, contentTop() + 11f, PanelKit.SMALL, HudTheme.secondary());
+				fit.need(2f * PanelKit.PAD + Math.max(ui.boldWidthScaled("Pests widget missing", PanelKit.META),
+					ui.widthScaled("Turn it on with /widgets", PanelKit.SMALL)));
+				fit.end();
 				return;
 			}
 			drawRing(ui, graphics, contentTop());
-			drawFacts(ui, PanelKit.PAD + RING + 10f, contentTop(), RING);
+			float factsX = PanelKit.PAD + RING + 10f;
+			fit.need(factsX + PanelKit.PAD);
+			drawFacts(ui, factsX, contentTop(), RING);
+			fit.end();
 		} finally {
-			pose.popMatrix();
-			Draw.setAlpha(alphaBefore);
+			PanelEntrance.end(graphics, alphaBefore);
 		}
 	}
 
@@ -438,6 +462,10 @@ public class PestHudFeature extends AddonPanel {
 	private static final int SAMPLE_ALIVE = 7;
 	private static final String SAMPLE_COOLDOWN = "1m 12s";
 	private static final float SAMPLE_FILL = 0.6f;
+	/** The widest texts the counting lines usually show, measured for a Plain panel's width so it stays put while they count. */
+	private static final String COOLDOWN_SAMPLE = "10m 00s";
+	private static final String LAST_SAMPLE = "Last 00m 00s ago";
+	private static final String LAST_SAMPLE_WITH_GAP = "Last 00m 00s ago · every 00m 00s";
 
 	/** @return how far the cooldown has run, from 0 to 1 (1: pests can come) */
 	private float fill() {
@@ -476,15 +504,19 @@ public class PestHudFeature extends AddonPanel {
 
 	/** The facts beside the ring, spread over its height: the next pest's time, the plots, the last spawn, as chosen. */
 	private void drawFacts(Canvas ui, float x, float top, float height) {
-		float room = cardWidth() - PanelKit.PAD - x;
+		float room = panelWidth() - PanelKit.PAD - x;
 		float y = top;
 		boolean editing = HudEditor.isOpen();
 		float before = Draw.alpha();
 		if (showCooldown.get() || editing) {
 			Draw.setAlpha(before * HudEditor.partAlpha(showCooldown.get()));
+			String cooldown = cooldownText(System.currentTimeMillis());
 			ui.textAtScaled("Next pest can spawn in", x, y, PanelKit.SMALL, HudTheme.secondary());
-			ui.textAtScaledBold(cooldownText(System.currentTimeMillis()), x, y + 8f, TextScale.BODY, maxed ? PanelKit.readable(PanelKit.RED_TEXT)
+			ui.textAtScaledBold(cooldown, x, y + 8f, TextScale.BODY, maxed ? PanelKit.readable(PanelKit.RED_TEXT)
 				: HudTheme.text());
+			// the countdown is measured as at least its widest sample, so the Plain width does not change with every second
+			fit.need(x + Math.max(ui.widthScaled("Next pest can spawn in", PanelKit.SMALL),
+				Math.max(ui.boldWidthScaled(cooldown, TextScale.BODY), ui.boldWidthScaled(COOLDOWN_SAMPLE, TextScale.BODY))) + PanelKit.PAD);
 			Draw.setAlpha(before);
 			part("Cooldown", showCooldown, x, y, room, 18f);
 			y += 21f;
@@ -492,14 +524,21 @@ public class PestHudFeature extends AddonPanel {
 		if ((showPlots.get() || editing) && !plotsLine.isEmpty() && mode() == PanelLooks.Pests.RING) {
 			Draw.setAlpha(before * HudEditor.partAlpha(showPlots.get()));
 			ui.textAtScaled("Plots", x, y, PanelKit.SMALL, HudTheme.secondary());
-			ui.textAtScaledBold(ui.fit(plotsLine, Math.round((room - 22f) / PanelKit.SMALL)), x + 22f, y, PanelKit.SMALL, HudTheme.text());
+			// after its label as drawn: the Minecraft font's is wider than the column
+			float plotsX = Math.max(PLOTS_COLUMN, ui.widthScaled("Plots", PanelKit.SMALL) + PLOTS_GAP);
+			fit.nameRow(x + plotsX + ui.boldWidthScaled(plotsLine, PanelKit.SMALL), 0f);
+			ui.textAtScaledBold(BoldText.fit(ui, plotsLine, room - plotsX, PanelKit.SMALL, HudTheme.text()), x + plotsX, y, PanelKit.SMALL, HudTheme.text());
 			Draw.setAlpha(before);
 			part("Plots", showPlots, x, y - 1f, room, 9f);
 			y += 11f;
 		}
 		if ((showLast.get() || editing) && y + 8f <= top + height) {
 			Draw.setAlpha(before * HudEditor.partAlpha(showLast.get()));
-			ui.textAtScaled(ui.fit(lastLine(), Math.round(room / PanelKit.SMALL)), x, y, PanelKit.SMALL, HudTheme.secondary());
+			String last = lastLine();
+			// measured as at least its widest sample too, as its times count up every second
+			String sample = lastSpawn == 0 ? last : spawnGaps.isEmpty() ? LAST_SAMPLE : LAST_SAMPLE_WITH_GAP;
+			fit.need(x + Math.max(ui.widthScaled(last, PanelKit.SMALL), ui.widthScaled(sample, PanelKit.SMALL)) + PanelKit.PAD);
+			ui.textAtScaled(ui.fitScaled(last, room, PanelKit.SMALL), x, y, PanelKit.SMALL, HudTheme.secondary());
 			Draw.setAlpha(before);
 			part("Last spawn", showLast, x, y - 1f, room, 9f);
 			y += 11f;
@@ -574,7 +613,7 @@ public class PestHudFeature extends AddonPanel {
 	private void drawRow(Canvas ui, PestRow state, int width, boolean glass, int count, long now, boolean canCome) {
 		switch (state) {
 			case PESTS -> {
-				String plots = ui.fit(plotsLine, Math.round(PLOTS_ROOM / PanelKit.SMALL));
+				String plots = ui.fitScaled(plotsLine, PLOTS_ROOM, PanelKit.SMALL);
 				PanelKit.simpleRow(ui, width, 0f, glass, "bug", PanelKit.TILE_SLAYER, "Pests", count / (float) MAX_PESTS, PanelKit.RED,
 					PestRow.countText(count, showPlots.get(), plots), count > 0 ? PanelKit.RED_TEXT : 0xFFFFFFFF);
 			}

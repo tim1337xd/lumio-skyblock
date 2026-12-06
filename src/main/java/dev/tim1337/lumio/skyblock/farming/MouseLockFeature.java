@@ -12,6 +12,7 @@ import dev.tim1337.lumio.api.experimental.hud.HudEditor;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.api.experimental.ui.Toasts;
 import dev.tim1337.lumio.api.experimental.util.CameraTurn;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.setting.Choice;
@@ -48,6 +49,10 @@ public class MouseLockFeature extends AddonPanel {
 	private static final float ICON_GAP = 4f;
 	private static final int LOCKED_WIDTH = 86;
 	private static final int SLOWED_WIDTH = 118;
+	/** The least room beside the icon and the text: the Minecraft font is wider at some sizes, and the mark grows with it. */
+	private static final int SIDE = 6;
+	/** What the icon and the text needed when last drawn. */
+	private int needed;
 	private static final float SHOWN = 0.01f;
 	private static final float TEXT_TOP = 4.5f;
 
@@ -92,15 +97,18 @@ public class MouseLockFeature extends AddonPanel {
 	public MouseLockFeature() {
 		super("mouse_lock", "Mouse lock", "Locks the camera. Nothing is sent.", true,
 			Anchor.CENTER, false, 0f, DEFAULT_Y);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.CENTER, false, -14f, 80f);
+		defaultPlaceOn(Screen.SMALL, Anchor.CENTER, false, -14f, 80f);
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("lock");
 		summary("Keep the camera still while you farm");
+		lookIn("Look");
 	}
 
 	public void register() {
 		key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + SkyBlockAddon.ID + ".mouse_lock", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
 		addKey(key, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(CameraTurn::reset).tick(this::tick));
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> dispatcher.register(ClientCommands.literal("lumio")
 			.then(ClientCommands.literal("mouselock").executes(context -> {
 				toggle();
@@ -138,7 +146,8 @@ public class MouseLockFeature extends AddonPanel {
 
 	/** Locks or unlocks, as the key and the command do. */
 	private void toggle() {
-		if (!isEnabled()) {
+		// off for the session there is nothing that would unlock the mouse again
+		if (!isEnabled() || FeatureGuard.of(id()).off()) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -194,7 +203,7 @@ public class MouseLockFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return slow() ? SLOWED_WIDTH : LOCKED_WIDTH;
+		return Math.max(needed, slow() ? SLOWED_WIDTH : LOCKED_WIDTH);
 	}
 
 	@Override
@@ -216,6 +225,7 @@ public class MouseLockFeature extends AddonPanel {
 			drawGlass(ui, width, HEIGHT, Radius.box(HEIGHT));
 			String text = text();
 			float textWidth = ui.boldWidthScaled(text, TextScale.SMALL);
+			needed = (int) Math.ceil(ICON + ICON_GAP + textWidth) + 2 * SIDE;
 			float x = (width - ICON - ICON_GAP - textWidth) / 2f;
 			ui.icon("lock", Math.round(x), (HEIGHT - ICON) / 2, ICON, HudTheme.text());
 			ui.textAtScaledBold(text, x + ICON + ICON_GAP, TEXT_TOP, TextScale.SMALL, HudTheme.text());

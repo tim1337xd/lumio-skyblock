@@ -11,6 +11,7 @@ import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
 import dev.tim1337.lumio.api.experimental.ui.UiSounds;
 import dev.tim1337.lumio.api.experimental.util.CommandText;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.InventoryEffects;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.feature.AddonFeature;
@@ -21,14 +22,15 @@ import dev.tim1337.lumio.api.setting.InfoLine;
 import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.CommandSender;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 import dev.tim1337.lumio.skyblock.mixin.accessor.SlotAccess;
 
@@ -106,10 +108,8 @@ public class ItemListFeature extends AddonFeature {
 	private final Toggle searchLore = add(make().toggle("search_lore", Component.literal("Search item lore"), true), "Search",
 		"Finds \"mining speed\" in the lore");
 	private final Toggle tabSearch = add(make().toggle("tab_search", Component.literal("Tab focuses the search"), true), "Search");
-	private final Toggle rightClear = add(make().toggle("right_clear", Component.literal("Right-click clears"), true), "Search");
 	private final Toggle keepSearch = add(make().toggle("keep_search", Component.literal("Remember the search"), true), "Search");
 	private final Toggle highlightMatches = add(make().toggle("highlight_matches", Component.literal("Highlight matches in the inventory"), true), "Search");
-	private final InfoLine lightNote = add(make().info("info_highlight", Component.literal("Highlight mode"), () -> "Double-click the search bar"), "Search");
 
 	private final Toggle showInventory = add(make().toggle("show_inventory", Component.literal("Inventory"), true), SHOW_IN);
 
@@ -133,16 +133,10 @@ public class ItemListFeature extends AddonFeature {
 		"Pinned");
 
 	private final Slider recentCount = add(make().slider("recent_count", Component.literal("How many"), 8f, 4f, MOST_RECENT, 0), "Recent");
-	private final Action clearRecent = add(make().action("recent_clear", Component.literal("Recent items"), Component.literal("Clear"), true,
-		this::clearRecent), "Recent");
 	private final Slider recentItemSize = add(make().slider("recent_item_size", Component.literal("Recent item size"), 1f, LEAST_ITEM_SIZE, MOST_ITEM_SIZE, 2),
 		"Recent");
 
 	private final Toggle lockLayout = add(make().toggle("lock_layout", Component.literal("Lock layout"), false), "Layout");
-	private final Toggle snap = add(make().toggle("snap_grid", Component.literal("Snap to the grid"), true), "Layout",
-		"Shift places freely");
-	private final Action resetLayout = add(make().action("reset_layout", Component.literal("Layout"), Component.literal("Reset"), false, this::resetLayout),
-		"Layout");
 	private final Toggle itemsPanel = add(make().toggle("panel_items", Component.literal("Items panel"), true), "Panels");
 	private final Toggle pinnedPanel = add(make().toggle("panel_pinned", Component.literal("Pinned panel"), true), "Panels");
 	private final Toggle recentPanel = add(make().toggle("panel_recent", Component.literal("Recent panel"), true), "Panels");
@@ -195,6 +189,8 @@ public class ItemListFeature extends AddonFeature {
 	private int historyIndex = -1;
 	private String typedBeforeHistory = "";
 	private final PanelPlaces places = new PanelPlaces();
+	/** The item window's own place and size, once for the window; empty until the player moves or pulls it. */
+	private final ItemWindowFrame windowFrame = new ItemWindowFrame();
 	/** Pinned and Recent while folded up to their header bars; saved. */
 	private final EnumSet<ItemPanelKind> collapsed = EnumSet.noneOf(ItemPanelKind.class);
 	private int layoutVersion;
@@ -227,9 +223,6 @@ public class ItemListFeature extends AddonFeature {
 		pinnedPrice.visibleWhen(pinnedPanel::get);
 		pinnedTrend.visibleWhen(pinnedPanel::get);
 		recentCount.visibleWhen(recentPanel::get);
-		lightNote.visibleWhen(highlightMatches::get);
-		// a locked layout cannot be dragged, and only a drag snaps
-		snap.visibleWhen(() -> !lockLayout.get());
 		addResetButton();
 	}
 
@@ -249,23 +242,28 @@ public class ItemListFeature extends AddonFeature {
 		for (KeyMapping mapping : new KeyMapping[]{toggleKey, recipeKey, usageKey, wikiKey, pinKey, craftKey, marketKey}) {
 			addKey(mapping, KeyPlace.SCREENS);
 		}
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(client -> {
 			light.tick(client.gui.screen() != null);
 			if (client.getConnection() == null || !isEnabled()) {
 				commands.clear();
 			} else {
 				commands.poll(command -> client.getConnection().sendCommand(command));
 			}
-		});
+		}));
 		// the lights on the slots lie under the tooltip and the cursor's item, the panels over the menu
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (litNow > 0f && usable(screen)) {
 				Draw.setZoom(1f);
 				Canvas ui = Draw.hudCanvas(graphics, 0xFF000000 | accentRgb(), 0f, true);
 				graphics.nextStratum();
 				highlights.draw(ui, screen, litNow);
 			}
-		});
+		}));
+		ScreenEvents.AfterExtract panelsDrawn = FeatureGuard.of(id()).wholly().letGo(() -> {
+			searchFocused = false;
+			gridFocused = false;
+			commands.clear();
+		}).screen((shown, graphics, mouseX, mouseY, delta) -> render((AbstractContainerScreen<?>) shown, graphics, mouseX, mouseY));
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (!(screen instanceof AbstractContainerScreen<?> container)) {
 				return;
@@ -290,7 +288,7 @@ public class ItemListFeature extends AddonFeature {
 					showSlots();
 				}
 			});
-			ScreenEvents.afterExtract(screen).register((shown, graphics, mouseX, mouseY, delta) -> render(container, graphics, mouseX, mouseY));
+			ScreenEvents.afterExtract(screen).register(panelsDrawn);
 			ScreenMouseEvents.allowMouseClick(screen).register((shown, event) -> !mouseClicked(container, event.x(), event.y(), ScreenInput.button(event)));
 			ScreenMouseEvents.allowMouseRelease(screen).register((shown, event) -> !(shown(container) && panels.release(event.x(), event.y())));
 			ScreenMouseEvents.allowMouseScroll(screen).register((shown, mouseX, mouseY, scrollX, scrollY) -> !(shown(container)
@@ -305,7 +303,8 @@ public class ItemListFeature extends AddonFeature {
 
 	/** @return whether the item search can be on a screen at all: the feature is on, on SkyBlock, over an inventory or chest */
 	private boolean usable(Screen screen) {
-		return whyUnusable(screen) == null;
+		// off for the session it takes no click and no key either
+		return !FeatureGuard.of(id()).off() && whyUnusable(screen) == null;
 	}
 
 	/** @return whether the panels show on a screen: where "Show in" has them and the key has not hidden them, or where the key shows them */
@@ -388,7 +387,12 @@ public class ItemListFeature extends AddonFeature {
 		return searchFocused || gridFocused || panels.pinned.renaming();
 	}
 
+	/** Puts the keyboard into the search bar; not while it is hidden, as nobody types into a bar they cannot see. */
 	void focusSearch() {
+		if (panels.searchHidden()) {
+			unfocusSearch();
+			return;
+		}
 		searchFocused = true;
 		gridFocused = false;
 		if (StorageOverlay.searching()) {
@@ -408,13 +412,6 @@ public class ItemListFeature extends AddonFeature {
 	void clickSearch() {
 		if (highlightMatches.get() && light.clicked(System.currentTimeMillis())) {
 			UiSounds.click();
-		}
-	}
-
-	/** A right click on the field: clears it, if wanted. */
-	void rightClickSearch() {
-		if (rightClear.get()) {
-			setSearch("");
 		}
 	}
 
@@ -583,7 +580,7 @@ public class ItemListFeature extends AddonFeature {
 
 	/** @return the shelf of the profile played */
 	PinnedItems pinned() {
-		return pinned.of(StorageTracker.profile());
+		return pinned.of(PlayedProfile.id());
 	}
 
 	boolean isPinned(String id) {
@@ -630,13 +627,28 @@ public class ItemListFeature extends AddonFeature {
 		LumioApi.saveSoon();
 	}
 
-	private void clearRecent() {
+	/** Empties Recent: its header's button. */
+	void clearRecent() {
 		recent.clear();
 		LumioApi.saveSoon();
 	}
 
 	PanelPlaces places() {
 		return places;
+	}
+
+	ItemWindowFrame windowFrame() {
+		return windowFrame;
+	}
+
+	/** Keeps the item window's place and size, or forgets them (null): it then opens beside what was clicked again. */
+	void putWindowFrame(int[] box, int screenWidth, int screenHeight, int[] gui) {
+		if (box == null) {
+			windowFrame.clear();
+		} else {
+			windowFrame.put(box, screenWidth, screenHeight, gui);
+		}
+		LumioApi.saveSoon();
 	}
 
 	int layoutVersion() {
@@ -652,6 +664,7 @@ public class ItemListFeature extends AddonFeature {
 
 	void resetLayout() {
 		places.clear();
+		windowFrame.clear();
 		layoutVersion++;
 		panels.relayout();
 		LumioApi.saveSoon();
@@ -663,15 +676,6 @@ public class ItemListFeature extends AddonFeature {
 
 	void setLayoutLocked(boolean on) {
 		lockLayout.set(on);
-		LumioApi.saveSoon();
-	}
-
-	boolean snapOn() {
-		return snap.get();
-	}
-
-	void setSnapOn(boolean on) {
-		snap.set(on);
 		LumioApi.saveSoon();
 	}
 
@@ -860,6 +864,10 @@ public class ItemListFeature extends AddonFeature {
 		// its own look: the theme, and how strong the panels' background is
 		ItemSearchLook.setStrength(lookStrength.get());
 		ItemSearchLook.draw(lookTheme.get(), () -> panels.draw(ui, screen, graphics, dt, mouseX, mouseY));
+		if (searchFocused && panels.searchHidden()) {
+			// its room went while the player typed
+			unfocusSearch();
+		}
 		panels.endFrame();
 		ItemRepo.Entry hovered = panels.hovered();
 		if (hovered != null) {
@@ -882,10 +890,12 @@ public class ItemListFeature extends AddonFeature {
 
 	/** @return whether the click was consumed by the panels */
 	private boolean mouseClicked(AbstractContainerScreen<?> screen, double mouseX, double mouseY, int button) {
-		if (!shown(screen)) {
+		if (!shown(screen) || !panels.press(screen, mouseX, mouseY, button)) {
 			return false;
 		}
-		return panels.press(screen, mouseX, mouseY, button);
+		// the click is the panels' alone, its release too: with an item on the cursor the game would take it for a click beside the menu and throw the item
+		MenuClicks.taken(screen, button);
+		return true;
 	}
 
 	void setSearch(String value) {
@@ -1054,7 +1064,9 @@ public class ItemListFeature extends AddonFeature {
 			}
 			case InputConstants.KEY_ESCAPE, InputConstants.KEY_TAB -> {
 				gridFocused = false;
-				searchFocused = key == InputConstants.KEY_TAB;
+				if (key == InputConstants.KEY_TAB) {
+					focusSearch();
+				}
 			}
 			default -> {
 			}
@@ -1148,6 +1160,9 @@ public class ItemListFeature extends AddonFeature {
 		json.addProperty("shown", visible);
 		json.addProperty("layout_revision", LAYOUT_REVISION);
 		json.add("layout", places.toJson());
+		if (windowFrame.saved()) {
+			json.add("item_window", windowFrame.toJson());
+		}
 		json.add("pinned", pinned.toJson());
 		json.add("recent", recent.toJson());
 		json.add("history", history.toJson());
@@ -1177,6 +1192,7 @@ public class ItemListFeature extends AddonFeature {
 			pinned.migrate(oldFavorites);
 		}
 		places.load(json.has("layout") && json.get("layout").isJsonObject() ? json.getAsJsonObject("layout") : null);
+		windowFrame.load(json.get("item_window"));
 		// a layout saved before the search bar moved to the bottom of the screen: the bar goes to its new place once, the other panels stay
 		if (layoutRevision(json) < LAYOUT_REVISION) {
 			places.forget(ItemPanelKind.SEARCH);

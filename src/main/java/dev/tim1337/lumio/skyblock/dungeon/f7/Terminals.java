@@ -1,3 +1,31 @@
+/*
+ * The terminal kinds, the Select All words and the color terminal's turns are adapted from Odin (https://github.com/odtheking/Odin),
+ * src/main/kotlin/com/odtheking/odin/: utils/skyblock/dungeon/terminals/TerminalTypes.kt, terminalhandler/SelectAllHandler.kt,
+ * terminalhandler/RubixHandler.kt.
+ *
+ * Copyright (c) 2025, odtheking
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+ * conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * (The BSD 3-Clause License, also in this jar as assets/lumio-skyblock/skyblock/dungeon/LICENSE-odin.txt.) The rest of this file is
+ * Lumio: Hypixel SkyBlock's own, under the GNU General Public License, version 3.
+ */
 package dev.tim1337.lumio.skyblock.dungeon.f7;
 
 import java.util.ArrayList;
@@ -74,7 +102,13 @@ public final class Terminals {
 	private static final String MELODY_COLUMN = "magenta" + PANE;
 	private static final String MELODY_MOVER = "lime" + PANE;
 	private static final String MELODY_BUTTON = "lime_terracotta";
+	private static final String MELODY_BUTTONS = "_terracotta";
 	private static final int ROW = 9;
+	/** The melody's three lanes (rows 1 to 3) and the column of their buttons: slots 16, 25 and 34; the last lane's button finishes it. */
+	private static final int MELODY_FIRST_LANE = 1;
+	private static final int MELODY_LAST_LANE = 3;
+	private static final int MELODY_BUTTON_COLUMN = 7;
+	static final int MELODY_LAST_BUTTON = MELODY_LAST_LANE * ROW + MELODY_BUTTON_COLUMN;
 
 	private Terminals() {
 	}
@@ -258,6 +292,20 @@ public final class Terminals {
 			}
 		}
 		return Solution.NONE;
+	}
+
+	/** @return whether an item is one of the melody's buttons: the lane being played has a lime one, the others a red one */
+	public static boolean melodyButton(String item) {
+		return item.endsWith(MELODY_BUTTONS);
+	}
+
+	/**
+	 * @return whether a slot is one of the melody's three buttons, by the menu's fixed layout (the lanes' last column), so it holds also before
+	 * the contents are read
+	 */
+	public static boolean melodyButtonSlot(int slot) {
+		int row = slot / ROW;
+		return slot >= 0 && slot % ROW == MELODY_BUTTON_COLUMN && row >= MELODY_FIRST_LANE && row <= MELODY_LAST_LANE;
 	}
 
 	/** @return the melody's marked column (0 to 8), or -1 */

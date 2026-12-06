@@ -17,7 +17,7 @@ final class MapDelay {
 	/**
 	 * Every frame: the tile the player stands on (-1 outside the grid) and whether its room shows on our map.
 	 *
-	 * @return a line for the log when the player walked onto a tile whose room was on the map already, else null
+	 * @return always null: a tile whose room was on the map already is not measured, and one that was not is measured until it shows ({@link #read})
 	 */
 	String frame(int nowTile, boolean shown, long now) {
 		if (nowTile == tile) {
@@ -29,7 +29,9 @@ final class MapDelay {
 			return null;
 		}
 		if (shown) {
-			return "Dungeon map: the room at tile " + nowTile + " was on the map before it was entered";
+			// nothing to measure: the room was on the map already. Not logged (2026-11-30: 147 such lines in one session filled the debug log before
+			// the runs that mattered)
+			return null;
 		}
 		entered = nowTile;
 		enteredAt = now;

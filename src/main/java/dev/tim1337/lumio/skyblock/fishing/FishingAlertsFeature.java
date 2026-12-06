@@ -6,6 +6,7 @@ import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.feature.AddonFeature;
@@ -16,9 +17,11 @@ import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.data.CommandSender;
+import dev.tim1337.lumio.skyblock.data.NameChars;
 import dev.tim1337.lumio.skyblock.data.PartyList;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonAlert;
+import dev.tim1337.lumio.skyblock.hud.SavedChips;
 import dev.tim1337.lumio.skyblock.fishing.SeaCreatures.Creature;
 
 import net.minecraft.client.Minecraft;
@@ -30,10 +33,14 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -43,9 +50,9 @@ import java.util.function.Supplier;
  * one thing it sends is the party message of the player's own catch, through the shared send queue.
  */
 public class FishingAlertsFeature extends AddonFeature {
-	/** A sound of an alert: a few of the game's own. */
+	/** A sound of an alert: none, or one of a few of the game's own. */
 	public enum Sound {
-		LEVEL_UP("Level up", () -> SoundEvents.PLAYER_LEVELUP), PLING("Pling", () -> SoundEvents.NOTE_BLOCK_PLING.value()),
+		OFF("Off", () -> null), LEVEL_UP("Level up", () -> SoundEvents.PLAYER_LEVELUP), PLING("Pling", () -> SoundEvents.NOTE_BLOCK_PLING.value()),
 		BELL("Bell", () -> SoundEvents.NOTE_BLOCK_BELL.value()), CHIME("Chime", () -> SoundEvents.NOTE_BLOCK_CHIME.value()),
 		ORB("Orb", () -> SoundEvents.EXPERIENCE_ORB_PICKUP);
 
@@ -57,9 +64,12 @@ public class FishingAlertsFeature extends AddonFeature {
 			this.event = event;
 		}
 
-		/** @return the sound to play */
-		SoundEvent event() {
-			return event.get();
+		/** Plays it, as loud and as high as given; nothing for Off. */
+		void play(Minecraft client, float pitch, float volume) {
+			SoundEvent sound = event.get();
+			if (sound != null) {
+				client.getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume));
+			}
 		}
 	}
 
@@ -74,11 +84,25 @@ public class FishingAlertsFeature extends AddonFeature {
 		}
 	}
 
-	private static final String LIST = "Alert list";
-	private static final String ALERTS = "Alerts";
-	private static final String PARTY = "Party";
-	private static final String OTHERS = "From others";
-	private static final String ON_SCREEN = "From others: on screen";
+	/** What the row over the creature list sets at once. */
+	public enum Pick {
+		RARE("Rare only", SeaCreatures::rare), ALL("All", creature -> true), NONE("None", creature -> false);
+
+		private final String label;
+		private final Predicate<Creature> wanted;
+
+		Pick(String label, Predicate<Creature> wanted) {
+			this.label = label;
+			this.wanted = wanted;
+		}
+	}
+
+	private static final List<Pick> PICKS = List.of(Pick.values());
+	private static final String MINE = "My catch";
+	private static final String OTHERS = "Catches of others";
+	private static final String LIST = "Creatures";
+	/** The list when it is none of the picks. */
+	private static final String OWN_LIST = "My own";
 	private static final String KEY_PREFIX = "alert_";
 	/** A double hook is told in the line before the catch; it counts for a catch this soon after. */
 	private static final long DOUBLE_HOOK_MILLIS = 3_000;
@@ -95,20 +119,17 @@ public class FishingAlertsFeature extends AddonFeature {
 
 	private final Map<String, Toggle> list = new LinkedHashMap<>();
 	private final Toggle title;
-	private final Toggle sound;
 	private final Choice<Sound> which;
 	private final Slider volume;
 	private final Toggle share;
 	private final Toggle includeCoords;
 	private final TextInput messageText;
-	private final Toggle fromChat;
 	private final Map<FishingAlerts.Chat, Toggle> chats = new EnumMap<>(FishingAlerts.Chat.class);
 	private final Toggle nearby;
 	private final Slider within;
 	private final Toggle highlight;
 	private final ColorChoice highlightColor;
 	private final Choice<ShowAs> showAs;
-	private final Toggle othersSound;
 	private final Choice<Sound> othersWhich;
 	private final Slider othersVolume;
 
@@ -128,57 +149,93 @@ public class FishingAlertsFeature extends AddonFeature {
 		iconRgb(SystemColors.BLUE_RGB);
 		iconName("bell");
 		summary("Rare sea creatures, yours and others'");
-		title = add(make().toggle("title", Component.literal("Title"), true), ALERTS);
-		sound = add(make().toggle("sound", Component.literal("Sound"), true), ALERTS);
-		which = add(make().choice("sound_which", Component.literal("Which sound"), Sound.LEVEL_UP, value -> Component.literal(value.label), Choice.Style.DROPDOWN), ALERTS);
-		which.under(sound);
-		volume = add(make().slider("sound_volume", Component.literal("Volume"), 1f, 0.05f, 1f, 2).percent(), ALERTS);
-		volume.under(sound);
-		share = add(make().toggle("share", Component.literal("Share to party chat"), true), PARTY, "One message per catch, in a party only");
-		includeCoords = add(make().toggle("share_coords", Component.literal("Include my coordinates"), true), PARTY);
+		searchWords("sea creature fishing");
+		title = add(make().toggle("title", Component.literal("Title"), true), MINE);
+		which = add(sound("sound_which", Sound.LEVEL_UP), MINE);
+		volume = add(make().slider("sound_volume", Component.literal("Volume"), 1f, 0.05f, 1f, 2).percent(), MINE);
+		volume.under(which, () -> which.get() != Sound.OFF);
+		share = add(make().toggle("share", Component.literal("Share to party chat"), true), MINE, "One message per catch");
+		includeCoords = add(make().toggle("share_coords", Component.literal("With my coordinates"), true), MINE);
 		includeCoords.under(share);
-		messageText = add(make().text("share_text", Component.literal("Message text"), FishingAlerts.DEFAULT_MESSAGE, false), PARTY,
+		messageText = add(make().text("share_text", Component.literal("Message"), FishingAlerts.DEFAULT_MESSAGE, false), MINE,
 			"{creature} {coords} {doublehook}");
 		messageText.under(share);
-		fromChat = add(make().toggle("from_chat", Component.literal("Seen in chat"), true), OTHERS, "A rare catch someone shares in chat");
 		chat(FishingAlerts.Chat.PARTY, "Party", true);
 		chat(FishingAlerts.Chat.COOP, "Co-op", true);
 		chat(FishingAlerts.Chat.GUILD, "Guild", false);
 		chat(FishingAlerts.Chat.PUBLIC, "Public", false);
+		add(SavedChips.of("chat_row", "Read from chat", chats.values()), OTHERS);
 		nearby = add(make().toggle("nearby", Component.literal("Spawned nearby"), true), OTHERS, "Listed creatures near you, not yours");
 		within = add(make().slider("nearby_within", Component.literal("Within"), 60f, 10f, 120f, 0).unit(" blocks"), OTHERS);
 		within.under(nearby);
-		highlight = add(make().toggle("highlight", Component.literal("Highlight it"), false), OTHERS, "Only while seen; never through walls");
+		highlight = add(make().toggle("highlight", Component.literal("Highlight"), false), OTHERS, "Never through walls");
 		highlight.under(nearby);
 		highlightColor = add(make().color("highlight_color", Component.literal("Highlight color"), SystemColors.BLUE_RGB), OTHERS);
 		highlightColor.under(highlight);
-		showAs = add(make().choice("others_show", Component.literal("Show as"), ShowAs.BANNER, value -> Component.literal(value.label), Choice.Style.DROPDOWN), ON_SCREEN);
-		othersSound = add(make().toggle("others_sound", Component.literal("Sound"), true), ON_SCREEN);
-		othersWhich = add(make().choice("others_sound_which", Component.literal("Which sound"), Sound.CHIME, value -> Component.literal(value.label),
-			Choice.Style.DROPDOWN), ON_SCREEN);
-		othersWhich.under(othersSound);
-		othersVolume = add(make().slider("others_sound_volume", Component.literal("Volume"), 0.6f, 0.05f, 1f, 2).percent(), ON_SCREEN);
-		othersVolume.under(othersSound);
-		showAs.visibleWhen(() -> fromChat.get() || nearby.get());
-		othersSound.visibleWhen(() -> fromChat.get() || nearby.get());
-		add(make().action("list_rare", Component.literal("Rare only"), Component.literal("Set"), false, () -> pick(SeaCreatures::rare)), LIST);
-		add(make().action("list_all", Component.literal("All"), Component.literal("Set"), false, () -> pick(creature -> true)), LIST);
-		add(make().action("list_none", Component.literal("None"), Component.literal("Set"), false, () -> pick(creature -> false)), LIST);
+		showAs = add(make().choice("others_show", Component.literal("Show as"), ShowAs.BANNER, value -> Component.literal(value.label), Choice.Style.DROPDOWN), OTHERS);
+		showAs.visibleWhen(this::watchesOthers);
+		othersWhich = add(sound("others_sound_which", Sound.CHIME), OTHERS);
+		othersWhich.visibleWhen(this::watchesOthers);
+		othersVolume = add(make().slider("others_sound_volume", Component.literal("Volume"), 0.6f, 0.05f, 1f, 2).percent(), OTHERS);
+		othersVolume.under(othersWhich, () -> othersWhich.get() != Sound.OFF);
+		add(make().derivedChoice("list_pick", Component.literal("Choose"), Pick.RARE, value -> Component.literal(value == null ? OWN_LIST : value.label),
+			Choice.Style.SEGMENTED, this::picked, this::pick), LIST);
+		Map<SeaCreatures.Place, List<Toggle>> places = new EnumMap<>(SeaCreatures.Place.class);
 		for (Creature creature : SeaCreatures.all()) {
-			list.put(creature.name(), add(make().toggle(KEY_PREFIX + creature.key(), Component.literal(creature.name()), SeaCreatures.rare(creature)),
-				LIST + ": " + creature.place().label()));
+			Toggle toggle = add(make().toggle(KEY_PREFIX + creature.key(), Component.literal(creature.name()), SeaCreatures.rare(creature)), LIST);
+			list.put(creature.name(), toggle);
+			places.computeIfAbsent(creature.place(), place -> new ArrayList<>()).add(toggle);
 		}
+		places.forEach((place, toggles) -> add(SavedChips.of("list_" + place.name().toLowerCase(Locale.ROOT), place.label(), toggles), LIST));
 	}
 
+	private static Choice<Sound> sound(String key, Sound first) {
+		return make().choice(key, Component.literal("Sound"), first, value -> Component.literal(value.label), Choice.Style.DROPDOWN);
+	}
+
+	/** A chat that is read for catches of others; none of them chosen means off. */
 	private void chat(FishingAlerts.Chat chat, String label, boolean on) {
-		Toggle toggle = add(make().toggle("chat_" + chat.name().toLowerCase(java.util.Locale.ROOT), Component.literal(label), on), OTHERS);
-		toggle.under(fromChat);
+		Toggle toggle = add(make().toggle("chat_" + chat.name().toLowerCase(Locale.ROOT), Component.literal(label), on), OTHERS);
 		chats.put(chat, toggle);
 	}
 
-	private void pick(java.util.function.Predicate<Creature> wanted) {
+	private boolean readsChat() {
+		for (Toggle chat : chats.values()) {
+			if (chat.get()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean watchesOthers() {
+		return nearby.get() || readsChat();
+	}
+
+	/** @return the pick the list is now, or null for one the player put together */
+	private Pick picked() {
+		for (Pick pick : PICKS) {
+			if (is(pick)) {
+				return pick;
+			}
+		}
+		return null;
+	}
+
+	/** Asked every frame while the list is open, so plain loops. */
+	private boolean is(Pick pick) {
+		List<Creature> all = SeaCreatures.all();
+		for (int i = 0; i < all.size(); i++) {
+			if (listed(all.get(i)) != pick.wanted.test(all.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private void pick(Pick pick) {
 		for (Creature creature : SeaCreatures.all()) {
-			list.get(creature.name()).set(wanted.test(creature));
+			list.get(creature.name()).set(pick.wanted.test(creature));
 		}
 		LumioApi.saveSoon();
 	}
@@ -225,9 +282,7 @@ public class FishingAlertsFeature extends AddonFeature {
 			dev.tim1337.lumio.skyblock.hud.TitleQueue.show(Component.literal(creature.name()).withColor(OWN_COLOR & 0xFFFFFF), Component.literal(detail),
 				TITLE_FADE_TICKS, TITLE_STAY_TICKS, TITLE_FADE_TICKS, false);
 		}
-		if (sound.get()) {
-			client.getSoundManager().play(SimpleSoundInstance.forUI(which.get().event.get(), PITCH, volume.get()));
-		}
+		which.get().play(client, PITCH, volume.get());
 		LumioChat.info(Component.literal(creature.name() + " caught!" + (doubled ? " Double Hook!" : "")).withColor(OWN_COLOR & 0xFFFFFF));
 		String message = partyMessage(creature, doubled, share.get(), PartyList.INSTANCE.members().size() > 1, client.player == null ? null : client.player.blockPosition());
 		if (message != null) {
@@ -256,7 +311,7 @@ public class FishingAlertsFeature extends AddonFeature {
 
 	/** A line a player wrote: a rare catch shared in a chat the player chose. */
 	public void onPlayerLine(Component message) {
-		if (!active() || !fromChat.get()) {
+		if (!active() || !readsChat()) {
 			return;
 		}
 		FishingAlerts.Share shared = FishingAlerts.share(TextColors.noColors(message.getString()).strip(), this::listed);
@@ -271,6 +326,11 @@ public class FishingAlertsFeature extends AddonFeature {
 		if (seen.chat(shared.player(), shared.creature(), System.currentTimeMillis())) {
 			queue.add(new FishingAlerts.Alert(shared.player() + ": " + shared.creature().name(), shared.doubleHook() ? "Double Hook!" : "", false));
 		}
+	}
+
+	/** Nothing stays marked once the tick is off ({@link FeatureGuard}). */
+	public void clear() {
+		marked.clear();
 	}
 
 	/** Every tick: the party message waiting goes out, the next alert shows, and the name tags nearby are read a few times a second. */
@@ -308,7 +368,9 @@ public class FishingAlertsFeature extends AddonFeature {
 		double reach = within.get();
 		long now = System.currentTimeMillis();
 		for (Entity entity : client.level.entitiesForRendering()) {
-			if (entity == client.player || !entity.hasCustomName() || marked.containsKey(entity.getId())) {
+			// a sea creature's tag starts with its level, "[Lv400]": a name without the bracket in any part has none without its colors either, and its text
+			// is not put together
+			if (entity == client.player || !entity.hasCustomName() || !NameChars.BRACKET.in(entity.getCustomName()) || marked.containsKey(entity.getId())) {
 				continue;
 			}
 			double dx = entity.getX() - client.player.getX();
@@ -346,9 +408,7 @@ public class FishingAlertsFeature extends AddonFeature {
 			}
 		}
 		LumioChat.info(Component.literal(line).withColor(OTHERS_COLOR & 0xFFFFFF));
-		if (othersSound.get()) {
-			client.getSoundManager().play(SimpleSoundInstance.forUI(othersWhich.get().event.get(), OTHERS_PITCH, othersVolume.get()));
-		}
+		othersWhich.get().play(client, OTHERS_PITCH, othersVolume.get());
 	}
 
 	/** @return whether an entity is a listed sea creature of someone else nearby that the player chose to have outlined (the game's glow, only while seen) */

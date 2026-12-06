@@ -22,4 +22,16 @@ class SkyBlockIslandTest {
 		}
 		assertTrue(SkyBlockIsland.miningHappensOn(""), "between two worlds the island is not known");
 	}
+
+	@Test
+	void theMiningIslands() {
+		for (String island : List.of("Dwarven Mines", "Crystal Hollows", "Mineshaft", "Glacite Mineshafts", "Deep Caverns", "Gold Mine")) {
+			assertTrue(SkyBlockIsland.isMining(island, false), island);
+		}
+		for (String island : List.of("Hub", "The Park", "The End", "Garden", "Private Island", "Crimson Isle")) {
+			assertFalse(SkyBlockIsland.isMining(island, true), island + ", also in a zone named like one of the mines");
+		}
+		assertTrue(SkyBlockIsland.isMining("", true), "the player list has no area: the zone says it");
+		assertFalse(SkyBlockIsland.isMining("", false));
+	}
 }

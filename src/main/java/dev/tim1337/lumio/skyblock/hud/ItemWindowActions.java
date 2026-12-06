@@ -8,11 +8,12 @@ import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 
 /**
- * The item window's action bar: Quick craft as a filled button in the menu's accent, with what is missing beside its label (greyed only when it
- * cannot run at all), and on the right the market (AH or Bazaar) and Wiki. Boxes with a small radius. Each button does one thing per click: Quick
+ * The item window's action bar: Quick craft as a filled button in the menu's accent, with what is missing beside its label and what that costs
+ * (greyed only when it cannot run at all; its tooltip names the missing ingredients without a price), and on the right the market (AH or Bazaar) and Wiki. Boxes with a small radius. Each button does one thing per click: Quick
  * craft and the market send the one command they always sent, Wiki only opens the game's "Open link?" prompt.
  */
 final class ItemWindowActions {
@@ -38,20 +39,34 @@ final class ItemWindowActions {
 	private static final float GREYED_FILL = 0.06f;
 	private static final String CRAFT = "Quick craft";
 	private static final String WIKI = "Wiki";
+	private static final String PART = " · ";
+	private static final String NO_PRICE = "No price for ";
+	private static final String NAMES = ", ";
+	/** The hint box beside the mouse: its padding, height, distance from the pointer, and how opaque its body is. */
+	private static final int HINT_PAD = 5;
+	private static final int HINT_HEIGHT = 14;
+	private static final int HINT_OFFSET = 10;
+	private static final float HINT_FILL = 0.94f;
 
 	private final int[] craft = new int[4];
 	private final int[] market = new int[4];
 	private final int[] wiki = new int[4];
+	/** The sum the texts beside Quick craft were made for, and those texts: the count alone, and the count with the cost. */
+	private RecipeCost.Total texted;
+	private String count = "";
+	private String countAndCost = "";
+	/** The tooltip asked for last, for the game test. */
+	String lastTip = "";
 
 	/**
 	 * @param showCraft whether the item has Quick craft at all (not for a mob or an NPC)
 	 * @param canCraft  whether it can run now; greyed otherwise
-	 * @param missing   how many ingredients are missing, 0 for none
+	 * @param missing   what is missing of the recipe: how many ingredients and what they cost
 	 * @param marketOf  the market the item is traded in, NONE for none
 	 * @param withWiki  whether there is a wiki page to open
 	 */
-	void draw(Canvas ui, int left, int width, int y, boolean showCraft, boolean canCraft, int missing, MarketSearch.Market marketOf, boolean withWiki,
-		int mouseX, int mouseY) {
+	void draw(Canvas ui, int left, int width, int y, boolean showCraft, boolean canCraft, RecipeCost.Total missing, MarketSearch.Market marketOf,
+		boolean withWiki, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		craft[2] = 0;
 		market[2] = 0;
 		wiki[2] = 0;
@@ -67,19 +82,40 @@ final class ItemWindowActions {
 			right = quiet(ui, market, marketLabel, "coins", words, right, y, mouseX, mouseY) - GAP;
 		}
 		if (showCraft) {
-			drawCraft(ui, left, right - left, y, canCraft, missing, mouseX, mouseY);
+			drawCraft(ui, graphics, left, right - left, y, canCraft, missing, mouseX, mouseY);
 		}
 	}
 
-	private void drawCraft(Canvas ui, int left, int room, int y, boolean canRun, int missing, int mouseX, int mouseY) {
-		String extra = missing > 0 ? " · " + missing + " missing" : "";
-		float labelWidth = ui.boldWidthScaled(CRAFT, TextScale.SMALL);
-		float extraWidth = extra.isEmpty() ? 0f : ui.widthScaled(extra, TextScale.SMALL);
-		if (SIDE + ICON + ICON_GAP + labelWidth + extraWidth + SIDE > room) {
-			extra = "";
-			extraWidth = 0f;
+	private void drawCraft(Canvas ui, GuiGraphicsExtractor graphics, int left, int room, int y, boolean canRun, RecipeCost.Total missing, int mouseX,
+		int mouseY) {
+		float fullLabel = ui.boldWidthScaled(CRAFT, TextScale.SMALL);
+		float fixed = SIDE + ICON + ICON_GAP + SIDE;
+		if (missing != texted) {
+			// made once per new sum (once a second), not per frame
+			texted = missing;
+			count = missing.shortOf() > 0 ? PART + missing.shortOf() + " missing" : "";
+			String cost = RecipeCost.costText(missing);
+			countAndCost = count.isEmpty() || cost.isEmpty() ? count : count + PART + cost;
 		}
-		int width = Math.round(SIDE + ICON + ICON_GAP + labelWidth + extraWidth + SIDE);
+		// where the window is narrow (its usual size) the word "Quick craft" gives way first, the pickaxe and the tooltip still say it; then the cost,
+		// then the count (2026-11-30: the cost was the first to go, so at the usual size it never showed)
+		String[] extras = {countAndCost, countAndCost, count, count, ""};
+		boolean[] labelled = {true, false, true, false, true};
+		String extra = "";
+		float extraWidth = 0f;
+		float labelWidth = fullLabel;
+		for (int i = 0; i < extras.length; i++) {
+			String text = labelled[i] ? extras[i] : withoutLead(extras[i]);
+			float width = text.isEmpty() ? 0f : ui.widthScaled(text, TextScale.SMALL);
+			float label = labelled[i] ? fullLabel : 0f;
+			if (fixed + label + width <= room || i == extras.length - 1) {
+				extra = text;
+				extraWidth = width;
+				labelWidth = label;
+				break;
+			}
+		}
+		int width = Math.round(fixed + labelWidth + extraWidth);
 		if (width > room) {
 			return;
 		}
@@ -101,10 +137,43 @@ final class ItemWindowActions {
 		float middle = y + HEIGHT / 2f;
 		ui.icon("pickaxe", left + SIDE, Math.round(middle - ICON / 2f), ICON, text);
 		float x = left + SIDE + ICON + ICON_GAP;
-		ui.textAtScaledBold(CRAFT, x, middle - TEXT_HALF, TextScale.SMALL, text);
+		if (labelWidth > 0f) {
+			ui.textAtScaledBold(CRAFT, x, middle - TEXT_HALF, TextScale.SMALL, text);
+		}
 		if (!extra.isEmpty()) {
 			ui.textAtScaled(extra, x + labelWidth, middle - TEXT_HALF, TextScale.SMALL, Draw.withOpacity(text, MISSING_OPACITY));
 		}
+		if (over && (missing.someUnknown() || labelWidth <= 0f)) {
+			// the button's name where the line had no room for it, and the ingredients the sum leaves out
+			String tip = labelWidth <= 0f ? CRAFT : "";
+			if (missing.someUnknown()) {
+				tip = tip.isEmpty() ? noPrice(missing) : tip + PART + noPrice(missing);
+			}
+			lastTip = tip;
+			// drawn here, above the window: the game's own tooltip, asked for from the item search's drawing, never shows (2026-11-30)
+			graphics.nextStratum();
+			hint(ui, tip, mouseX, mouseY);
+		}
+	}
+
+	/** A small dark box with a line of text beside the mouse, as a tooltip. */
+	private static void hint(Canvas ui, String text, int mouseX, int mouseY) {
+		int width = Math.round(ui.widthScaled(text, TextScale.SMALL)) + 2 * HINT_PAD;
+		int x = mouseX + HINT_OFFSET;
+		int y = mouseY - HINT_OFFSET - HINT_HEIGHT;
+		ui.rounded(x, y, width, HINT_HEIGHT, Radius.SM, Draw.withOpacity(0xFF101014, HINT_FILL));
+		ui.ring(x, y, width, HINT_HEIGHT, Radius.SM, 1, Draw.withOpacity(HudTheme.text(), QUIET_EDGE));
+		ui.textAtScaled(text, x + HINT_PAD, y + HINT_HEIGHT / 2f - TEXT_HALF, TextScale.SMALL, 0xFFFFFFFF);
+	}
+
+	/** @return the texts beside the button's word without the separator they start with, for where the word gave way: "2 missing · 3.33M+" */
+	static String withoutLead(String text) {
+		return text.startsWith(PART) ? text.substring(PART.length()) : text;
+	}
+
+	/** @return the button's tooltip while the sum leaves out ingredients: "No price for Enchanted Diamond, Wither Catalyst" */
+	static String noPrice(RecipeCost.Total missing) {
+		return NO_PRICE + String.join(NAMES, missing.unpriced());
 	}
 
 	/** @return a quiet button's width, with its word or as its icon alone */

@@ -1,12 +1,14 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.data.NumberTexts;
 import dev.tim1337.lumio.skyblock.data.PriceHistory;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
@@ -42,6 +44,8 @@ final class PinnedPanel {
 	/** How much of the header the tab of the Items panel takes over. */
 	static final int HEADER_IN_TAB = 0;
 	private static final int PIN_COLOR = 0xFFFFC93C;
+	/** The day's price change of a row as text ("+2.4 %"), kept by its value, as every row writes it every frame. */
+	private static final NumberTexts TRENDS = new NumberTexts(bits -> String.format(Locale.ROOT, "%+.1f %%", Double.longBitsToDouble(bits)));
 	private static final int ROW = 23;
 	private static final int ROW_TILE = 18;
 	private static final int GROUP_GAP = 4;
@@ -301,13 +305,13 @@ final class PinnedPanel {
 		double price = buy > 0 ? buy : SkyBlockPrices.listedLowest(priced);
 		String priceText = feature.showPinnedPrice() && price > 0 ? ItemDetailView.coins(price) : "";
 		double change = feature.showTrend() && price > 0 ? PriceHistory.dayChange(priced, price) : Double.NaN;
-		String trend = Double.isNaN(change) ? "" : String.format(Locale.ROOT, "%+.1f %%", change);
+		String trend = Double.isNaN(change) ? "" : TRENDS.of(Double.doubleToRawLongBits(change));
 		float priceWidth = priceText.isEmpty() ? 0f : ui.boldWidthScaled(priceText, TextScale.SMALL);
 		float trendWidth = trend.isEmpty() ? 0f : ui.widthScaled(trend, TextScale.SMALL);
 		float room = row[2] - ROW_TILE - 6 - Math.max(priceWidth, trendWidth) - 6;
-		int rarity = entry == null ? HudTheme.text() : HudTheme.readable(entry.rarityColor());
+		int rarity = entry == null ? HudTheme.text() : RarityText.color(entry.rarityColor());
 		String name = entry == null ? SkyBlockPrices.nameOf(id) : entry.plainName();
-		ui.textAtScaledBold(ui.fitScaled(name, room, TextScale.SMALL), textX, y + 2, TextScale.SMALL, rarity);
+		RarityText.bold(ui, BoldText.fit(ui, name, room, TextScale.SMALL, rarity), textX, y + 2, TextScale.SMALL, rarity);
 		String source = price <= 0 ? "" : buy > 0 ? bazaarLine(priced) : "Lowest BIN";
 		if (feature.showPinnedPrice() && !source.isEmpty()) {
 			ui.textAtScaled(ui.fitScaled(source, room, TextScale.SMALL), textX, y + 11, TextScale.SMALL, HudTheme.secondary());

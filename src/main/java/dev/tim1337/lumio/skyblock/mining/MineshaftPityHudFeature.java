@@ -17,6 +17,8 @@ import dev.tim1337.lumio.skyblock.data.ProfitActivity;
 import dev.tim1337.lumio.skyblock.data.ProfitTracker;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+import dev.tim1337.lumio.skyblock.hud.PanelEntrance;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 
@@ -79,6 +81,8 @@ public class MineshaftPityHudFeature extends AddonPanel {
 
 	public MineshaftPityHudFeature() {
 		super("mineshaft_pity", "Mineshaft pity", "How near the next Mineshaft is by pity.", true, Anchor.LEFT, false, 200f, 380f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 48f, 0.75f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
 		pageGroup("Panels");
 		offerCardSize();
 		iconRgb(SystemColors.TEAL_RGB);
@@ -151,18 +155,8 @@ public class MineshaftPityHudFeature extends AddonPanel {
 		return SkyBlockArea.island().toLowerCase(Locale.ROOT).contains("mineshaft") || SkyBlockArea.zone().toLowerCase(Locale.ROOT).contains("mineshaft");
 	}
 
+	/** @return whether the panel shows; a world change hides it at once, with its activity (2026-11-28) */
 	private boolean wanted() {
-		// while changing worlds (entering a mineshaft, warping) the location is briefly unknown: keep the previous visibility
-		if (ProfitActivity.changingWorld()) {
-			return wasWanted;
-		}
-		return wasWanted = wantedNow();
-	}
-
-	/** The last visibility, kept while changing worlds. */
-	private boolean wasWanted;
-
-	private boolean wantedNow() {
 		if (!allowedHere()) {
 			return false;
 		}
@@ -205,8 +199,14 @@ public class MineshaftPityHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		return fit.width(cardWidth(), !hasBackground());
 	}
+
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
+	/** The widest a block count gets (2,000 / 2 mithril), and the longest "ago" below 100 hours: measured instead of the live text, so a Plain panel does not change width as they count. */
+	private static final String WIDEST_BLOCKS = "1,000";
+	private static final String WIDEST_AGO = "00h 00m 00s ago";
 
 	/** @return where the header row ends: 6 above the content, which starts under the header or at the top when it is hidden */
 	private int header() {
@@ -230,33 +230,27 @@ public class MineshaftPityHudFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		float amount = Mth.clamp(shownAmount.value(), 0f, 1f);
-		float alphaBefore = Draw.alpha();
-		Draw.setAlpha(alphaBefore * amount);
-		var pose = graphics.pose();
-		pose.pushMatrix();
-		pose.translate(0f, (1f - amount) * -8f);
-		pose.translate(cardWidth() / 2f, 0f);
-		pose.scale(0.94f + 0.06f * amount, 0.94f + 0.06f * amount);
-		pose.translate(-cardWidth() / 2f, 0f);
+		float alphaBefore = PanelEntrance.begin(graphics, shownAmount.value(), panelWidth());
+		fit.begin();
 		try {
 			drawCard(ui, graphics);
 		} finally {
-			pose.popMatrix();
-			Draw.setAlpha(alphaBefore);
+			fit.end();
+			PanelEntrance.end(graphics, alphaBefore);
 		}
 	}
 
 	private void separator(Canvas ui, int y) {
-		PanelKit.divider(ui, cardWidth(), y);
+		PanelKit.divider(ui, panelWidth(), y);
 	}
 
 	private void drawCard(Canvas ui, GuiGraphicsExtractor graphics) {
-		drawGlass(ui, cardWidth(), panelHeight(), PanelKit.RADIUS);
+		drawGlass(ui, panelWidth(), panelHeight(), PanelKit.RADIUS);
 		int text = HudTheme.text();
 		int secondary = HudTheme.secondary();
 		int accent = accentArgb();
-		familyHeader(ui, cardWidth(), "gem", PanelKit.TILE_COMMISSIONS, "Mineshaft pity", null, 0, false);
+		familyHeader(ui, panelWidth(), "gem", PanelKit.TILE_COMMISSIONS, "Mineshaft pity", null, 0, false);
+		fit.header(ui, "Mineshaft pity", 0f);
 
 		int top = header() + 5;
 		int count = current();
@@ -295,6 +289,7 @@ public class MineshaftPityHudFeature extends AddonPanel {
 		if (missing()) {
 			ui.textAt("Pity widget missing", textX, top + 6f, SystemColors.RED_TEXT);
 			ui.textAtScaled("Turn it on with /tab", textX, top + 20f, TextScale.SMALL, secondary);
+			fit.need(textX + ui.width("Pity widget missing") + PAD);
 			return;
 		}
 		String number = PanelKit.grouped(count);
@@ -303,13 +298,21 @@ public class MineshaftPityHudFeature extends AddonPanel {
 		ui.textAtScaled("/ 2,000", textX + numberWidth + 4f, Draw.besideTop(top + 3f, TextScale.HEADING, TextScale.SMALL), TextScale.SMALL, secondary);
 		int left = MAX - count;
 		ui.textAtScaled(left <= 0 ? "A mineshaft is due" : PanelKit.grouped(left) + " to go", textX, top + 28f, TextScale.SMALL, near ? SystemColors.GREEN : secondary);
+		// the count measured at its widest (2,000), so the width stays while it counts up
+		fit.need(textX + ui.boldWidthScaled("2,000", TextScale.HEADING) + 4f + ui.widthScaled("/ 2,000", TextScale.SMALL) + PAD);
+		fit.need(textX + ui.widthScaled("A mineshaft is due", TextScale.SMALL) + PAD);
 
 		int y = top + RING + 6;
 		if (showNeeded.get()) {
 			separator(ui, y);
 			y += 6;
 			ui.textAtScaled("Blocks it still takes", PAD + 1, y + 1f, TextScale.SMALL, secondary);
+			fit.row(PAD + 1 + ui.widthScaled("Blocks it still takes", TextScale.SMALL), 0f);
 			y += 13;
+			float blocksWidth = ui.width(WIDEST_BLOCKS);
+			// on glass the name keeps its old room; a Plain panel cuts it only where the set width is reached
+			int nameRoom = Draw.pixelFont() ? (int) (panelWidth() - PAD * 2 - 17 - PlainFit.COLUMN_GAP - blocksWidth) + 1
+				: hasBackground() ? cardWidth() - PAD * 2 - 60 : panelWidth() - PAD * 2 - 17 - Math.round(PlainFit.NAME_GAP + blocksWidth);
 			for (Kind kind : kinds()) {
 				var pose = graphics.pose();
 				pose.pushMatrix();
@@ -317,9 +320,10 @@ public class MineshaftPityHudFeature extends AddonPanel {
 				pose.scale(0.75f, 0.75f);
 				graphics.item(kind.icon(), 0, 0);
 				pose.popMatrix();
-				ui.textAt(ui.fit(kind.name(), cardWidth() - PAD * 2 - 60), PAD + 17, y + 2f, text);
+				ui.textAt(ui.fit(kind.name(), nameRoom), PAD + 17, y + 2f, text);
 				String blocks = PanelKit.grouped((long) Math.ceil(Math.max(0, left) / (double) kind.weight()));
-				ui.textAt(blocks, cardWidth() - PAD - ui.width(blocks), y + 2f, text);
+				ui.textAt(blocks, panelWidth() - PAD - ui.width(blocks), y + 2f, text);
+				fit.row(PAD + 17 + ui.width(kind.name()), blocksWidth);
 				y += 15;
 			}
 		}
@@ -327,16 +331,19 @@ public class MineshaftPityHudFeature extends AddonPanel {
 			separator(ui, y);
 			y += 6;
 			String last = lastMineshaft == 0 ? "not yet" : ProfitTracker.time(System.currentTimeMillis() - lastMineshaft) + " ago";
-			statLine(ui, y, "Last mineshaft", last);
+			statLine(ui, y, "Last mineshaft", last, lastMineshaft == 0 ? last : WIDEST_AGO);
 			y += 13;
-			statLine(ui, y, "Found", session + " now  ·  " + total + " in all");
+			String found = session + " now  ·  " + total + " in all";
+			statLine(ui, y, "Found", found, found);
 		}
 	}
 
-	private void statLine(Canvas ui, int y, String label, String value) {
+	/** @param measured the text the Plain width is measured with: the value itself, or its widest form where it ticks */
+	private void statLine(Canvas ui, int y, String label, String value, String measured) {
 		ui.textAtScaled(label, PAD + 1, y + 1f, TextScale.SMALL, HudTheme.secondary());
 		float w = ui.widthScaled(value, TextScale.SMALL);
-		ui.textAtScaled(value, cardWidth() - PAD - w, y + 1f, TextScale.SMALL, HudTheme.text());
+		ui.textAtScaled(value, panelWidth() - PAD - w, y + 1f, TextScale.SMALL, HudTheme.text());
+		fit.row(PAD + 1 + ui.widthScaled(label, TextScale.SMALL), Math.max(w, ui.widthScaled(measured, TextScale.SMALL)));
 	}
 
 	@Override

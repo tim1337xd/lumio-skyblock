@@ -15,6 +15,8 @@ import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.skyblock.data.ProfitActivity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+import dev.tim1337.lumio.skyblock.hud.PanelEntrance;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 
 import net.minecraft.client.Minecraft;
@@ -67,6 +69,8 @@ public class CommissionsHudFeature extends AddonPanel {
 
 	public CommissionsHudFeature() {
 		super("commissions_hud", "Commissions", "Dwarven Mines commissions and their progress.", true, Anchor.LEFT, false, 200f, 220f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 144f, 0.75f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, true, 4f, 4f, 0.6f);
 		pageGroup("Panels");
 		offerCardSize();
 		iconRgb(SystemColors.YELLOW_RGB);
@@ -119,23 +123,23 @@ public class CommissionsHudFeature extends AddonPanel {
 		return false;
 	}
 
+	/** @return whether the panel shows; a world change hides it at once, with its activity (2026-11-28) */
 	private boolean wanted() {
-		// while changing worlds (entering a mineshaft, warping) the location is briefly unknown: keep the previous visibility
-		if (ProfitActivity.changingWorld()) {
-			return wasWanted;
-		}
-		return wasWanted = wantedNow();
-	}
-
-	/** The last visibility, kept while changing worlds. */
-	private boolean wasWanted;
-
-	private boolean wantedNow() {
 		if (!allowedHere()) {
 			return false;
 		}
 		// auto-detected: while mining, and anywhere in the mines where commissions are done (including combat ones)
 		return ProfitActivity.MINING.engaged() || SkyBlockArea.inDwarvenMines() || SkyBlockArea.inMines();
+	}
+
+	/** @return whether a commission of this name is listed; a loop, not a stream with a lambda per row, as it runs every frame */
+	private boolean listedHas(String name) {
+		for (int i = 0; i < listed.size(); i++) {
+			if (listed.get(i).name().equals(name)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -184,7 +188,7 @@ public class CommissionsHudFeature extends AddonPanel {
 		Iterator<Map.Entry<String, Spring[]>> iterator = rows.entrySet().iterator();
 		while (iterator.hasNext()) {
 			Map.Entry<String, Spring[]> row = iterator.next();
-			if (listed.stream().noneMatch(commission -> commission.name().equals(row.getKey()))) {
+			if (!listedHas(row.getKey())) {
 				row.getValue()[2].follow(0f);
 				if (row.getValue()[2].value() < 0.02f) {
 					iterator.remove();
@@ -218,8 +222,11 @@ public class CommissionsHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		return fit.width(cardWidth(), !hasBackground());
 	}
+
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	@Override
 	public int panelHeight() {
@@ -228,26 +235,19 @@ public class CommissionsHudFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		float amount = Mth.clamp(shownAmount.value(), 0f, 1f);
-		float alphaBefore = Draw.alpha();
-		Draw.setAlpha(alphaBefore * amount);
-		var pose = graphics.pose();
-		pose.pushMatrix();
-		pose.translate(0f, (1f - amount) * -8f);
-		pose.translate(cardWidth() / 2f, 0f);
-		pose.scale(0.94f + 0.06f * amount, 0.94f + 0.06f * amount);
-		pose.translate(-cardWidth() / 2f, 0f);
+		float alphaBefore = PanelEntrance.begin(graphics, shownAmount.value(), panelWidth());
+		fit.begin();
 		try {
 			drawCard(ui, graphics);
 		} finally {
-			pose.popMatrix();
-			Draw.setAlpha(alphaBefore);
+			fit.end();
+			PanelEntrance.end(graphics, alphaBefore);
 		}
 	}
 
 	private void drawCard(Canvas ui, GuiGraphicsExtractor graphics) {
 		int height = panelHeight();
-		int width = cardWidth();
+		int width = panelWidth();
 		drawGlass(ui, width, height, PanelKit.RADIUS);
 		int done = 0;
 		for (SkyBlockArea.Commission commission : listed) {
@@ -263,8 +263,10 @@ public class CommissionsHudFeature extends AddonPanel {
 		boolean allDone = !listed.isEmpty() && done == listed.size();
 		familyHeader(ui, width, "pickaxe", PanelKit.TILE_COMMISSIONS, "Commissions", listed.isEmpty() ? null : doneText,
 			allDone ? PanelKit.GREEN_TEXT : 0, false);
+		fit.header(ui, "Commissions", listed.isEmpty() ? 0f : ui.widthScaled(doneText, PanelKit.META));
 		if (listed.isEmpty() && rows.isEmpty()) {
 			ui.textAtScaled("None right now", PanelKit.PAD, contentTop(), PanelKit.META, HudTheme.secondary());
+			fit.row(PanelKit.PAD + ui.widthScaled("None right now", PanelKit.META), 0f);
 			return;
 		}
 		long now = System.currentTimeMillis();
@@ -324,6 +326,10 @@ public class CommissionsHudFeature extends AddonPanel {
 
 	/** @param leaving whether the row is leaving: it slides out to the left while a new one slides in from the right */
 	private void drawRow(Canvas ui, int y, SkyBlockArea.Commission commission, float fraction, float lit, float in, long now, boolean leaving) {
+		// a Plain panel's width (2026-11-29): the whole name, then "Done" or the percent measured as "100%", so the width does not move while it counts
+		// up; told before the row fades in, so an arriving row's first frame does not narrow the panel
+		float nameX = PanelKit.PAD + (commission.done() ? CHECK + 4f : 0f);
+		fit.nameRow(nameX + ui.widthScaled(commission.name(), PanelKit.META), ui.boldWidthScaled(commission.done() ? "Done" : "100%", PanelKit.META));
 		if (in <= 0.01f) {
 			return;
 		}
@@ -335,7 +341,7 @@ public class CommissionsHudFeature extends AddonPanel {
 		pose.pushMatrix();
 		pose.translate((1f - eased) * (leaving ? -28f : 28f), 0f);
 		try {
-			int width = cardWidth();
+			int width = panelWidth();
 			float right = width - PanelKit.PAD;
 			float x = PanelKit.PAD;
 			if (commission.done()) {
@@ -350,13 +356,13 @@ public class CommissionsHudFeature extends AddonPanel {
 				x += CHECK + 4f;
 				float doneWidth = ui.boldWidthScaled("Done", PanelKit.META);
 				ui.textAtScaledBold("Done", right - doneWidth, y, PanelKit.META, PanelKit.readable(PanelKit.GREEN_TEXT));
-				ui.textAtScaled(ui.fit(commission.name(), Math.round((right - doneWidth - 6f - x) / PanelKit.META)), x, y, PanelKit.META, HudTheme.secondary());
+				ui.textAtScaled(ui.fitScaled(commission.name(), right - doneWidth - 6f - x, PanelKit.META), x, y, PanelKit.META, HudTheme.secondary());
 				return;
 			}
 			String percent = Math.round(fraction * 100f) + "%";
 			float percentWidth = ui.boldWidthScaled(percent, PanelKit.META);
 			ui.textAtScaledBold(percent, right - percentWidth, y, PanelKit.META, HudTheme.text());
-			ui.textAtScaled(ui.fit(commission.name(), Math.round((right - percentWidth - 6f - x) / PanelKit.META)), x, y, PanelKit.META, HudTheme.text());
+			ui.textAtScaled(ui.fitScaled(commission.name(), right - percentWidth - 6f - x, PanelKit.META), x, y, PanelKit.META, HudTheme.text());
 			PanelKit.bar(ui, x, y + NAME_LINE + BAR_GAP, right - x, PanelKit.BAR, fraction, accentArgb());
 		} finally {
 			pose.popMatrix();

@@ -6,6 +6,7 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -79,7 +80,7 @@ final class ButtonLook {
 			return 0xFF000000 | icon.rgb();
 		}
 		ItemRepo.Entry entry = icon.value().contains(":") ? null : ItemRepo.get(icon.value());
-		return entry == null ? 0xFFFFFFFF : entry.rarityColor();
+		return entry == null ? 0xFFFFFFFF : Rarity.shown(entry.rarityColor());
 	}
 
 	/**

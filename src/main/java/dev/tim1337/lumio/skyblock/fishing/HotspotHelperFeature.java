@@ -3,6 +3,8 @@ package dev.tim1337.lumio.skyblock.fishing;
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerParticles;
 import dev.tim1337.lumio.api.experimental.waypoint.AddonWaypoints;
 import dev.tim1337.lumio.api.feature.AddonFeature;
@@ -12,6 +14,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
+import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -24,6 +27,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -37,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
  * soft fill that breathes slowly), sized to the area its own particles cover, depth tested like every highlight (never through blocks); its
  * particles can be hidden under it. The radar finder reads the trail of flame particles the game sends after the player's own right-click with the
  * Hotspot Radar: the trail is a curve that comes to rest on the hotspot, so a waypoint goes where it ends ({@link RadarTrail}), from the third or
- * fourth flame on, refined with each further one, in its own color and with or without its label, and removed once the player is there
+ * fourth flame on, refined with each further one, in its own color and with its label, and removed once the player is there
  * ({@link RadarArrival}: inside the hotspot or within 8 blocks of its middle, or the player's own bobber landed in it). One right-click is one prediction; nothing is clicked,
  * moved or sent. It only extends the trail the game shows after the player's own radar use and reveals nothing hidden.
  */
@@ -69,26 +73,32 @@ public class HotspotHelperFeature extends AddonFeature {
 	private final Slider fill = add(make().slider("fill", Component.literal("Fill strength"), 35f, 0f, 100f, 0).unit(" %"), "Highlight");
 	private final Toggle hideParticles = add(make().toggle("hide_particles", Component.literal("Hide the hotspot particles"), false), "Highlight");
 	private final Toggle radar = add(make().toggle("radar", Component.literal("Radar finder"), true), "Radar");
-	/** Kept under the keys of the former beam color and waypoint label, so their stored values stay. */
+	/** Kept under the key of the former beam color, so its stored value stays. */
 	private final ColorChoice waypointColor = add(make().color("beam_color", Component.literal("Waypoint color"), SystemColors.ORANGE_RGB).followsMenu(), "Radar");
-	private final Toggle label = add(make().toggle("label", Component.literal("Show label"), true), "Radar");
 
 	private final Hotspots hotspots = new Hotspots();
 	private final SubmitNodeCollector.CustomGeometryRenderer drawAll = this::drawAll;
 	/** The trail being read, null between uses; when its last flame (or the use) came. */
 	private RadarTrail trail;
 	private long trailLast;
+	/** What happened on the use being read, for the debug tools; null between uses. */
+	private RadarUse use;
 	/** The waypoint shown, as given to it: whether there is one, where, and since when. */
 	private boolean shown;
 	private int shownX;
 	private int shownY;
 	private int shownZ;
 	private long shownSince;
-	/** Where the trail ends, unrounded, and the color and label the waypoint was given. */
+	/** Where the trail ends, unrounded, and the color the waypoint was given. */
 	private double shownMiddleX;
 	private double shownMiddleZ;
 	private int shownRgb;
-	private boolean shownLabel;
+	/** The last guess of a use, for the debug tools until a hotspot proves it: the estimate, when it came, and null once pendingGuess. */
+	private RadarTrail.Estimate pendingGuess;
+	private long pendingSince;
+	/** Whether the hotspots the player was at when the trail ended were noted, and those hotspots (by entity), left out until the player leaves them. */
+	private boolean pendingChecked;
+	private final java.util.Set<Integer> startedAt = new java.util.HashSet<>();
 	private ClientLevel lastLevel;
 	private long ticks;
 	private Vec3 camera = Vec3.ZERO;
@@ -103,15 +113,14 @@ public class HotspotHelperFeature extends AddonFeature {
 		fill.under(highlight);
 		hideParticles.under(highlight);
 		waypointColor.under(radar);
-		label.under(radar);
 		radar.setTooltip("Right-click the Hotspot Radar: a waypoint marks where its trail leads, sharper with each flame, and goes once you are there.");
 	}
 
 	public void register() {
 		ServerParticles.listen(this::particle);
 		ServerParticles.hide(this::hides);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(this::draw);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
+		LevelRenderEvents.COLLECT_SUBMITS.register(FeatureGuard.of(id()).world(this::draw));
 	}
 
 	private boolean active() {
@@ -125,9 +134,12 @@ public class HotspotHelperFeature extends AddonFeature {
 		}
 		Vec3 eyes = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
+		endUse("new use");
+		unjudged("new use");
 		trail = new RadarTrail(eyes.x, eyes.y, eyes.z, look.x, look.y, look.z);
 		trailLast = System.currentTimeMillis();
-		removeWaypoint();
+		use = new RadarUse(trailLast, eyes.x, eyes.y, eyes.z, look.x, look.y, look.z);
+		removeWaypoint("new use");
 	}
 
 	private void particle(ParticleOptions particle, double x, double y, double z, int count) {
@@ -135,13 +147,38 @@ public class HotspotHelperFeature extends AddonFeature {
 			return;
 		}
 		hotspots.particle(particle.getType(), x, y, z, System.currentTimeMillis());
-		if (trail == null || particle.getType() != ParticleTypes.FLAME || !trail.add(x, y, z)) {
+		if (trail == null) {
+			return;
+		}
+		// every flame the server sends is offered, wherever it is and whatever stands between: the trail is the player's own use
+		if (particle.getType() != ParticleTypes.FLAME) {
+			if (DebugHooks.ACTIVE && use != null && nearStart(x, y, z)) {
+				use.other(String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType())));
+			}
+			return;
+		}
+		if (!trail.add(x, y, z)) {
+			if (use != null) {
+				use.leftOut(trail.refusal());
+			}
 			return;
 		}
 		trailLast = System.currentTimeMillis();
+		if (use != null) {
+			use.taken();
+		}
 		RadarTrail.Estimate estimate = trail.estimate();
 		if (estimate != null) {
+			if (use != null) {
+				use.estimate(estimate);
+			}
 			showWaypoint(estimate);
+			if (DebugHooks.ACTIVE) {
+				if (pendingGuess == null) {
+					pendingSince = System.currentTimeMillis();
+				}
+				pendingGuess = estimate;
+			}
 		}
 	}
 
@@ -162,20 +199,45 @@ public class HotspotHelperFeature extends AddonFeature {
 		shownY = y;
 		shownZ = z;
 		sendWaypoint();
+		if (use != null) {
+			use.shown(x, y, z);
+		}
 	}
 
-	/** Gives the waypoint its place, color and label as they are now. */
+	/** Gives the waypoint its place and color as they are now. */
 	private void sendWaypoint() {
 		shownRgb = waypointColor.get() & 0xFFFFFF;
-		shownLabel = label.get();
-		AddonWaypoints.show(WAYPOINT_KEY, WAYPOINT_NAME, shownX, shownY, shownZ, shownRgb, shownLabel);
+		// a flat marker on the block with "Hotspot" and the distance, seen through walls, as the burrow guess: the hotspot often lies behind
+		// terrain, and the trail leads there through it (2026-11-28)
+		AddonWaypoints.show(WAYPOINT_KEY, WAYPOINT_NAME, shownX, shownY, shownZ, shownRgb, true, AddonWaypoints.Look.FLAT);
 	}
 
-	private void removeWaypoint() {
+	/** Takes the waypoint away; why ("arrived", "timed out", "new use", "radar off") goes to the debug tools. */
+	private void removeWaypoint(String why) {
 		if (shown) {
 			shown = false;
 			AddonWaypoints.remove(WAYPOINT_KEY);
+			if (DebugHooks.ACTIVE) {
+				DebugHooks.log(SkyBlockDebug.FISHING, "Radar " + RadarUse.removed(why, System.currentTimeMillis() - shownSince));
+			}
 		}
+	}
+
+	/** Ends the use being read: what happened on it goes to the debug tools. */
+	private void endUse(String why) {
+		if (use != null && DebugHooks.ACTIVE) {
+			DebugHooks.log(SkyBlockDebug.FISHING, "Radar " + use.json(why, System.currentTimeMillis()));
+		}
+		use = null;
+	}
+
+	/** @return whether a particle lies near where the trail starts, one block ahead of the eyes at the use */
+	private boolean nearStart(double x, double y, double z) {
+		double[] start = trail.start();
+		double dx = x - start[0];
+		double dy = y - start[1];
+		double dz = z - start[2];
+		return dx * dx + dy * dy + dz * dz <= RadarUse.NEAR_START * RadarUse.NEAR_START;
 	}
 
 	private boolean hides(ParticleOptions particle, double x, double y, double z, int count) {
@@ -187,12 +249,15 @@ public class HotspotHelperFeature extends AddonFeature {
 			lastLevel = client.level;
 			hotspots.clear();
 			trail = null;
+			endUse("world changed");
+			unjudged("world changed");
 			// Lumio lets the add-on's waypoints go on a world change itself
 			shown = false;
 		}
 		if (!active() || !radar.get() || client.level == null || client.player == null) {
 			trail = null;
-			removeWaypoint();
+			endUse("radar off");
+			removeWaypoint("radar off");
 		}
 		if (!active() || client.level == null || client.player == null) {
 			return;
@@ -203,12 +268,62 @@ public class HotspotHelperFeature extends AddonFeature {
 		long now = System.currentTimeMillis();
 		if (trail != null && now - trailLast > TRAIL_GAP_MILLIS) {
 			trail = null;
+			endUse("trail ended");
 		}
-		if (shown && (now - shownSince > WAYPOINT_MILLIS || arrived(client.player))) {
-			removeWaypoint();
-		} else if (shown && ((waypointColor.get() & 0xFFFFFF) != shownRgb || label.get() != shownLabel)) {
+		if (pendingGuess != null && trail == null) {
+			judge(client.player, now);
+		}
+		if (shown && now - shownSince > WAYPOINT_MILLIS) {
+			removeWaypoint("timed out");
+		} else if (shown && arrived(client.player)) {
+			removeWaypoint("arrived");
+		} else if (shown && (waypointColor.get() & 0xFFFFFF) != shownRgb) {
 			sendWaypoint();
 		}
+	}
+
+	/**
+	 * For the debug tools, once the trail ended: the first hotspot the player's bobber lands in, or the player stands in, is where the radar really
+	 * pointed; one the player was already at when the trail ended does not count. Its middle against the guess goes out as one line.
+	 */
+	private void judge(Player player, long now) {
+		if (!DebugHooks.ACTIVE || now - pendingSince > WAYPOINT_MILLIS) {
+			unjudged("no hotspot reached in time");
+			return;
+		}
+		FishingHook hook = player.fishing;
+		boolean landed = hook != null && (hook.isInWater() || hook.isInLava());
+		for (Hotspots.Spot spot : hotspots.spots()) {
+			boolean bobber = landed && Math.hypot(hook.getX() - spot.x, hook.getZ() - spot.z) <= spot.size;
+			boolean standing = Math.hypot(player.getX() - spot.x, player.getZ() - spot.z) <= spot.size;
+			if (!bobber && !standing) {
+				startedAt.remove(spot.entityId);
+				continue;
+			}
+			if (pendingChecked) {
+				if (!startedAt.contains(spot.entityId)) {
+					DebugHooks.log(SkyBlockDebug.FISHING, "Radar " + RadarUse.judged(pendingGuess, spot.x, spot.z, spot.size, bobber ? "bobber" : "standing",
+						now - pendingSince));
+					pendingGuess = null;
+					pendingChecked = false;
+					startedAt.clear();
+					return;
+				}
+			} else {
+				startedAt.add(spot.entityId);
+			}
+		}
+		pendingChecked = true;
+	}
+
+	/** The guess waiting for its hotspot goes without one; why goes to the debug tools. */
+	private void unjudged(String why) {
+		if (pendingGuess != null && DebugHooks.ACTIVE) {
+			DebugHooks.log(SkyBlockDebug.FISHING, "Radar " + RadarUse.unjudged(pendingGuess, why));
+		}
+		pendingGuess = null;
+		pendingChecked = false;
+		startedAt.clear();
 	}
 
 	/** @return whether the player is at the waypoint's hotspot, or the player's own bobber landed in it */

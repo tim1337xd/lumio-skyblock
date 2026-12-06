@@ -16,14 +16,16 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.ui.SettingRows;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
 import dev.tim1337.lumio.api.experimental.ui.Toasts;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Toggle;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.dungeon.AnnouncementQueue;
 import dev.tim1337.lumio.skyblock.hud.ScreenRoom;
 import dev.tim1337.lumio.skyblock.hud.StorageOverlay;
@@ -168,8 +170,6 @@ public class InventoryButtonsFeature extends AddonFeature {
 		add(SettingRows.buttons("share_row", Component.literal("Share"), () -> "Through the clipboard, as text", false, null,
 			() -> List.of(new SettingRows.Button("Copy all buttons", SettingRows.Kind.NORMAL, this::copyAll),
 				new SettingRows.Button("Paste from clipboard", SettingRows.Kind.NORMAL, this::askPaste))), "Sets");
-		add(SettingRows.buttons("remove_row", Component.literal("Remove all"), () -> layout().used() + " of " + ButtonSpots.COUNT + " spots used", false,
-			null, () -> List.of(new SettingRows.Button("Remove all", SettingRows.Kind.DANGER, this::askRemoveAll))), "Sets");
 	}
 
 	/** @return the line under the editor's button: how many spots are used */
@@ -196,23 +196,34 @@ public class InventoryButtonsFeature extends AddonFeature {
 		editorKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + SkyBlockAddon.ID + ".inventory_buttons_editor", InputConstants.Type.KEYSYM,
 			InputConstants.UNKNOWN.getValue(), CATEGORY));
 		addKey(editorKey, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).wholly().letGo(this::clearDrawn).tick(this::tick));
 		// in the slot layer, under the game's tooltip and the item on the cursor, and before the item search places its panels, which keep their
 		// gap from the boxes said here
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (screen instanceof AbstractContainerScreen<?> container && !(screen instanceof CreativeModeInventoryScreen)) {
 				draw(container, graphics, mouseX, mouseY);
 			}
-		});
+		}));
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (!(screen instanceof AbstractContainerScreen<?> container) || screen instanceof CreativeModeInventoryScreen) {
 				return;
 			}
-			ScreenMouseEvents.allowMouseClick(screen).register((shown, event) -> !click(container, event.x(), event.y(), ScreenInput.button(event)));
+			ScreenMouseEvents.allowMouseClick(screen).register((shown, event) -> {
+				int button = ScreenInput.button(event);
+				if (!click(container, event.x(), event.y(), button)) {
+					return true;
+				}
+				// the click and its release are the button's alone; a quick click on the slot before it is no double click ("pick up all")
+				MenuClicks.taken(container, button);
+				return false;
+			});
+			// a button shows pressed until the left button is let go; the release itself is kept back as the click's (MenuClicks), not the release of
+			// another button held meanwhile
 			ScreenMouseEvents.allowMouseRelease(screen).register((shown, event) -> {
-				boolean was = pressed >= 0;
-				pressed = -1;
-				return !was;
+				if (ScreenInput.button(event) == ScreenInput.LEFT) {
+					pressed = -1;
+				}
+				return true;
 			});
 			ScreenEvents.remove(screen).register(shown -> {
 				pressed = -1;
@@ -233,7 +244,7 @@ public class InventoryButtonsFeature extends AddonFeature {
 
 	/** @return the buttons in use: the layout of all profiles, or the profile's own */
 	ButtonLayout layout() {
-		return layouts.current(perProfile.get(), StorageTracker.profile());
+		return layouts.current(perProfile.get(), PlayedProfile.id());
 	}
 
 	/** A change was made: it is saved at once. */
@@ -342,18 +353,6 @@ public class InventoryButtonsFeature extends AddonFeature {
 			text.append(button.name()).append(' ').append(button.command());
 		}
 		return text.toString();
-	}
-
-	private void askRemoveAll() {
-		int used = layout().used();
-		if (used == 0) {
-			return;
-		}
-		SettingRows.ask(new SettingRows.Question("Remove all " + used + " buttons?", "Undo in the editor brings them back", List.of(), 0,
-			"Remove all", option -> {
-			layout().clear();
-			changed();
-		}));
 	}
 
 	@Override
@@ -475,7 +474,7 @@ public class InventoryButtonsFeature extends AddonFeature {
 
 	/** @return whether the click was on a button or the pencil (then the game does not get it) */
 	private boolean click(Screen screen, double mouseX, double mouseY, int mouseButton) {
-		if (!isEnabled()) {
+		if (!isEnabled() || FeatureGuard.of(id()).off()) {
 			return false;
 		}
 		if (pencilDrawn && inside(pencil[0], pencil[1], mouseX, mouseY)) {

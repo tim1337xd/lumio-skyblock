@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.data;
 
 import dev.tim1337.lumio.api.LumioApi;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -26,13 +27,15 @@ public final class EquipmentTracker {
 	private static final ItemStack[] ITEMS = {ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY};
 	private static final String[] ENCODED = {"", "", "", ""};
 	private static final boolean[] TRIED = new boolean[4];
+	/** Which slots were read from the menu in this session, also with nothing worn there. */
+	private static final boolean[] READ = new boolean[4];
 	private static int version;
 
 	private EquipmentTracker() {
 	}
 
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(EquipmentTracker::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("equipment reader").tick(EquipmentTracker::tick));
 	}
 
 	/** @return a counter incremented when the worn equipment changes */
@@ -45,9 +48,29 @@ public final class EquipmentTracker {
 		// items from the file are deserialized once the game can: not when the file is read, since not all game items exist then
 		if (ITEMS[place].isEmpty() && !ENCODED[place].isEmpty() && !TRIED[place] && Minecraft.getInstance().level != null) {
 			TRIED[place] = true;
-			ITEMS[place] = PetTracker.decodeIcon(ENCODED[place]);
+			ITEMS[place] = PetItems.decodeIcon(ENCODED[place]);
 		}
 		return ITEMS[place];
+	}
+
+	/**
+	 * @return whether it is known what is worn in a slot (0 to 3), also that it is nothing: read from the menu in this session, or saved from an earlier one.
+	 *         The menu always shows all four, so with one saved the others were read, too.
+	 */
+	public static boolean known(int place) {
+		if (READ[place] || !ITEMS[place].isEmpty()) {
+			return true;
+		}
+		if (!ENCODED[place].isEmpty()) {
+			// saved, but it may be an item this game version cannot read
+			return !item(place).isEmpty();
+		}
+		for (String saved : ENCODED) {
+			if (!saved.isEmpty()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return whether anything is known to be worn */
@@ -114,9 +137,14 @@ public final class EquipmentTracker {
 		return null;
 	}
 
+	/** @return whether the panel shows the equipment or the cocoons go by the belt */
+	private static boolean wanted() {
+		return SkyBlockFeatures.EQUIPMENT != null && SkyBlockFeatures.EQUIPMENT.isEnabled() || SkyBlockFeatures.COCOONS != null && SkyBlockFeatures.COCOONS.needsBelt();
+	}
+
 	private static void tick(Minecraft client) {
-		// only while a menu is open and the equipment panel is enabled; otherwise nothing is read
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || SkyBlockFeatures.EQUIPMENT == null || !SkyBlockFeatures.EQUIPMENT.isEnabled()) {
+		// only while a menu is open and someone asks for the equipment; otherwise nothing is read
+		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !wanted()) {
 			return;
 		}
 		var slots = screen.getMenu().slots;
@@ -133,9 +161,10 @@ public final class EquipmentTracker {
 			if (stack.isEmpty() && !slots.get(places[0]).hasItem() && !slots.get(places[1]).hasItem()) {
 				continue;
 			}
+			READ[i] = true;
 			if (!ItemStack.matches(worn, ITEMS[i])) {
 				ITEMS[i] = worn;
-				ENCODED[i] = worn.isEmpty() ? "" : PetTracker.encodeIcon(worn);
+				ENCODED[i] = worn.isEmpty() ? "" : PetItems.encodeIcon(worn);
 				TRIED[i] = true;
 				changed = true;
 			}

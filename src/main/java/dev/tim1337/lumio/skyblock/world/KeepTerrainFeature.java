@@ -1,7 +1,7 @@
 package dev.tim1337.lumio.skyblock.world;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
-import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.MultiToggle;
 import dev.tim1337.lumio.api.setting.Toggle;
 
@@ -11,6 +11,7 @@ import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ChunkRadiusAccess;
+import dev.tim1337.lumio.skyblock.data.SkyBlockIsland;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -60,30 +61,35 @@ import java.util.concurrent.CompletableFuture;
  * belong to someone else (private islands) cannot be selected.
  */
 public class KeepTerrainFeature extends AddonFeature {
-	/** A selectable island: its key in the settings and on disk, its display name, and its area names in the player list. */
-	private record Island(String key, String name, String... areas) {
+	/** A selectable island: its key in the settings and on disk (the one of {@link SkyBlockIsland}) and its display name; its names in the player list are
+	 * the island's, so a name the server gives it later is known here too (2026-11-30, Galatea's "Moonglade Marsh"). */
+	private record Island(String key, String name) {
+		List<String> areas() {
+			SkyBlockIsland island = SkyBlockIsland.byKey(key);
+			return island == null ? List.of() : island.areas();
+		}
 	}
 
 	private static final List<Island> ISLANDS = List.of(
-		new Island("hub", "Hub", "hub"),
-		new Island("dwarven_mines", "Dwarven Mines", "dwarven mines"),
-		new Island("crystal_hollows", "Crystal Hollows", "crystal hollows"),
-		new Island("deep_caverns", "Deep Caverns", "deep caverns"),
-		new Island("gold_mine", "Gold Mine", "gold mine"),
-		new Island("the_park", "The Park", "the park"),
-		new Island("spiders_den", "Spider's Den", "spider's den"),
-		new Island("the_end", "The End", "the end"),
-		new Island("crimson_isle", "Crimson Isle", "crimson isle"),
-		new Island("farming_islands", "The Farming Islands", "the farming islands", "the barn", "mushroom desert"),
-		new Island("garden", "Garden", "garden", "the garden"),
-		new Island("dungeon_hub", "Dungeon Hub", "dungeon hub"),
-		new Island("jerrys_workshop", "Jerry's Workshop", "jerry's workshop"),
-		new Island("the_rift", "The Rift", "the rift"),
-		new Island("backwater_bayou", "Backwater Bayou", "backwater bayou"),
-		new Island("galatea", "Galatea", "galatea"),
-		new Island("torrhus_canyon", "Torrhus Canyon", "torrhus canyon"),
-		new Island("safari", "Safari", "safari"),
-		new Island("lotus_atoll", "Lotus Atoll", "lotus atoll"));
+		new Island("hub", "Hub"),
+		new Island("dwarven_mines", "Dwarven Mines"),
+		new Island("crystal_hollows", "Crystal Hollows"),
+		new Island("deep_caverns", "Deep Caverns"),
+		new Island("gold_mine", "Gold Mine"),
+		new Island("the_park", "The Park"),
+		new Island("spiders_den", "Spider's Den"),
+		new Island("the_end", "The End"),
+		new Island("crimson_isle", "Crimson Isle"),
+		new Island("farming_islands", "The Farming Islands"),
+		new Island("garden", "Garden"),
+		new Island("dungeon_hub", "Dungeon Hub"),
+		new Island("jerrys_workshop", "Jerry's Workshop"),
+		new Island("the_rift", "The Rift"),
+		new Island("backwater_bayou", "Backwater Bayou"),
+		new Island("galatea", "Galatea"),
+		new Island("torrhus_canyon", "Torrhus Canyon"),
+		new Island("safari", "Safari"),
+		new Island("lotus_atoll", "Lotus Atoll"));
 
 	/** Maximum distance kept and filled in, in chunks, regardless of the render distance. */
 	private static final int MOST_DISTANCE = 32;
@@ -97,8 +103,6 @@ public class KeepTerrainFeature extends AddonFeature {
 	private final List<Toggle> islandSwitches = ISLANDS.stream()
 		.map(island -> make().toggle("island_" + island.key(), Component.literal(island.name()), true, Toggle.Style.CHECKBOX)).toList();
 	private final MultiToggle islands = add(make().multi("islands", Component.literal("Islands"), islandSwitches), "General");
-	private final Action deleteSaved = add(make().action("delete_saved", Component.literal("Saved terrain"), Component.literal("Delete"), true,
-		this::deleteSaved).confirm(), "General");
 
 	/** Bobby does the same for every world: when it is installed, this feature stays out of its way. */
 	private final boolean bobby = FabricLoader.getInstance().isModLoaded("bobby");
@@ -134,7 +138,7 @@ public class KeepTerrainFeature extends AddonFeature {
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(() -> stop(Minecraft.getInstance())).tick(this::tick));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> close());
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> close());
 	}
@@ -217,6 +221,12 @@ public class KeepTerrainFeature extends AddonFeature {
 	private ClientLevel seenLevel;
 	private long levelAt;
 	private Island candidate;
+	/** The island's and the zone's names last looked at, and what they said: a private island, the index of a selectable island (or -1), the own island. */
+	private String readIsland;
+	private boolean islandPrivate;
+	private int islandIndex = -1;
+	private String readZone;
+	private boolean zoneOwnIsland;
 	private long candidateAt;
 	/** Chunks the server sent while the island was not certain yet. */
 	private final List<Pending> waiting = new ArrayList<>();
@@ -270,19 +280,40 @@ public class KeepTerrainFeature extends AddonFeature {
 		if (!isEnabled() || bobby || !SkyBlock.inSkyBlock()) {
 			return null;
 		}
-		String area = SkyBlockArea.island().toLowerCase(Locale.ROOT).strip();
+		// the island's and the zone's names are new strings only when SkyBlockArea read them anew (at most once a second): what they say is worked
+		// out again only then, not lower-cased and searched every tick
+		String island = SkyBlockArea.island();
+		if (island != readIsland) {
+			readIsland = island;
+			String area = island.toLowerCase(Locale.ROOT).strip();
+			islandPrivate = area.contains("private island");
+			islandIndex = indexOf(area);
+		}
 		// private islands (anyone's) are never kept, also when only the scoreboard says so and the player list does not yet
-		if (area.contains("private island") || SkyBlockArea.zone().toLowerCase(Locale.ROOT).contains("your island")) {
+		if (islandPrivate) {
 			return null;
 		}
+		String zone = SkyBlockArea.zone();
+		if (zone != readZone) {
+			readZone = zone;
+			zoneOwnIsland = zone.toLowerCase(Locale.ROOT).contains("your island");
+		}
+		if (zoneOwnIsland || islandIndex < 0) {
+			return null;
+		}
+		return islandSwitches.get(islandIndex).get() ? ISLANDS.get(islandIndex) : null;
+	}
+
+	/** @return the index in {@link #ISLANDS} of the first island that has this area (lower case), or -1 */
+	private static int indexOf(String area) {
 		for (int i = 0; i < ISLANDS.size(); i++) {
 			for (String name : ISLANDS.get(i).areas()) {
 				if (area.equals(name)) {
-					return islandSwitches.get(i).get() ? ISLANDS.get(i) : null;
+					return i;
 				}
 			}
 		}
-		return null;
+		return -1;
 	}
 
 	private void start(Minecraft client, ClientLevel now, Island here) {
@@ -483,8 +514,8 @@ public class KeepTerrainFeature extends AddonFeature {
 		storages.clear();
 	}
 
-	/** Delete button: deletes the cache of every island. An island that is currently active starts over. */
-	private void deleteSaved() {
+	/** Deletes the cache of every island, from the window "Reset numbers". An island that is currently active starts over. */
+	public void deleteSaved() {
 		Minecraft client = Minecraft.getInstance();
 		stop(client);
 		close();

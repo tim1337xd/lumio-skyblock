@@ -68,6 +68,9 @@ final class SlotBinds {
 	private int active;
 	private int pending = NONE;
 	private Area lastArea;
+	/** A place whose island is not known keeps the area known before for this long, in ticks; after that the player is somewhere else. */
+	private static final int MOST_UNREAD_TICKS = 100;
+	private int unreadTicks;
 
 	SlotBinds() {
 		reset();
@@ -246,6 +249,16 @@ final class SlotBinds {
 		active = chosen;
 		pending = NONE;
 		return true;
+	}
+
+	/**
+	 * {@link #areaNow(Area)} once a tick, with the island's name: on a server change it is empty for a moment, which reads as "everywhere else"
+	 * although the player may not have left the area.
+	 */
+	boolean areaNow(Area here, String island) {
+		boolean unread = here == Area.EVERYWHERE && island.isEmpty() && lastArea != null;
+		unreadTicks = unread ? Math.min(unreadTicks + 1, MOST_UNREAD_TICKS + 1) : 0;
+		return !(unread && unreadTicks <= MOST_UNREAD_TICKS) && areaNow(here);
 	}
 
 	private int first(Area area) {

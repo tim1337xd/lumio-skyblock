@@ -1,0 +1,12 @@
+{
+  "_about": "Where the Hub's warps land, for the Diana warp hint, by Lumio's own id (DianaWarps). The positions are the public warp points of the Hub; a value changes only if a recording shows a different landing. extra: blocks added to the way from a warp whose landing is awkward to leave (SBO's values, 2026-12-05: only the crypts, 10).",
+  "warps": {
+    "HUB": {"command": "hub", "x": 0.5, "y": 77, "z": -0.5, "confirmed": false},
+    "CASTLE": {"command": "castle", "x": -250, "y": 130, "z": 45, "confirmed": false},
+    "DARK_AUCTION": {"command": "da", "x": 91.5, "y": 75, "z": 173.5, "confirmed": false},
+    "MUSEUM": {"command": "museum", "x": 29.5, "y": 72, "z": 1.5, "confirmed": false},
+    "WIZARD": {"command": "wizard", "x": 44.5, "y": 119, "z": 93.5, "confirmed": false},
+    "CRYPTS": {"command": "crypt", "x": -160.5, "y": 62, "z": -106.5, "extra": 10, "confirmed": false},
+    "STONKS": {"command": "stonks", "x": -36.5, "y": 70, "z": -81.5, "confirmed": false}
+  }
+}

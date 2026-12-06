@@ -10,8 +10,8 @@ import java.util.Set;
 /**
  * The Abiphone contacts /call takes, ranked for what was typed: a name that starts with it first, then one with a word that starts with it ("mad"
  * for "Maddox the Slayer"), then one that holds it ("liz" for "Elizabeth"); among equally good ones the player's own contacts come first. Each
- * contact is matched by its name and by the name /call knows it by ("kuudra" for Crag). Plain strings, so it is unit tested; the same matching as
- * SkyHanni's /call completion, which reads the same list of contacts.
+ * contact is matched by its name and by the name /call knows it by ("kuudra" for Crag). Plain strings, so it is unit tested. SkyHanni's /call
+ * completion offers the same list of contacts, without ranking them.
  */
 public final class ContactCompletion {
 	/** The most contacts shown. */

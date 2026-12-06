@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.slayer;
 
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.MainSettings;
@@ -8,6 +9,7 @@ import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.api.experimental.draw.PanelLook;
 import dev.tim1337.lumio.api.experimental.hud.StyledFeature;
@@ -158,7 +160,7 @@ public class BossLabelFeature extends AddonFeature implements StyledFeature {
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 	}
 
 	private void tick(Minecraft client) {
@@ -203,7 +205,10 @@ public class BossLabelFeature extends AddonFeature implements StyledFeature {
 			graphics.nextStratum();
 		}
 		float pad = card ? PAD : COMPACT_PAD;
+		// measured at the label's size, as it is drawn, so it stands centered on its place in either font
+		float zoomBefore = WorldLabel.measuring(place);
 		float width = Math.max(card ? LEAST_WIDTH : LEAST_COMPACT_WIDTH, contentWidth(ui, phase, parts, card) + 2f * pad);
+		WorldLabel.measured(zoomBefore);
 		float height = BossLabelLook.height(parts, card, TOP, VALUE_ROW, BAR_ROW, STEPS_ROW, LINE_ROW, BOTTOM);
 		HudTheme.withLook(theme.get(), () -> WorldLabel.draw(graphics, place, width, height + ABOVE_TAG_PIXELS, fade, () -> {
 			if (filled) {
@@ -308,10 +313,12 @@ public class BossLabelFeature extends AddonFeature implements StyledFeature {
 	private static void text(Canvas ui, String text, float x, float y, float scale, boolean bold, boolean filled, int color) {
 		if (!filled) {
 			int shadow = Draw.withOpacity(0xFF000000, SHADOW_OPACITY);
+			// one font pixel in the game's pixel font, as its own shadow: a part of one would smear its letters
+			float offset = Draw.pixelFont() ? Draw.pixelFontPixel(scale) : SHADOW_OFFSET;
 			if (bold) {
-				ui.textAtScaledBold(text, x + SHADOW_OFFSET, y + SHADOW_OFFSET, scale, shadow);
+				BoldText.shadow(ui, text, x + offset, y + offset, scale, shadow, color);
 			} else {
-				ui.textAtScaled(text, x + SHADOW_OFFSET, y + SHADOW_OFFSET, scale, shadow);
+				ui.textAtScaled(text, x + offset, y + offset, scale, shadow);
 			}
 		}
 		if (bold) {

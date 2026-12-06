@@ -13,6 +13,7 @@ import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonTime;
 import dev.tim1337.lumio.skyblock.dungeon.TabularText;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 
@@ -51,6 +52,14 @@ public class BossTimersFeature extends AddonPanel {
 	private static final String HEADER_TEXT = "BOSS TIMERS";
 	private static final String[] LABELS = {"Storm pad", "Lightning", "Terminals open", "Goldor death", "Necron drops"};
 	private static final String[] SAMPLE_VALUES = {"—", "—", "—", "in 1.20 s", "—"};
+	/**
+	 * The widest timer in seconds and in ticks, measured for the width of a Plain panel so it does not change while the timers count or start
+	 * and stop (2026-11-29).
+	 */
+	private static final String WIDEST_SECONDS = "in 00.00 s";
+	private static final String WIDEST_TICKS = "000 t";
+	/** About how much wider a section label's spaced capitals are than the same word in bold, for the width of a Plain panel. */
+	private static final float LABEL_TRACKING = 1.2f;
 	/** Saved once the former Boss info module was split up, so that happens once. */
 	private static final String SPLIT_UP = "split_up";
 
@@ -65,12 +74,16 @@ public class BossTimersFeature extends AddonPanel {
 	private final int[] colors = new int[TIMERS];
 	private long lastLightning = -1;
 	private long lastNecron = -1;
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	public BossTimersFeature() {
 		super("dungeon_f7", "Boss timers", "F7 and M7 boss mechanic timers.", false, Anchor.LEFT, false, 8f, 8f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, false, 4f, 121f, 0.6f);
 		iconRgb(SystemColors.PURPLE_RGB);
 		iconName("skull");
 		summary("Storm, Goldor and Necron timers");
+		lookIn("Look");
 		badge("F7 · M7");
 		offerNoBackground();
 	}
@@ -115,7 +128,7 @@ public class BossTimersFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -125,20 +138,26 @@ public class BossTimersFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		boolean sample = !shownNow();
 		if (!sample) {
 			refreshTexts(ServerTicks.count());
 		}
 		PanelKit.sectionLabel(ui, HEADER_TEXT, PAD, PAD);
+		fit.begin();
+		fit.row(PAD + ui.boldWidthScaled(HEADER_TEXT, TextScale.SMALL) * LABEL_TRACKING, 0f);
+		float widestValue = TabularText.width(ui, unit.get() == Unit.TICKS ? WIDEST_TICKS : WIDEST_SECONDS, TextScale.SMALL, true);
 		int y = PAD + HEADER;
 		for (int i = 0; i < TIMERS; i++) {
 			ui.textAtScaled(LABELS[i], PAD, y, TextScale.SMALL, HudTheme.secondary());
 			String value = sample ? SAMPLE_VALUES[i] : values[i];
 			int color = sample ? HudTheme.text() : colors[i] == 0 ? HudTheme.secondary() : colors[i];
-			TabularText.drawRight(ui, value, WIDTH - PAD, y, TextScale.SMALL, true, color);
+			TabularText.drawRight(ui, value, width - PAD, y, TextScale.SMALL, true, color);
+			fit.row(PAD + ui.widthScaled(LABELS[i], TextScale.SMALL), Math.max(widestValue, TabularText.width(ui, value, TextScale.SMALL, true)));
 			y += ROW;
 		}
+		fit.end();
 	}
 
 	/** The texts of the panel, made once per server tick (the frames between draw the same strings). */

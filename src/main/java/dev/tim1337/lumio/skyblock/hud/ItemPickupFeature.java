@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
@@ -13,11 +14,12 @@ import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.data.MenuSlot;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SackMessage;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.dungeon.TabularText;
 
 import net.minecraft.client.Minecraft;
@@ -103,7 +105,7 @@ public class ItemPickupFeature extends AddonPanel {
 	private final Toggle whileMenu = add(make().toggle("while_menu", Component.literal("Also while a menu is open"), false), "Shows",
 		"Chest, storage and trade moves too");
 	private final Slider maxLines = add(make().slider("max_lines", Component.literal("Max lines"), 6f, 1f, 12f, 0), "Look");
-	private final Slider duration = add(make().slider("duration", Component.literal("Duration"), 5f, 1f, 30f, 0), "Look", "Seconds a line stays");
+	private final Slider duration = add(make().slider("duration", Component.literal("Duration"), 5f, 1f, 30f, 0).unit(" s"), "Look");
 	private final Slider textSize = add(make().slider("text_size", Component.literal("Text size"), 1f, 0.75f, 1.5f, 2), "Look");
 	private final TextInput hideList = add(make().text("hide_list", Component.literal("Hide list"), "", false), "Shows",
 		"Names or parts, comma separated");
@@ -134,6 +136,7 @@ public class ItemPickupFeature extends AddonPanel {
 		iconName("backpack");
 		summary("What just entered or left your inventory");
 		offerNoBackground();
+		lookIn("Look");
 	}
 
 	/** Listens to the sack summaries in chat. Called during mod initialization. */
@@ -165,7 +168,7 @@ public class ItemPickupFeature extends AddonPanel {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		String profile = StorageTracker.profile();
+		String profile = PlayedProfile.id();
 		if (client.level != lastLevel || profile != null && !profile.equals(lastProfile)) {
 			lastLevel = client.level;
 			lastProfile = profile;
@@ -185,10 +188,13 @@ public class ItemPickupFeature extends AddonPanel {
 		ledger.expire(now, durationMillis());
 	}
 
-	/** Counts the inventory by SkyBlock id: the main slots, the hotbar, armor and the off hand; the SkyBlock Menu never. */
-	private void count(Inventory inventory) {
+	/** Counts the inventory by SkyBlock id: the main slots, the hotbar, armor and the off hand; the SkyBlock Menu and what shows in its slot never. */
+	Map<String, Long> count(Inventory inventory) {
 		counts.clear();
 		for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+			if (!MenuSlot.counts(slot)) {
+				continue;
+			}
 			ItemStack stack = inventory.getItem(slot);
 			String id = stack.isEmpty() ? null : ItemGains.idOf(stack);
 			if (id == null || MENU_ITEM.equals(id)) {
@@ -199,6 +205,7 @@ public class ItemPickupFeature extends AddonPanel {
 				hiddenIds.add(id);
 			}
 		}
+		return counts;
 	}
 
 	/** @return whether an item is on the hide list; worked out once per item and list */
@@ -266,7 +273,7 @@ public class ItemPickupFeature extends AddonPanel {
 		}
 		ItemRepo.Entry entry = ItemRepo.get(line.id);
 		ItemStack icon = entry != null ? entry.stack() : ItemGains.iconOf(line.id);
-		int color = entry != null ? HudTheme.readable(entry.rarityColor()) : HudTheme.text();
+		int color = entry != null ? RarityText.color(entry.rarityColor()) : HudTheme.text();
 		String extra = "";
 		if (style.get() == Style.DETAILED && !line.sack) {
 			long total = counts.getOrDefault(line.id, 0L);
@@ -359,7 +366,7 @@ public class ItemPickupFeature extends AddonPanel {
 			String extra = row.extra();
 			float extraWidth = extra.isEmpty() ? 0f : ui.widthScaled(extra, textScale);
 			float nameRoom = right - x - (extra.isEmpty() ? 0f : extraWidth + GAP * s);
-			ui.textAtScaledBold(ui.fitScaled(row.name(), Math.max(0f, nameRoom), textScale), x, textY, textScale, row.nameColor());
+			RarityText.bold(ui, BoldText.fit(ui, row.name(), Math.max(0f, nameRoom), textScale, row.nameColor()), x, textY, textScale, row.nameColor());
 			if (!extra.isEmpty()) {
 				ui.textAtScaled(extra, right - extraWidth, textY, textScale, HudTheme.secondary());
 			}

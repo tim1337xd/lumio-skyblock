@@ -2,6 +2,7 @@ package dev.tim1337.lumio.skyblock;
 
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.ScreenHooks;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
 import dev.tim1337.lumio.skyblock.data.HotmTree;
 import dev.tim1337.lumio.skyblock.hud.StorageOverlay;
 import dev.tim1337.lumio.skyblock.hud.WardrobeOverlay;
@@ -57,14 +58,28 @@ final class SkyBlockScreenHooks implements ScreenHooks {
 		StorageOverlay.drawBackground((ContainerScreen) screen, graphics, mouseX, mouseY);
 	}
 
+	/**
+	 * A click one of the add-on's own uses on a menu is taken whole: the game never sees it, nor its release, and forgets the click before it, so a quick
+	 * click on that slot next is no double click and a button held meanwhile keeps its own release ({@link MenuClicks#taken}).
+	 */
 	@Override
 	public boolean mouseClicked(Screen screen, Slot hovered, double mouseX, double mouseY, int button) {
+		if (!used(screen, hovered, mouseX, mouseY, button)) {
+			return false;
+		}
+		if (screen instanceof AbstractContainerScreen<?> menu) {
+			MenuClicks.taken(menu, button);
+		}
+		return true;
+	}
+
+	private static boolean used(Screen screen, Slot hovered, double mouseX, double mouseY, int button) {
 		// loadout keys on a mouse button: in the Loadouts menu, one press is one click on that loadout
 		if (SkyBlockFeatures.LOADOUT_KEYS.mouseClicked(screen, button)) {
 			return true;
 		}
 		// slot binds: a shift-click on a bound slot of the player's own inventory is the one swap click with its hotbar slot
-		if (SkyBlockFeatures.SLOT_BINDS.shiftClick(screen, hovered, button)) {
+		if (SkyBlockFeatures.SLOT_BINDS.shiftClick(screen, mouseX, mouseY, button)) {
 			return true;
 		}
 		// the equipment shown in the inventory is not a vanilla slot: clicking it opens /equipment
@@ -75,14 +90,14 @@ final class SkyBlockScreenHooks implements ScreenHooks {
 		HotmTree.onClick(screen.getTitle().getString(), hovered, button);
 		// which card, color or tier the player clicked at the Experimentation Table; in Chronomatron and Ultrasequencer a wrong click can be held back here, and
 		// the right one is sent as the same click of the middle button (pick block), so the item never lands on the cursor
-		if (SkyBlockFeatures.EXPERIMENTS.onSlotClick(screen, hovered, button)) {
+		if (SkyBlockFeatures.EXPERIMENTS.onClick(screen, mouseX, mouseY, button)) {
 			return true;
 		}
 		// the terminal grid: one click on a cell is one click on that slot; on the game's menu a click goes through unless it is too early after opening
 		if (SkyBlockFeatures.DUNGEON_TERMINALS.takesOver(screen)) {
 			return SkyBlockFeatures.DUNGEON_TERMINALS.mouseClicked((ContainerScreen) screen, mouseX, mouseY, button);
 		}
-		if (SkyBlockFeatures.DUNGEON_TERMINALS.clickOnMenu(screen, hovered, button)) {
+		if (SkyBlockFeatures.DUNGEON_TERMINALS.clickOnMenu(screen, mouseX, mouseY, button)) {
 			return true;
 		}
 		// the leap overlay: one click on a card is one click on that player's head, nothing else

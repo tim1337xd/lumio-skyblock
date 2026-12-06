@@ -8,6 +8,7 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -15,6 +16,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.chat.PartyCommands;
 import dev.tim1337.lumio.skyblock.data.PartyList;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -51,6 +53,9 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 	private static final int PAD = PanelKit.PAD;
 	private static final long MILLIS_PER_SECOND = 1000;
 	private static final long SAMPLE_MILLIS = 4200;
+	private static final String LABEL = "Requeue in";
+	/** The widest countdown (the delay is 30 s at most), measured for the width of a Plain panel so it does not change while counting (2026-11-29). */
+	private static final String WIDEST_VALUE = "00 s";
 	/** A teammate who lost the connection in the run, as the dungeon says it. */
 	private static final Pattern DISCONNECTED = Pattern.compile("^☠ (\\w{1,16}) disconnected from the Dungeon.*$");
 
@@ -81,6 +86,8 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 	private AutoRequeue.Reason shownReason = AutoRequeue.Reason.NONE;
 	private long shownSeconds = -1;
 	private String shownText = "";
+	/** What the row needs, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	public DungeonAutoRequeueFeature() {
 		super("dungeon_auto_requeue", "Auto Requeue", "One requeue after a run, cancellable.", false,
@@ -88,6 +95,7 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("reset");
 		summary("One requeue per finished run");
+		lookIn("Look");
 		offerNoBackground();
 	}
 
@@ -95,7 +103,7 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 	public void register() {
 		cancelKey = DungeonKeys.register("dungeon_requeue_cancel");
 		addKey(cancelKey, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void runStarted(DungeonFloor floor) {
@@ -287,7 +295,7 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -297,7 +305,8 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		boolean counting = requeue.state() == AutoRequeue.State.COUNTING;
 		long left = counting ? requeue.millisLeft(System.currentTimeMillis()) : SAMPLE_MILLIS;
 		long seconds = (left + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND;
@@ -305,7 +314,12 @@ public class DungeonAutoRequeueFeature extends AddonPanel {
 			shownSeconds = seconds;
 			shownText = seconds + " s";
 		}
-		ui.textAtScaled("Requeue in", PAD, PAD + 2, TextScale.BODY, HudTheme.secondary());
-		TabularText.drawRight(ui, shownText, WIDTH - PAD, PAD + 2, TextScale.BODY, true, SystemColors.GREEN);
+		ui.textAtScaled(LABEL, PAD, PAD + 2, TextScale.BODY, HudTheme.secondary());
+		TabularText.drawRight(ui, shownText, width - PAD, PAD + 2, TextScale.BODY, true, SystemColors.GREEN);
+		fit.begin();
+		float nameRight = PAD + ui.widthScaled(LABEL, TextScale.BODY);
+		fit.row(nameRight, TabularText.width(ui, shownText, TextScale.BODY, true));
+		fit.row(nameRight, TabularText.width(ui, WIDEST_VALUE, TextScale.BODY, true));
+		fit.end();
 	}
 }

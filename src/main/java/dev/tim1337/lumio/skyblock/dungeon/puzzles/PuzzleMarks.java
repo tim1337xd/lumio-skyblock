@@ -12,15 +12,27 @@ public final class PuzzleMarks {
 	 * A box from one corner to the other, in world coordinates, as 0xRRGGBB.
 	 *
 	 * @param weight how strongly it is drawn, 1 for the full mark; less for a weaker one (a thinner outline, a lighter fill), such as a move to come
+	 * @param seeThrough drawn through walls, only where a rule of the project allows it (the Teleport Maze's way out)
 	 */
-	public record Box(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, boolean filled, float weight) {
+	public record Box(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, boolean filled, float weight, boolean seeThrough) {
+		public Box(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, boolean filled, float weight) {
+			this(x0, y0, z0, x1, y1, z1, rgb, filled, weight, false);
+		}
+
 		public Box(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, boolean filled) {
-			this(x0, y0, z0, x1, y1, z1, rgb, filled, 1f);
+			this(x0, y0, z0, x1, y1, z1, rgb, filled, 1f, false);
 		}
 	}
 
-	/** A line between two places in the world. */
-	public record Line(double x0, double y0, double z0, double x1, double y1, double z1, int rgb) {
+	/**
+	 * A line between two places in the world.
+	 *
+	 * @param weight how strongly it is drawn, 1 for the full line; less for a fainter, thinner one, such as the part of a way already done
+	 */
+	public record Line(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, float weight) {
+		public Line(double x0, double y0, double z0, double x1, double y1, double z1, int rgb) {
+			this(x0, y0, z0, x1, y1, z1, rgb, 1f);
+		}
 	}
 
 	/** A label over a place in the world. */
@@ -54,7 +66,12 @@ public final class PuzzleMarks {
 
 	/** A line between the middles of two blocks, lifted by the given height. */
 	public void line(int[] from, int[] to, double lift, int rgb) {
-		lines.add(new Line(from[0] + 0.5, from[1] + lift, from[2] + 0.5, to[0] + 0.5, to[1] + lift, to[2] + 0.5, rgb));
+		line(from, to, lift, rgb, 1f);
+	}
+
+	/** A line between the middles of two blocks, lifted by the given height, drawn with a weight (see {@link Line}). */
+	public void line(int[] from, int[] to, double lift, int rgb, float weight) {
+		lines.add(new Line(from[0] + 0.5, from[1] + lift, from[2] + 0.5, to[0] + 0.5, to[1] + lift, to[2] + 0.5, rgb, weight));
 	}
 
 	public void label(double x, double y, double z, String text, int rgb) {

@@ -26,7 +26,7 @@ class MapDelayTest {
 	@Test
 	void aRoomAlreadyOnTheMapIsSaidSoAndNotTimed() {
 		MapDelay delay = new MapDelay();
-		assertTrue(delay.frame(3, true, 500).contains("was on the map before"));
+		assertNull(delay.frame(3, true, 500), "a room on the map already is not logged");
 		assertNull(delay.read(true, 600, 5));
 		// standing on the same tile says nothing more; leaving the grid neither
 		assertNull(delay.frame(3, true, 700));

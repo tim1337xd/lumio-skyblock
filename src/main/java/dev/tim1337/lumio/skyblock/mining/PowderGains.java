@@ -5,6 +5,7 @@ import dev.tim1337.lumio.skyblock.mining.PowderTab.Powder;
 
 import com.google.gson.JsonObject;
 
+import java.util.Arrays;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,7 +14,8 @@ import java.util.regex.Pattern;
  * {@link ProfitTracker} for each powder, kept with the profit trackers' values). Gains come from two sources that often report the same powder:
  * the chat lines of a powder chest, at once, and the tab list's value rising, a moment later. A gain from chat is remembered for a short while and
  * taken off the next rise of the tab value, so it counts once. A value that falls (powder spent in the Heart of the Mountain) is never a loss:
- * it only moves the value the next rise is measured from. Time counts between gains that are less than a minute apart; a longer stop is a pause.
+ * it only moves the value the next rise is measured from. Over a warp the rise counts once the server has named the same profile again: another
+ * profile has its own powder, which nobody gained. Time counts between gains that are less than a minute apart; a longer stop is a pause.
  * Plain logic with the times given to it, so it is unit tested.
  */
 final class PowderGains {
@@ -32,6 +34,16 @@ final class PowderGains {
 
 	private final ProfitTracker[] trackers = new ProfitTracker[Powder.values().length];
 	private final long[] tab = new long[trackers.length];
+	/** The last tab value of the profile named last, from a world before this one; unknown when there is none to compare with. */
+	private final long[] base = new long[trackers.length];
+	/** What was counted since {@link #base} was read, so it is not counted again from the difference. */
+	private final long[] sinceBase = new long[trackers.length];
+	/** This world's first tab value, and what of {@link #sinceBase} was counted before it. */
+	private final long[] first = new long[trackers.length];
+	private final long[] countedBeforeFirst = new long[trackers.length];
+	private String profile;
+	/** Whether the server named the profile in this world. */
+	private boolean named;
 	private final long[] credit = new long[trackers.length];
 	private final long[] creditAt = new long[trackers.length];
 	private final long[] lastGainAt = new long[trackers.length];
@@ -43,6 +55,8 @@ final class PowderGains {
 		for (int i = 0; i < trackers.length; i++) {
 			trackers[i] = new ProfitTracker();
 			tab[i] = PowderTab.UNKNOWN;
+			base[i] = PowderTab.UNKNOWN;
+			first[i] = PowderTab.UNKNOWN;
 			lastGainAt[i] = Long.MIN_VALUE;
 		}
 	}
@@ -78,7 +92,7 @@ final class PowderGains {
 	/** A treasure chest was opened: the powder lines that follow shortly are its loot. */
 	void chestOpened(long nowMs) {
 		chestOpenedAt = nowMs;
-		java.util.Arrays.fill(chestCounted, false);
+		Arrays.fill(chestCounted, false);
 	}
 
 	/** A powder gain read in chat. It is taken off the tab value's next rise, so it counts once. */
@@ -103,7 +117,8 @@ final class PowderGains {
 	/**
 	 * The tab list's value of a powder, as read now.
 	 *
-	 * @return what of its rise was counted as a gain: none of the first value read, of a fall, or of what chat reported already
+	 * @return what of its rise was counted as a gain: none of a fall or of what chat reported already, and of a world's first value only the
+	 *         difference to the world before, on the same profile
 	 */
 	long fromTab(Powder powder, long amount, long nowMs) {
 		int i = powder.ordinal();
@@ -112,13 +127,62 @@ final class PowderGains {
 			return 0;
 		}
 		tab[i] = amount;
-		if (before == PowderTab.UNKNOWN || amount <= before) {
+		if (before == PowderTab.UNKNOWN) {
+			first[i] = amount;
+			countedBeforeFirst[i] = sinceBase[i];
+			return named ? countDifference(powder, nowMs) : 0;
+		}
+		if (amount <= before) {
 			return 0;
 		}
 		long rise = amount - before;
 		expireCredit(i, nowMs);
 		long counted = Math.max(0, rise - credit[i]);
 		credit[i] = Math.max(0, credit[i] - rise);
+		if (counted > 0) {
+			gained(powder, counted, nowMs);
+		}
+		return counted;
+	}
+
+	/**
+	 * Another world, which can be another profile's: the next tab value is a first one again. The last value is kept to compare with, but only of a
+	 * world whose profile was named; with several warps before that, the value from before the first of them stays.
+	 */
+	void worldChanged(long nowMs) {
+		for (int i = 0; i < trackers.length; i++) {
+			if (named && tab[i] != PowderTab.UNKNOWN) {
+				expireCredit(i, nowMs);
+				base[i] = tab[i];
+				sinceBase[i] = credit[i];
+			}
+			tab[i] = PowderTab.UNKNOWN;
+			first[i] = PowderTab.UNKNOWN;
+			credit[i] = 0;
+		}
+		named = false;
+	}
+
+	/** The server named the profile played in this world, as it does after every warp. */
+	void named(String playing, long nowMs) {
+		if (!playing.equals(profile)) {
+			profile = playing;
+			Arrays.fill(base, PowderTab.UNKNOWN);
+		}
+		named = true;
+		for (Powder powder : Powder.values()) {
+			countDifference(powder, nowMs);
+		}
+	}
+
+	/** Counts, once, what a powder rose between the last world and this one's first value, without what was counted meanwhile. */
+	private long countDifference(Powder powder, long nowMs) {
+		int i = powder.ordinal();
+		if (base[i] == PowderTab.UNKNOWN || first[i] == PowderTab.UNKNOWN) {
+			return 0;
+		}
+		long counted = Math.max(0, first[i] - base[i] - countedBeforeFirst[i]);
+		base[i] = PowderTab.UNKNOWN;
 		if (counted > 0) {
 			gained(powder, counted, nowMs);
 		}
@@ -134,6 +198,7 @@ final class PowderGains {
 	private void gained(Powder powder, long amount, long nowMs) {
 		int i = powder.ordinal();
 		trackers[i].count(GAINED, amount);
+		sinceBase[i] += amount;
 		// the time since the gain before is farmed time, unless it was a pause
 		if (lastGainAt[i] != Long.MIN_VALUE && nowMs - lastGainAt[i] <= PAUSE_AFTER_MS && nowMs > lastGainAt[i]) {
 			trackers[i].addTime(nowMs - lastGainAt[i]);
@@ -193,6 +258,12 @@ final class PowderGains {
 		return opened == 0 ? 0 : counter(tracker(powder).bucket(range), FROM_CHESTS) / (double) opened;
 	}
 
+	void clearAllTime() {
+		for (ProfitTracker tracker : trackers) {
+			tracker.clearAllTime();
+		}
+	}
+
 	void reset(ProfitTracker.Range range) {
 		for (ProfitTracker tracker : trackers) {
 			tracker.reset(range);
@@ -216,11 +287,16 @@ final class PowderGains {
 		return json;
 	}
 
-	/** Takes a profile's saved values in place of its own (today and all time); the session goes on. */
+	/**
+	 * Takes a profile's saved values in place of its own (today and all time); the session goes on. The next tab value is the first one again. What
+	 * chat reported in this world is still expected in it: the server names the profile a moment after joining, and that powder must not count twice.
+	 */
 	void load(JsonObject json) {
+		Arrays.fill(tab, PowderTab.UNKNOWN);
+		Arrays.fill(base, PowderTab.UNKNOWN);
 		for (Powder powder : Powder.values()) {
 			String key = powder.name().toLowerCase(java.util.Locale.ROOT);
-			tracker(powder).replaceSaved(json != null && json.has(key) ? json.getAsJsonObject(key) : null);
+			tracker(powder).replaceSaved(json != null && json.get(key) instanceof JsonObject saved ? saved : null);
 		}
 	}
 
@@ -228,8 +304,8 @@ final class PowderGains {
 	void merge(JsonObject json) {
 		for (Powder powder : Powder.values()) {
 			String key = powder.name().toLowerCase(java.util.Locale.ROOT);
-			if (json != null && json.has(key)) {
-				tracker(powder).addSaved(json.getAsJsonObject(key));
+			if (json != null && json.get(key) instanceof JsonObject saved) {
+				tracker(powder).addSaved(saved);
 			}
 		}
 	}

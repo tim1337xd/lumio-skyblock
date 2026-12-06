@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
@@ -64,7 +65,7 @@ public final class MarketSearch {
 	 *         that is no enchantment with a level
 	 */
 	static String bookBazaarId(String id) {
-		Matcher matcher = id == null ? null : LEVELLED_ID.matcher(id);
+		Matcher matcher = id == null || id.length() > OutsideText.MOST_NAME ? null : LEVELLED_ID.matcher(id);
 		return matcher != null && matcher.matches() ? BOOK_PREFIX + matcher.group(1) + "_" + matcher.group(2) : null;
 	}
 

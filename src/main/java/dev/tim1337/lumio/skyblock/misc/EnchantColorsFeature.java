@@ -13,6 +13,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 import dev.tim1337.lumio.skyblock.data.EnchantTiers;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 
 import com.google.gson.JsonObject;
@@ -93,7 +94,8 @@ public class EnchantColorsFeature extends AddonFeature {
 	private static final int LINE_HEIGHT = 11;
 	private static final int ICON = 18;
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
-	private static final int NAME_RARITY = 0xFFFFAA00;
+	/** The preview shows the game's own tooltip: the name in the game's Legendary color. */
+	private static final int NAME_RARITY = 0xFF000000 | Rarity.LEGENDARY.gameRgb();
 	private static final int BOOK_RARITY = 0xFFFFFF55;
 	private static final EnchantTiers SAMPLE = sampleTiers();
 	private static final String[] SAMPLE_SWORD = {"Sharpness VII", "Smite VI", "Cubism V", "Ender Slayer III", "Ultimate Wise V"};

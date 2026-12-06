@@ -1,3 +1,10 @@
+/*
+ * The warning rule (when the Gummy Polar Bear is missing) is adapted from SkyHanni (https://github.com/hannibal002/SkyHanni),
+ * src/main/java/at/hannibal2/skyhanni/: features/slayer/GummyWarning.kt,
+ * Copyright (C) 2026 the SkyHanni contributors.
+ * SkyHanni is licensed under the GNU Lesser General Public License, version 2.1 (assets/lumio-skyblock/LICENSE-skyhanni.txt in this jar). As
+ * section 3 of that license allows, the adapted code is used under the GNU General Public License, version 3, the license of this add-on.
+ */
 package dev.tim1337.lumio.skyblock.profit;
 
 import dev.tim1337.lumio.api.LumioApi;
@@ -35,7 +42,7 @@ final class GummyReminder {
 	/** How long the tracker shows the "missing" row after the last warning. */
 	private static final long SHOWN_AFTER_WARNING_MILLIS = 60_000L;
 	/** The buff in the effects widget: "Smoldering Polarization 59m 12s" or "Smoldering Polarization 59:12". */
-	private static final Pattern TAB_LINE = Pattern.compile("Smoldering Polarization[^\\d]*(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?(?:(\\d+):(\\d{2})(?::(\\d{2}))?)?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TAB_LINE = Pattern.compile("Smoldering Polarization[^\\d]*(?:(\\d{1,9})h)?\\s*(?:(\\d{1,9})m)?\\s*(?:(\\d{1,9})s)?(?:(\\d{1,9}):(\\d{2})(?::(\\d{2}))?)?", Pattern.CASE_INSENSITIVE);
 
 	private final ProfitHudFeature tracker;
 	/** Until when the buff lasts, 0 when it is not known to be active. Saved with the tracker. */

@@ -1,11 +1,13 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
 import dev.tim1337.lumio.api.MainSettings;
 import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.data.PetCandy;
@@ -46,7 +48,7 @@ public final class PetCandyFeature extends AddonFeature {
 
 	/** Draws over every container screen as it opens. Called during mod initialization. */
 	public void register() {
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> drawSlots(screen, graphics));
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> drawSlots(screen, graphics)));
 	}
 
 	private void drawSlots(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics) {
@@ -104,7 +106,7 @@ public final class PetCandyFeature extends AddonFeature {
 		}
 		float textX = x + size - ui.boldWidthScaled(label, TextScale.SMALL);
 		float textY = y - ABOVE_ITEM;
-		ui.textAtScaledBold(label, textX + SHADOW_X, textY + SHADOW_Y, TextScale.SMALL, SHADOW);
+		BoldText.shadow(ui, label, textX + SHADOW_X, textY + SHADOW_Y, TextScale.SMALL, SHADOW, SystemColors.RED_TEXT);
 		ui.textAtScaledBold(label, textX, textY, TextScale.SMALL, SystemColors.RED_TEXT);
 	}
 }

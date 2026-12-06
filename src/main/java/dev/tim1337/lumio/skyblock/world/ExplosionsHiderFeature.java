@@ -12,8 +12,6 @@ import net.minecraft.core.particles.ParticleTypes;
  * sounds, blocks, entities and damage stay as they are. The idea is SkyHanni's.
  */
 public final class ExplosionsHiderFeature extends AddonFeature {
-	private final dev.tim1337.lumio.api.setting.InfoLine about = add(dev.tim1337.lumio.skyblock.SkyBlockAddon.make().info("about", net.minecraft.network.chat.Component.literal(""), () -> "Explosions you can't do anything about are not drawn. It works by itself."));
-
 	public ExplosionsHiderFeature() {
 		super("explosions_hider", "Explosions Hider", "Hides explosion particles on SkyBlock.", false);
 		pageGroup("Visual");

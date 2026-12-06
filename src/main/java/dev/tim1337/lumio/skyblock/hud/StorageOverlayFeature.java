@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.LumioApi;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -70,7 +71,7 @@ public class StorageOverlayFeature extends AddonFeature {
 
 		previewKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + SkyBlockAddon.ID + ".storage_preview", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), ItemListFeature.CATEGORY));
 		addKey(previewKey, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(client -> {
 			boolean pressed = false;
 			while (previewKey.consumeClick()) {
 				pressed = true;
@@ -78,7 +79,7 @@ public class StorageOverlayFeature extends AddonFeature {
 			if (pressed && client.gui.screen() == null && client.player != null && isEnabled() && SkyBlock.allowed()) {
 				client.gui.setScreen(new StoragePreviewScreen(null));
 			}
-		});
+		}));
 	}
 
 	private KeyMapping previewKey;

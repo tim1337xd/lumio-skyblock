@@ -7,16 +7,18 @@ import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 
+import dev.tim1337.lumio.api.experimental.ui.SettingRows;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
-import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.dungeon.Dungeon;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
@@ -40,6 +42,8 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.List;
+
 /**
  * Slot binds (inspired by Odin's slot binding, written our own way): in the player's own inventory the bind key on a slot and then on a second one
  * binds them, one of the two on the hotbar; the key on a bound slot removes its bind. A shift-click on a bound slot then swaps it with its hotbar
@@ -62,25 +66,21 @@ public final class SlotBindsFeature extends AddonFeature {
 	private static final int SLOT_SIZE = 16;
 	private static final int PENDING_RING = 0xFFFFD60A;
 	private static final String SKYBLOCK_MENU = "SkyBlock Menu";
-	private static final String HOW_TO = "In your inventory: hover a slot, press the bind key, hover a hotbar slot, press again. Shift-click a bound slot "
-		+ "to swap.";
+	/** The width of the line between two bound slots, in GUI pixels. */
+	private static final float LINE_WIDTH = 1.5f;
 
 	private final SlotBinds binds = new SlotBinds();
 	private KeyMapping key;
 
-	// in this order on the sheet: the how-to and the key, the sets, then how the binds are shown
+	// the sets, with the one in use, then how the binds are shown; how to bind is the tooltip of the bind key in the Keys group
 	{
-		// the whole text, wrapped, at the top of the group; the bind key itself is the key field in the Keys group
-		add(make().info("how_to", Component.literal(""), () -> HOW_TO), "General");
-		add(make().info("set_in_use", Component.literal("Set in use"), () -> binds.name(binds.active())), "Bind sets");
-		add(make().action("manage", Component.literal("Bind sets"), Component.literal("Manage…"), false, this::openManager),
-			"Bind sets");
+		add(SettingRows.buttons("manage", Component.literal("Bind sets"), () -> "In use: " + binds.name(binds.active()), false, null,
+			() -> List.of(new SettingRows.Button("Manage…", SettingRows.Kind.NORMAL, this::openManager))), "Binds");
 	}
 
 	private final Choice<Show> show = add(make().choice("show", Component.literal("Show bind lines"), Show.HOVER, value -> Component.literal(value.label),
-		Choice.Style.SEGMENTED), "Display");
-	private final ColorChoice lineColor = add(make().color("line_color", Component.literal("Line color"), SystemColors.BLUE_RGB).followsMenu(), "Display");
-	private final Slider lineWidth = add(make().slider("line_width", Component.literal("Line width"), 1.5f, 1f, 4f, 1), "Display");
+		Choice.Style.SEGMENTED), "Binds");
+	private final ColorChoice lineColor = add(make().color("line_color", Component.literal("Line color"), SystemColors.BLUE_RGB).followsMenu(), "Binds");
 
 	public SlotBindsFeature() {
 		super("slot_binds", "Slot binds", "Shift-click swaps bound slots, one each time.", false);
@@ -89,7 +89,6 @@ public final class SlotBindsFeature extends AddonFeature {
 		iconName("grid");
 		summary("Shift-click swaps bound slots");
 		lineColor.visibleWhen(() -> show.get() != Show.OFF);
-		lineWidth.visibleWhen(() -> show.get() != Show.OFF);
 	}
 
 	/** Registers the key (unbound) and the drawing; once, while the add-on starts. */
@@ -98,23 +97,23 @@ public final class SlotBindsFeature extends AddonFeature {
 			InputConstants.UNKNOWN.getValue(), CATEGORY));
 		addKey(key, KeyPlace.SCREENS);
 		// on the slots, under the tooltip and the item on the cursor
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (screen instanceof InventoryScreen inventory) {
 				draw(inventory, graphics);
 			}
-		});
+		}));
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof InventoryScreen) {
 				ScreenEvents.remove(screen).register(shown -> binds.cancel());
 			}
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (isEnabled() && client.player != null && binds.areaNow(areaHere())) {
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(client -> {
+			if (isEnabled() && client.player != null && binds.areaNow(areaHere(), SkyBlockArea.island())) {
 				if (DebugHooks.ACTIVE) {
 					DebugHooks.log(SkyBlockDebug.PANELS, "Slot binds: set \"{}\" in use here", binds.name(binds.active()));
 				}
 			}
-		});
+		}));
 	}
 
 	/** @return where the player is, for the sets used by themselves */
@@ -190,21 +189,25 @@ public final class SlotBindsFeature extends AddonFeature {
 
 	/**
 	 * A click in the player's inventory: a shift-click on a bound slot becomes the one swap click of that slot and its hotbar slot, instead of the
-	 * shift-click. Nothing else is ever sent.
+	 * shift-click. Nothing else is ever sent, also not by the game for a quick click before or after it ({@link MenuClicks#taken}). The slot is the one under
+	 * the mouse at the click, as for the game's own click: the hovered one is that of the last frame.
 	 *
 	 * @return whether the click was taken (and the game's own shift-click left out)
 	 */
-	public boolean shiftClick(Screen screen, Slot hovered, int button) {
+	public boolean shiftClick(Screen screen, double mouseX, double mouseY, int button) {
 		Minecraft client = Minecraft.getInstance();
-		if (!isEnabled() || !(screen instanceof InventoryScreen inventory) || button != ScreenInput.LEFT || !client.hasShiftDown() || client.player == null
-			|| client.gameMode == null || hovered == null || !inventory.getMenu().getCarried().isEmpty()) {
+		// with the tick off the set may be another area's: the click is the game's then
+		if (!isEnabled() || FeatureGuard.of(id()).off() || !(screen instanceof InventoryScreen inventory) || button != ScreenInput.LEFT || !client.hasShiftDown() || client.player == null
+			|| client.gameMode == null || !inventory.getMenu().getCarried().isEmpty()) {
 			return false;
 		}
-		int[] swap = binds.swap(SlotBinds.fromMenuSlot(hovered.index));
+		Slot clicked = ((ContainerScreenAccess) inventory).evskyblock$slotAt(mouseX, mouseY);
+		int[] swap = clicked == null ? null : binds.swap(SlotBinds.fromMenuSlot(clicked.index));
 		if (swap == null) {
 			return false;
 		}
 		client.gameMode.handleContainerInput(inventory.getMenu().containerId, swap[0], swap[1], ContainerInput.SWAP, client.player);
+		MenuClicks.taken(inventory, button);
 		if (DebugHooks.ACTIVE) {
 			DebugHooks.log(SkyBlockDebug.PANELS, "Slot binds: swapped menu slot {} with hotbar {}", swap[0], swap[1] + 1);
 		}
@@ -240,7 +243,7 @@ public final class SlotBindsFeature extends AddonFeature {
 		Slot from = slots.get(SlotBinds.menuSlot(hovered));
 		Slot to = slots.get(SlotBinds.menuSlot(partner));
 		line(graphics, left + from.x + SLOT_SIZE / 2f, top + from.y + SLOT_SIZE / 2f, left + to.x + SLOT_SIZE / 2f, top + to.y + SLOT_SIZE / 2f,
-			lineWidth.get(), color);
+			LINE_WIDTH, color);
 	}
 
 	static void line(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, float width, int color) {

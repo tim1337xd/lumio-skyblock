@@ -42,7 +42,18 @@ public final class PriceKeys {
 	private static final Pattern LEVELLED = Pattern.compile("^([A-Z0-9_]+);(\\d+)$");
 	private static final String RUNE_SUFFIX = "_RUNE";
 
+	/**
+	 * An id as SkyBlock and SkyCofl write them: letters, digits and a few marks, never a "/", "?", "#", "%" or space, so an id from an item's data
+	 * stays one part of an address and cannot lead a request elsewhere on SkyCofl.
+	 */
+	private static final Pattern SENDABLE = Pattern.compile("[A-Za-z0-9_;:+.\\-]{1,96}");
+
 	private PriceKeys() {
+	}
+
+	/** @return whether an id may go into an address of SkyCofl: of its own kind, and not "." or ".." */
+	public static boolean sendable(String id) {
+		return id != null && SENDABLE.matcher(id).matches() && !id.equals(".") && !id.equals("..");
 	}
 
 	/**
@@ -173,6 +184,42 @@ public final class PriceKeys {
 	public static String bookProduct(String repoId) {
 		Matcher levelled = repoId == null ? null : LEVELLED.matcher(repoId);
 		return levelled != null && levelled.matches() ? ENCHANTMENT_PREFIX + levelled.group(1) + "_" + levelled.group(2) : null;
+	}
+
+	/** A book's enchantment as its lore names it: "Flash I", "Ultimate Wise V", "Turbo-Cane II". */
+	private static final Pattern ENCHANTMENT_LINE = Pattern.compile("^[A-Z][A-Za-z' -]{0,40} [IVXL]{1,7}$");
+	private static final String ULTIMATE_PREFIX = ENCHANTMENT_PREFIX + "ULTIMATE_";
+
+	/**
+	 * The item list names every book "Enchanted Book"; its enchantment stands in the lore ("Flash I" for ULTIMATE_FLASH;1).
+	 *
+	 * @param plainLore the book's lore lines without color codes
+	 * @return the first lore line that names an enchantment and its level, or null
+	 */
+	public static String bookEnchantment(List<String> plainLore) {
+		for (String line : plainLore) {
+			String text = line.strip();
+			if (ENCHANTMENT_LINE.matcher(text).matches()) {
+				return text;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A book's product guessed from its shown enchantment ("Flash I" gives ENCHANTMENT_FLASH_1) misses the word an ultimate enchantment has in its
+	 * product (ENCHANTMENT_ULTIMATE_FLASH_1).
+	 *
+	 * @param guessed  the product made from the shown name
+	 * @param onBazaar whether an id is a Bazaar product
+	 * @return the guess when the Bazaar sells it, else its ultimate form when the Bazaar sells that, else the guess
+	 */
+	public static String bookGuess(String guessed, Predicate<String> onBazaar) {
+		if (guessed == null || !guessed.startsWith(ENCHANTMENT_PREFIX) || guessed.startsWith(ULTIMATE_PREFIX) || onBazaar.test(guessed)) {
+			return guessed;
+		}
+		String ultimate = ULTIMATE_PREFIX + guessed.substring(ENCHANTMENT_PREFIX.length());
+		return onBazaar.test(ultimate) ? ultimate : guessed;
 	}
 
 	/** @return a book's name from its Bazaar product where the item list has none: ENCHANTMENT_FLASH_1 is "Flash I" */

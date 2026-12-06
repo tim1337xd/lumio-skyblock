@@ -73,6 +73,34 @@ class CompactorFlowTest {
 				tracker.items.merge(id, -counted, Long::sum);
 			}
 		}
+
+		@Override
+		public void converted(Map<String, Long> used, String product, long made) {
+			// as the add-on splits it: each tracker gives up what it holds, in proportion, never more than was used
+			List<Tracker> trackers = List.of(mining, fishing);
+			List<Map<String, Long>> shares = ItemGains.shares(used, trackers.stream().<ItemGains.ConversionListener>map(tracker -> new ItemGains.ConversionListener() {
+				@Override
+				public long holds(String id) {
+					return tracker.of(id);
+				}
+
+				@Override
+				public void converted(Map<String, Long> share, Map<String, Long> all, String into, String name, long count) {
+				}
+			}).toList());
+			for (int i = 0; i < trackers.size(); i++) {
+				Tracker tracker = trackers.get(i);
+				Map<String, Long> share = shares.get(i);
+				if (!share.isEmpty()) {
+					ProfitTracker real = new ProfitTracker();
+					tracker.items.forEach((id, count) -> real.add(id, id, count));
+					real.convert(share, used, product, product, made);
+					tracker.items.clear();
+					real.bucket(ProfitTracker.Range.SESSION).items.forEach((id, entry) -> tracker.items.put(id, entry.count));
+					share.forEach((id, count) -> tracker.lately.takeBack(id, count, now));
+				}
+			}
+		}
 	});
 
 	private final AnnouncedDrops drops = new AnnouncedDrops(new AnnouncedDrops.Out() {
@@ -166,7 +194,8 @@ class CompactorFlowTest {
 		mine(RAW, 2, 100);
 		settle();
 		assertEquals(400.0, mining.value(), "collect again: 400 ore in all, never the enchanted form on top");
-		assertEquals(0, mining.of(ENCHANTED), "the compacted items are not counted again");
+		assertEquals(2, mining.of(ENCHANTED), "the two compactions: their ore left the count");
+		assertEquals(80, mining.of(RAW));
 	}
 
 	@Test
@@ -179,34 +208,50 @@ class CompactorFlowTest {
 		mine(RAW, 15, 64);
 		settle();
 		assertEquals(1920.0, mining.value());
-		assertEquals(0, mining.of(ENCHANTED));
+		assertEquals(12, mining.of(ENCHANTED));
+		assertEquals(0, mining.of(RAW));
 	}
 
 	@Test
-	void anItemCompactedTheMomentItLandsIsCountedAsTheItem() {
+	void anItemCompactedTheMomentItLandsWithOldStockNeverCountsTheOldStock() {
 		compactorSteps = 1;
 		startWith(RAW, 150);
-		// the 160th ore is compacted before any scan sees it
+		// the 160th ore is compacted before any scan sees it: ten counted, 150 had before; 10/160 of the enchanted one rounds down
 		mine(RAW, 10, 1);
 		settle();
-		assertEquals(10.0, mining.value(), "only the ten picked up");
-		assertEquals(0, mining.of(ENCHANTED));
+		assertEquals(0.0, mining.value(), "the count stops at zero, the old stock is no profit");
+		mine(RAW, 10, 16);
+		settle();
+		assertEquals(160.0, mining.value(), "the next compaction is all counted ore");
+		assertEquals(1, mining.of(ENCHANTED));
 	}
 
 	@Test
 	void theSuperCompactorsTwoStepsCountNothingTwice() {
 		compactorSteps = 2;
+		startWith(RAW, 0);
+		// 160 x 160 ore, all collected: both steps turn them into the block, worth what was collected, never more
+		mine(RAW, 160, 160);
+		settle();
+		assertEquals(25_600.0, mining.value());
+		assertEquals(1, mining.of(BLOCK));
+		assertEquals(0, mining.of(ENCHANTED));
+	}
+
+	@Test
+	void theSuperCompactorWithOldStockCountsNoneOfIt() {
+		compactorSteps = 2;
 		inventory.put(RAW, 100L);
 		startWith(ENCHANTED, 159);
-		// 60 ore make the 160th enchanted, which makes the block, all at once
+		// 60 ore make the 160th enchanted, which makes the block, all at once: 60 of the 25,600 ore in it were counted, which rounds down
 		mine(RAW, 20, 3);
 		settle();
-		assertEquals(60.0, mining.value());
+		assertEquals(0.0, mining.value());
 		assertEquals(0, mining.of(BLOCK));
 	}
 
 	@Test
-	void compactedIntoTheSacksIsNoGain() {
+	void compactedIntoTheSacksOfOldStockIsNoGain() {
 		startWith(RAW, 159);
 		// the 160th ore is picked up and compacted, and the enchanted one goes straight into the sacks: the inventory only loses its 159
 		inventory.put(RAW, 0L);
@@ -215,7 +260,7 @@ class CompactorFlowTest {
 		long at = now;
 		drops.inOrder(() -> flow.sacks(Map.of(ENCHANTED, 1L), at));
 		settle();
-		assertEquals(1.0, mining.value(), "the one ore picked up, not the enchanted one");
+		assertEquals(0.0, mining.value(), "one ore of the 160 was picked up: never the enchanted one, the count stops at zero");
 	}
 
 	@Test

@@ -1,12 +1,14 @@
 package dev.tim1337.lumio.skyblock.chat;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.experimental.util.Threads;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -21,7 +23,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -63,7 +64,7 @@ public final class AbiphoneContacts {
 	}
 
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(AbiphoneContacts::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("Abiphone contacts").tick(AbiphoneContacts::tick));
 	}
 
 	/** @return the player's own contacts on the profile played now, as the Abiphone lists them; empty until its menu was open once */
@@ -73,14 +74,14 @@ public final class AbiphoneContacts {
 	}
 
 	private static String profile() {
-		String profile = StorageTracker.profile();
+		String profile = PlayedProfile.id();
 		return profile == null ? NO_PROFILE : profile;
 	}
 
 	private static void tick(Minecraft client) {
 		if (!loadStarted) {
 			loadStarted = true;
-			CompletableFuture.supplyAsync(AbiphoneContacts::read, WORKER).thenAcceptAsync(AbiphoneContacts::take, client);
+			CompletableFuture.supplyAsync(() -> read(file()), WORKER).thenAcceptAsync(AbiphoneContacts::take, client);
 		}
 		CommandSuggestionsFeature chat = SkyBlockFeatures.COMMAND_SUGGESTIONS;
 		if (chat != null && chat.isEnabled() && client.gui.screen() instanceof ContainerScreen screen) {
@@ -137,17 +138,9 @@ public final class AbiphoneContacts {
 		return ModFiles.file(FILE);
 	}
 
-	private static JsonObject read() {
-		try {
-			Path file = file();
-			if (Files.exists(file) && Files.size(file) < MOST_FILE_BYTES) {
-				JsonElement root = JsonParser.parseString(Files.readString(file));
-				return root.isJsonObject() ? root.getAsJsonObject() : new JsonObject();
-			}
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the Abiphone contacts", e);
-		}
-		return new JsonObject();
+	static JsonObject read(Path file) {
+		JsonObject root = DataFiles.read(file, MOST_FILE_BYTES, text -> JsonParser.parseString(text).getAsJsonObject());
+		return root == null ? new JsonObject() : root;
 	}
 
 	/** Takes what was kept, on the game's thread, under what was learned meanwhile. The file can have been edited, so every value is checked. */
@@ -173,12 +166,14 @@ public final class AbiphoneContacts {
 			root.add(profile.getKey(), names);
 		}
 		String text = root.toString();
-		WORKER.execute(() -> {
-			try {
-				ModFiles.writeAtomically(file(), text);
-			} catch (IOException e) {
-				Logs.warn("Could not write the Abiphone contacts", e);
-			}
-		});
+		WORKER.execute(() -> write(file(), text));
+	}
+
+	static void write(Path file, String text) {
+		try {
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not write the Abiphone contacts", e);
+		}
 	}
 }

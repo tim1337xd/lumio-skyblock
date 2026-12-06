@@ -23,9 +23,27 @@ class ChangelogFileTest {
 			assertNotNull(in, "no changelog.txt");
 			List<Release> releases = Changelog.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
 			assertFalse(releases.isEmpty());
-			Release newest = releases.getFirst();
-			for (Kind kind : Kind.values()) {
-				assertTrue(newest.of(kind).size() <= 9, newest.version() + " has more than 9 " + kind + " entries");
+			// "In development" and the newest release: 9 entries a group at most (2026-11-30: grouped per feature, nothing cut)
+			for (Release newest : releases.subList(0, Math.min(2, releases.size()))) {
+				for (Kind kind : Kind.values()) {
+					assertTrue(newest.of(kind).size() <= 9, newest.version() + " has more than 9 " + kind + " entries");
+				}
+			}
+		}
+	}
+
+	/** Every entry of the newest release and of "In development" is one line of 200 characters at most (rule of 2026-11-30). */
+	@Test
+	void newestEntriesAreTwoHundredCharactersAtMost() throws IOException {
+		try (InputStream in = ChangelogFileTest.class.getResourceAsStream("/" + Changelog.path(SkyBlockAddon.ID))) {
+			int sections = 0;
+			for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+				if (line.startsWith("## ") && ++sections > 2) {
+					break;
+				}
+				if (line.startsWith("+ ") || line.startsWith("* ") || line.startsWith("! ")) {
+					assertTrue(line.strip().length() <= 200, line.strip().length() + " characters: " + line);
+				}
 			}
 		}
 	}

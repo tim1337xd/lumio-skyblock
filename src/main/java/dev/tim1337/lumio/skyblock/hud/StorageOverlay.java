@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.MainSettings;
 import dev.tim1337.lumio.api.draw.Canvas;
@@ -730,7 +731,7 @@ public final class StorageOverlay {
 			String number = key.substring(1);
 			String name = key.startsWith("e") ? "Ender chest " + number : "Backpack " + number;
 			if (key.startsWith("b")) {
-				String own = TITLE_NUMBER.matcher(TextColors.noColors(title)).replaceAll("").strip();
+				String own = TITLE_NUMBER.matcher(TextColors.noColors(OutsideText.cut(title, OutsideText.MOST_NAME))).replaceAll("").strip();
 				if (!own.isEmpty() && !own.equalsIgnoreCase("Backpack")) {
 					name += " · " + own;
 				}

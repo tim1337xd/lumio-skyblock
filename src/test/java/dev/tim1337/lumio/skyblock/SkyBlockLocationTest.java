@@ -27,5 +27,8 @@ class SkyBlockLocationTest {
 		assertEquals(SkyBlockIsland.DUNGEONS, SkyBlockIsland.ofArea("Catacombs"));
 		assertEquals(SkyBlockIsland.GARDEN, SkyBlockIsland.ofArea("Garden"));
 		assertEquals("dungeons", CustomIslands.builtIn("The Catacombs", SkyBlockLocation.PLACES).key());
+		// as the waypoint groups match the place the player is at (2026-11-30): Galatea's first island by its new name in the player list
+		assertEquals("galatea", CustomIslands.builtIn("Moonglade Marsh", SkyBlockLocation.PLACES).key());
+		assertEquals("galatea", CustomIslands.builtIn("Galatea", SkyBlockLocation.PLACES).key());
 	}
 }

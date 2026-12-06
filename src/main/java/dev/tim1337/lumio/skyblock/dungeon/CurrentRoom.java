@@ -1,6 +1,35 @@
+/*
+ * The room rotation by the clay corners, in its order, is adapted from Odin (https://github.com/odtheking/Odin),
+ * src/main/kotlin/com/odtheking/odin/: features/impl/dungeon/map/tile/RoomData.kt (RoomRotation).
+ *
+ * Copyright (c) 2025, odtheking
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+ * conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * (The BSD 3-Clause License, also in this jar as assets/lumio-skyblock/skyblock/dungeon/LICENSE-odin.txt.) The rest of this file is
+ * Lumio: Hypixel SkyBlock's own, under the GNU General Public License, version 3.
+ */
 package dev.tim1337.lumio.skyblock.dungeon;
 
+import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.util.Logs;
+import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -265,10 +294,19 @@ public final class CurrentRoom {
 		return x >= minX - 1 && x <= maxX + 1 && z >= minZ - 1 && z <= maxZ + 1;
 	}
 
+	/** The room last written to the debug log. */
+	private static String loggedRoom = "";
+
 	private static void identify(ClientLevel level, int x, int z) {
 		int[] roof = new int[1];
 		RoomData found = lookup(fingerprint(level, x, z, roof));
 		data = found;
+		String name = found == null ? "" : found.name();
+		if (DebugHooks.ACTIVE && !name.equals(loggedRoom)) {
+			// for the debug log: the room the player stands in, once per change, so a run's log tells where each line was said (2026-11-30)
+			loggedRoom = name;
+			DebugHooks.log(SkyBlockDebug.DUNGEON, "Room: {} at {} {}", name.isEmpty() ? "not known" : name, x, z);
+		}
 		rotation = null;
 		boundsKnown = false;
 		if (found == null) {

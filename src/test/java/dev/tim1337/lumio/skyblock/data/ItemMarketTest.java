@@ -139,4 +139,18 @@ class ItemMarketTest {
 		assertTrue(Double.isNaN(MarketMath.trendPercent(new double[]{100d}, null)));
 		assertFalse(Double.isNaN(MarketMath.trendPercent(prices, new double[]{1d, 1d, 1d, 1d, 1d, 1d, 1d})));
 	}
+
+	@Test
+	void anIdNotOfItsOwnKindIsNeverAskedFor() {
+		ItemMarket market = market(history(1, 1));
+		for (String id : List.of("..", "A/B", "A?B")) {
+			market.look(id, false);
+			now += 60_000L;
+			market.look(id, false);
+			market.look(id, true);
+			now += 60_000L;
+			market.look(id, true);
+		}
+		assertEquals(List.of(), asked);
+	}
 }

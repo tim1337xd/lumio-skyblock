@@ -19,13 +19,13 @@ import java.util.regex.Pattern;
  * the Area segment. The texts are made only when their source changes, so reading them a few times per second makes nothing new.
  */
 final class SkyBlockInfoValues implements InfoValueProvider {
-	private static final String SKYBLOCK_TIME = "skyblock_time";
-	private static final String PURSE = "purse";
-	private static final String BITS = "bits";
-	private static final String COPPER = "copper";
+	static final String SKYBLOCK_TIME = "skyblock_time";
+	static final String PURSE = "purse";
+	static final String BITS = "bits";
+	static final String COPPER = "copper";
 	private static final String MAYOR = "mayor";
-	/** The widest the SkyBlock date and time is drawn, in GUI pixels: wider than other texts, to fit "Early Spring 12th, 6:40pm". */
-	private static final float DATE_WIDTH = 150f;
+	/** The widest the SkyBlock date and time is drawn, in GUI pixels: "Early Autumn 31st, 12:40pm" whole in either font; a crowded bar shows a shorter form ({@link InfoBarForms}). */
+	private static final float DATE_WIDTH = 190f;
 	/** The SkyBlock segments, listed where they were in the bar's list before the add-on had its own: the date after the clock, the money after the coordinates. */
 	private static final List<InfoSegment> SEGMENTS = List.of(
 		new InfoSegment(SKYBLOCK_TIME, "SkyBlock date and time", "Date", "sun", 0, false, DATE_WIDTH, "clock", List.of()),

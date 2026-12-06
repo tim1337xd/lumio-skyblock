@@ -8,6 +8,9 @@ public final class RoomPuzzles {
 	public record Entry(String key, String label, RoomPuzzle solver) {
 	}
 
+	/** The short lines the solvers say on screen, for the text checks: each fits one line. */
+	public static final List<String> SCREEN_LINES = List.of(IcePathPuzzle.NO_ROUTE);
+
 	private RoomPuzzles() {
 	}
 

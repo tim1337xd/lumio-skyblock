@@ -35,11 +35,68 @@ class SkyBlockSettingKeysTest {
 	private static final Path BASELINE = Path.of("src/test/resources/settings-keys.txt");
 	/** What left, on purpose, and where its value went. */
 	private static final Map<String, String> GONE = new TreeMap<>(Map.of("pest_hud.show_spray", "removed: the Pests panel has no spray line any more; the Farming module shows it", "pest_hud.show_visitors", "removed: the Pests panel has no visitors line any more; the Visitors module shows them", "item_tooltip_lines.stack_price", "the row with a fixed stack size is gone: Shift prices the real stack",
-		"item_tooltip_lines.dungeon_data", "moved: the private debug add-on shows a dungeon item's data", "minibosses.drop_debug",
-		"moved: the private debug add-on logs every dropped item", "experiments.debug_overlay", "moved: the private debug add-on shows the experiments' state",
-		"break_reset_fix.debug_log", "moved: the private debug add-on's break trace", "item_list.favorites",
+		"item_tooltip_lines.dungeon_data", "moved out to a debug tool: shows a dungeon item's data", "minibosses.drop_debug",
+		"moved out to a debug tool: logs every dropped item", "experiments.debug_overlay", "moved out to a debug tool: shows the experiments' state",
+		"break_reset_fix.debug_log", "moved out to a debug tool: the break trace", "item_list.favorites",
 		"moved: the item list's favorites are Pinned now, and Favorite items keeps them as its starred kinds (item_protection.kinds)",
 		"item_list.favorites_first", "renamed: its value is item_list.pinned_first"));
+
+	static {
+		// the settings review (2026-12-04), the pages Panels, Farming and Misc
+		GONE.put("celebrations.enabled", "removed: the panels' small animations follow the general Animations setting");
+		GONE.put("item_list.right_clear", "removed: a right-click always clears the search");
+		GONE.put("item_list.snap_grid", "removed: the panels always snap, Shift places them freely");
+		GONE.put("pest_highlight.glow", "removed: always 6");
+		GONE.put("pest_highlight.line_width", "removed: always 2 px");
+		GONE.put("drop_toasts.title_seconds", "removed: always 1.5 s");
+		GONE.put("slot_binds.line_width", "removed: always 1.5 px");
+		// the Background switch of the panels became the style; its off became Plain (PlainMigration in the main mod, 2026-11-29)
+		for (String id : new String[] {"arrows", "commissions_hud", "corpse_profit", "deployables", "dragon_profit", "equipment_hud", "experiment_profit", "farming_hud",
+			"farming_profit", "fishing_profit", "grappling_hook", "hotm_tree_hud", "last_dragons", "mineshaft_pity", "mining_ability", "mining_profit", "mouse_lock",
+			"pest_hud", "pet_hud", "sea_creatures", "slayer_phase", "slayer_profit", "visitor_hud"}) {
+			GONE.put(id + ".background", "moved: panel_style, the Background switch's off became Plain");
+		}
+		// the settings review of 2026-12-04, Fishing and Mining
+		GONE.put("fishing_alerts.from_chat", "moved: none of the four channels chosen means off");
+		GONE.put("fishing_alerts.sound", "moved: sound_which has Off");
+		GONE.put("fishing_alerts.others_sound", "moved: others_sound_which has Off");
+		GONE.put("hotspot_helper.label", "removed: the waypoint always has its label");
+		GONE.put("powder_helper.line_width", "removed: always 2 pixels");
+		// the Pickobulus preview is gone (2026-12-05): its saved values are dropped
+		for (String key : new String[] {"pickobulus", "pickobulus_color", "pickobulus_full", "pickobulus_ready"}) {
+			GONE.put("mining_ability." + key, "removed: the Pickobulus preview is gone");
+		}
+		// each profit panel's own value became one for all seven (ProfitSettingsUpgrade, 2026-12-04)
+		for (String id : new String[] {"corpse_profit", "dragon_profit", "experiment_profit", "farming_profit", "fishing_profit", "mining_profit", "slayer_profit"}) {
+			for (String key : new String[] {"price_mode", "show_chart", "show_counts", "show_drops", "show_per_hour", "top_drops"}) {
+				GONE.put(id + "." + key, "moved: profit_panels." + key + ", one value for all profit panels");
+			}
+		}
+	}
+
+	static {
+		// the settings review (2026-12-04): Dungeons and Slayer
+		for (String alert : new String[] {"room_cleared", "key_picked"}) {
+			GONE.put("dungeon_alerts." + alert + "_show_as", "moved: show_as, one look for both alerts");
+			GONE.put("dungeon_alerts." + alert + "_sound", "moved: sound, whose Off was this switch's off");
+			GONE.put("dungeon_alerts." + alert + "_sound_kind", "moved: sound, one for both alerts");
+			GONE.put("dungeon_alerts." + alert + "_volume", "moved: volume, one for both alerts");
+			GONE.put("dungeon_alerts." + alert + "_seconds", "removed: fixed at 1.5 s");
+		}
+		GONE.put("dungeon_highlights.line_width", "removed: fixed at 2 px, door outlines too");
+		GONE.put("dungeon_highlights.glow_size", "removed: fixed at medium");
+		GONE.put("dungeon_livid.tracer_color_from", "removed: the tracer takes the outline's color");
+		GONE.put("dungeon_livid.tracer_color", "removed: the tracer takes the outline's color");
+		GONE.put("dungeon_livid.tracer_width", "removed: fixed at 2 px");
+		GONE.put("dungeon_leap.show_room", "removed: the leap cards show no room any more");
+		GONE.put("dungeon_terracotta.timer", "removed: always on while Terracotta is; its off became the entry's off");
+		GONE.put("voidgloom_helper.enabled", "moved: part of slayer_helpers.enabled, its off the beacon's two switches there");
+		GONE.put("tarantula_helper.enabled", "moved: part of slayer_helpers.enabled, its off the egg sacs' switch there");
+		for (String key : new String[] {"voidgloom_helper.beacon_alert", "voidgloom_helper.beacon_highlight", "voidgloom_helper.beacon_color",
+			"tarantula_helper.highlight_eggs", "tarantula_helper.egg_color"}) {
+			GONE.put(key, "moved: slayer_helpers, the same key");
+		}
+	}
 
 	@BeforeAll
 	static void bootstrap() {

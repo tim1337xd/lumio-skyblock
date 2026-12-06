@@ -28,7 +28,11 @@ public final class DungeonParse {
 	/** The secrets of the room the player is in, in the action bar: "3/7 Secrets". */
 	public static final Pattern ROOM_SECRETS = Pattern.compile("(\\d+)/(\\d+) Secrets");
 	public static final Pattern START = Pattern.compile("^Starting in 1 second\\.$");
-	public static final Pattern BLOOD_OPEN = Pattern.compile("^\\[BOSS] The Watcher: (?:Congratulations, you made it through the Entrance\\.|Ah, you've finally arrived\\.|Ah, we meet again\\.\\.\\.|So you made it this far\\.\\.\\. interesting\\.|You've managed to scratch and claw your way here, eh\\?|I'm starting to get tired of seeing you around here\\.\\.\\.|Oh\\.\\. hello\\?|Things feel a little more roomy now, eh\\?)$|^The BLOOD DOOR has been opened!$");
+	/**
+	 * The Watcher's greetings, in the order of Odin's list (SplitsManager.kt, BSD-3-Clause, Copyright (c) 2025, odtheking; credited in CREDITS.md),
+	 * with the server's newer wording of one beside its older one ("Ah, we meet again. As I foresaw...", runs of 2026-12-04 and 2026-12-05).
+	 */
+	public static final Pattern BLOOD_OPEN = Pattern.compile("^\\[BOSS] The Watcher: (?:Congratulations, you made it through the Entrance\\.|Ah, you've finally arrived\\.|Ah, we meet again\\.\\.\\.|Ah, we meet again\\. As I foresaw\\.\\.\\.|So you made it this far\\.\\.\\. interesting\\.|You've managed to scratch and claw your way here, eh\\?|I'm starting to get tired of seeing you around here\\.\\.\\.|Oh\\.\\. hello\\?|Things feel a little more roomy now, eh\\?)$|^The BLOOD DOOR has been opened!$");
 	public static final Pattern WATCHER_DONE = Pattern.compile("^\\[BOSS] The Watcher: You have proven yourself\\. You may pass\\.$");
 	/** The Watcher leaves his place; his mobs then fly the shorter way. */
 	public static final Pattern WATCHER_MOVES = Pattern.compile("^\\[BOSS] The Watcher: Let's see how you can handle this\\.$");
@@ -42,6 +46,7 @@ public final class DungeonParse {
 	public static final Pattern GOLDOR_DONE = Pattern.compile("^\\[BOSS] Goldor: You have done it, you destroyed the factory…$");
 	public static final Pattern GIANTS = Pattern.compile("^\\[BOSS] Sadan: My giants! Unleashed!$");
 	public static final Pattern LIVID_START = Pattern.compile("^\\[BOSS] Livid: Welcome, you've arrived right on time\\. I am Livid, the Master of Shadows\\.$");
+	/** The end of a run: Odin's pattern as it stands (SplitsManager.kt, BSD-3-Clause, Copyright (c) 2025, odtheking; credited in CREDITS.md). */
 	public static final Pattern DEFEATED = Pattern.compile("^\\s*☠ Defeated (.+) in 0?([\\dhms ]+?)\\s*(\\(NEW RECORD!\\))?$");
 	public static final Pattern DEATH = Pattern.compile("☠ (\\w{1,16}) .* and became a ghost\\.");
 	public static final Pattern PRINCE = Pattern.compile("^A Prince falls\\. \\+1 Bonus Score$");

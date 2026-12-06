@@ -19,18 +19,29 @@ import java.util.regex.Pattern;
 /** What identifies a player head in SkyBlock: its texture. */
 public final class SkullTextures {
 	private static final Pattern TEXTURE_URL = Pattern.compile("\"url\"\\s*:\\s*\"([^\"]+)\"");
+	/**
+	 * The longest texture property read. A head's property is a few hundred characters (a little JSON with the skin's address, in Base64); a head
+	 * is read for every armor stand in view, so a far longer one from a server is not decoded at all.
+	 */
+	static final int MOST_PROPERTY = 4_096;
+	/** The longest texture id taken: the game's are 64 hex digits. */
+	static final int MOST_ID = 128;
 
 	private SkullTextures() {
 	}
 
 	/** @return the end of the texture URL of a head, which identifies it, from its Base64 texture property; "" when there is none */
 	public static String ofProperty(String base64) {
+		if (base64 == null || base64.isEmpty() || base64.length() > MOST_PROPERTY) {
+			return "";
+		}
 		try {
 			String json = new String(Base64.getMimeDecoder().decode(base64), StandardCharsets.UTF_8);
 			Matcher matcher = TEXTURE_URL.matcher(json);
 			if (matcher.find()) {
 				String url = matcher.group(1);
-				return url.substring(url.lastIndexOf('/') + 1);
+				String id = url.substring(url.lastIndexOf('/') + 1);
+				return id.length() > MOST_ID ? "" : id;
 			}
 		} catch (IllegalArgumentException ignored) {
 			return "";

@@ -1,11 +1,9 @@
 package dev.tim1337.lumio.skyblock.data;
 
-import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
-import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
@@ -13,18 +11,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
-import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.GameType;
 
 import java.util.ArrayList;
@@ -58,7 +51,6 @@ public final class PetTracker {
 	private static final Pattern DESPAWNED = Pattern.compile("You despawned your (.+?)\\s*[✦⭐★]?\\s*!");
 	private static final Pattern AUTOPET = Pattern.compile("Autopet\\s+equipped\\s+your\\s+(?:\\[Lvl\\s*(\\d{1,4})]\\s*)?(.+?)\\s*[✦⭐★]?\\s*!");
 	private static final Pattern LEVEL_UP = Pattern.compile("Your (.+?) leveled up to level (\\d{1,4})!");
-	private static final Pattern HOVER_NAME = Pattern.compile("^(?:⭐\\s*)?\\[Lvl\\s+(\\d+)]\\s*(.+?)(?:\\s*✦)?$");
 
 	private static volatile Pet current;
 	/** Whether a source has said which pet is out, this session or for this profile before: without that "none" means nothing. */
@@ -66,7 +58,6 @@ public final class PetTracker {
 	/** The pet last known of every profile, by its id; the profile is what the server says when it starts. */
 	private static final Map<String, Pet> OF_PROFILE = new HashMap<>();
 	private static final int PROFILES_MOST = 32;
-	private static String profile;
 	/** Pets seen in the pets menu, keyed by name and by name plus rarity, so a message containing only a name can be resolved. */
 	private static final Map<String, Pet> SEEN = new HashMap<>();
 	/** Pet heads serialized for the settings file, by the same keys; encoded once per pet, not on every menu view. */
@@ -167,7 +158,7 @@ public final class PetTracker {
 			return true; // the item name contains the skin counter: "[324✦] Golden Dragon"
 		}
 		CustomData data = pet.icon().isEmpty() ? null : pet.icon().get(DataComponents.CUSTOM_DATA);
-		JsonObject info = data == null ? null : petInfo(data);
+		JsonObject info = data == null ? null : PetItems.petInfo(data);
 		if (info == null || !info.has("skin") || !info.get("skin").isJsonPrimitive()) {
 			return false;
 		}
@@ -189,7 +180,7 @@ public final class PetTracker {
 		}
 		SEEN.put(keyOf(pet.name()), pet);
 		if (!pet.icon().isEmpty() && (changed || !ENCODED.containsKey(full))) {
-			String text = encodeIcon(pet.icon());
+			String text = PetItems.encodeIcon(pet.icon());
 			if (!text.isEmpty()) {
 				ENCODED.put(full, text);
 			}
@@ -220,7 +211,7 @@ public final class PetTracker {
 			String name = (String) item[0];
 			int level = (Integer) item[1];
 			int color = (Integer) item[2];
-			ItemStack icon = decodeIcon((String) item[4]);
+			ItemStack icon = PetItems.decodeIcon((String) item[4]);
 			Pet pet = new Pet(name, level, color, (String) item[3], icon);
 			String full = fullKey(pet);
 			ALL.putIfAbsent(full, pet);
@@ -239,15 +230,11 @@ public final class PetTracker {
 	public static void register() {
 		// messages are read from the packet (see ClientPacketListenerMixin) rather than the chat event: other mods can hide a message, such as the
 		// autopet one, before the event fires, and it would never be seen here
-		ClientTickEvents.END_CLIENT_TICK.register(PetTracker::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("pet reader").tick(PetTracker::tick));
+		PlayedProfile.listen("pet profile", PetTracker::profileChanged);
 	}
 
 	/** @return the active pet, or null if there is none or it is unknown */
-	/** @return the profile played, as the server named it, or null */
-	public static String profileName() {
-		return profile;
-	}
-
 	public static Pet current() {
 		return current;
 	}
@@ -269,13 +256,8 @@ public final class PetTracker {
 	}
 
 	/** The server named the profile: its pet, as long as nothing newer says otherwise. */
-	private static void profileNamed(String named) {
-		if (named.equals(profile)) {
-			return;
-		}
-		boolean first = profile == null;
-		profile = named;
-		if (first && known) {
+	private static void profileChanged(String before, String named) {
+		if (before == null && known) {
 			// the pet was read already, before the server said whose it is
 			remember(named, current);
 			return;
@@ -324,7 +306,7 @@ public final class PetTracker {
 		}
 		current = pet;
 		known = true;
-		remember(profile, pet);
+		remember(PlayedProfile.id(), pet);
 		if (pet != null) {
 			lastOutKey = fullKey(pet);
 		}
@@ -337,11 +319,6 @@ public final class PetTracker {
 	public static void onMessage(Component message) {
 		// no server check: only SkyBlock sends these messages, and their content is what counts
 		String text = message.getString().strip();
-		String named = StorageStore.profileOf(text);
-		if (named != null) {
-			profileNamed(named);
-			return;
-		}
 		String lower = text.toLowerCase(Locale.ROOT);
 		if (!lower.contains("your") && !lower.contains("leveled up")) {
 			return;
@@ -394,10 +371,10 @@ public final class PetTracker {
 	}
 
 	/** @return a pet name from a message, without skin stars and surrounding whitespace */
-	private static String cleanName(String name) {
+	static String cleanName(String name) {
 		// A skin can prefix its own counter, such as "[324✦] Golden Dragon": it is kept, since it distinguishes two pets of the same kind. Only a
 		// trailing star (skin) and a leading star (favorite) are removed.
-		String stripped = TRAILING_STARS.matcher(name.strip()).replaceAll("");
+		String stripped = TRAILING_STARS.matcher(OutsideText.cut(name, OutsideText.MOST_NAME).strip()).replaceAll("");
 		return LEADING_STAR.matcher(stripped).replaceAll("").strip();
 	}
 
@@ -610,7 +587,7 @@ public final class PetTracker {
 			return;
 		}
 		lastHeadScan = now;
-		if (PetIcons.heads().source(profile, baseName(current.name()), current.color()) == PetHeads.Source.MENU) {
+		if (PetIcons.heads().source(PlayedProfile.id(), baseName(current.name()), current.color()) == PetHeads.Source.MENU) {
 			return;
 		}
 		String owner = client.player.getName().getString();
@@ -642,7 +619,7 @@ public final class PetTracker {
 				nearestSq = distance;
 			}
 		}
-		if (PetIcons.heads().seen(profile, baseName(current.name()), current.color(), nearest, PetHeads.Source.WORLD)) {
+		if (PetIcons.heads().seen(PlayedProfile.id(), baseName(current.name()), current.color(), nearest, PetHeads.Source.WORLD)) {
 			changes++;
 		}
 	}
@@ -681,7 +658,7 @@ public final class PetTracker {
 		String activeHead = "";
 		for (int i = 0; i < chest; i++) {
 			Slot slot = slots.get(i);
-			Pet pet = read(slot.getItem());
+			Pet pet = PetItems.read(slot.getItem());
 			if (pet == null) {
 				continue;
 			}
@@ -689,14 +666,14 @@ public final class PetTracker {
 			remember(pet);
 			// the head the menu shows for this pet (its skin's): remembered per profile and pet, the pet that is out last so it wins among its kind
 			String head = SkullTextures.propertyOf(slot.getItem());
-			PetIcons.heads().seen(profile, baseName(pet.name()), pet.color(), head, PetHeads.Source.MENU);
-			if (isEquipped(slot.getItem())) {
+			PetIcons.heads().seen(PlayedProfile.id(), baseName(pet.name()), pet.color(), head, PetHeads.Source.MENU);
+			if (PetItems.isEquipped(slot.getItem())) {
 				active = pet;
 				activeHead = head;
 			}
 		}
 		if (active != null) {
-			PetIcons.heads().seen(profile, baseName(active.name()), active.color(), activeHead, PetHeads.Source.MENU);
+			PetIcons.heads().seen(PlayedProfile.id(), baseName(active.name()), active.color(), activeHead, PetHeads.Source.MENU);
 		}
 		if (active != null || SEEN.size() > 0) {
 			SkyBlock.evidence(120_000);
@@ -704,7 +681,7 @@ public final class PetTracker {
 		if (active != null && (current == null || !fullKey(current).equals(fullKey(active)) || current.icon().isEmpty())) {
 			current = active;
 			known = true;
-			remember(profile, active);
+			remember(PlayedProfile.id(), active);
 			changes++;
 		}
 	}
@@ -727,131 +704,5 @@ public final class PetTracker {
 
 	public static int tabPetLevel() {
 		return tabPetLevel;
-	}
-
-	/** @return whether a pet item of the Pets menu is the equipped one: its data says so, or its lore offers to despawn it */
-	public static boolean isEquipped(ItemStack stack) {
-		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-		if (data != null) {
-			JsonObject info = petInfo(data);
-			if (info != null && info.has("active") && info.get("active").isJsonPrimitive() && info.get("active").getAsBoolean()) {
-				return true;
-			}
-		}
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore != null) {
-			for (Component line : lore.lines()) {
-				if (line.getString().toLowerCase(Locale.ROOT).contains("click to despawn")) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	private static JsonObject petInfo(CustomData data) {
-		Optional<String> raw = data.copyTag().getString("petInfo");
-		if (raw.isEmpty()) {
-			return null;
-		}
-		try {
-			return JsonParser.parseString(raw.get()).getAsJsonObject();
-		} catch (RuntimeException e) {
-			return null;
-		}
-	}
-
-	/** @return the pet represented by a menu item, or null if it is not one */
-	private static Pet read(ItemStack stack) {
-		if (stack.isEmpty()) {
-			return null;
-		}
-		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-		JsonObject info = data == null ? null : petInfo(data);
-		if (info == null) {
-			return null;
-		}
-		String type = info.has("type") ? info.get("type").getAsString() : "";
-		Matcher matcher = HOVER_NAME.matcher(stack.getHoverName().getString().strip());
-		int level = 0;
-		String name = pretty(type);
-		if (matcher.matches()) {
-			level = Integer.parseInt(matcher.group(1));
-			name = cleanName(matcher.group(2));
-		}
-		String held = info.has("heldItem") && info.get("heldItem").isJsonPrimitive() ? pretty(info.get("heldItem").getAsString().replace("PET_ITEM_", "")) : "";
-		if (held.equalsIgnoreCase("none") || held.equalsIgnoreCase("null")) {
-			held = "";
-		}
-		int color = rarityColor(info.has("tier") ? info.get("tier").getAsString() : "");
-		return new Pet(name, level, color, held, stack.copyWithCount(1));
-	}
-
-	private static String pretty(String id) {
-		StringBuilder out = new StringBuilder();
-		for (String word : id.toLowerCase(Locale.ROOT).split("_")) {
-			if (!word.isEmpty()) {
-				out.append(out.isEmpty() ? "" : " ").append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
-			}
-		}
-		return out.toString();
-	}
-
-	public static int rarityColor(String tier) {
-		return switch (tier.toUpperCase(Locale.ROOT)) {
-			case "UNCOMMON" -> 0x55FF55;
-			case "RARE" -> 0x5555FF;
-			case "EPIC" -> 0xAA00AA;
-			case "LEGENDARY" -> 0xFFAA00;
-			case "MYTHIC" -> 0xFF55FF;
-			case "DIVINE" -> 0x55FFFF;
-			default -> 0xFFFFFF;
-		};
-	}
-
-	/** @return the rarity of a pet by its rarity color, as SkyBlock writes it ("LEGENDARY"), or "" for white (common, or unknown) */
-	public static String rarityName(int color) {
-		return switch (color & 0xFFFFFF) {
-			case 0x55FF55 -> "UNCOMMON";
-			case 0x5555FF -> "RARE";
-			case 0xAA00AA -> "EPIC";
-			case 0xFFAA00 -> "LEGENDARY";
-			case 0xFF55FF -> "MYTHIC";
-			case 0x55FFFF -> "DIVINE";
-			default -> "";
-		};
-	}
-
-	// ----------------------------------------------------------------------------------------------- persistence
-
-	/** @return the item serialized as text, so the pet head can be shown again after a restart, or an empty string */
-	public static String encodeIcon(ItemStack stack) {
-		Minecraft client = Minecraft.getInstance();
-		if (stack == null || stack.isEmpty() || client.level == null) {
-			return "";
-		}
-		try {
-			RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, client.level.registryAccess());
-			return ItemStack.CODEC.encodeStart(ops, stack).result().map(Tag::toString).orElse("");
-		} catch (RuntimeException e) {
-			if (DebugHooks.ACTIVE) {
-				DebugHooks.log(SkyBlockDebug.PANELS, "Could not keep the head of a pet", e);
-			}
-			return "";
-		}
-	}
-
-	/** @return the item deserialized from text, or an empty stack if it cannot be read yet */
-	public static ItemStack decodeIcon(String text) {
-		Minecraft client = Minecraft.getInstance();
-		if (text == null || text.isEmpty() || client.level == null) {
-			return ItemStack.EMPTY;
-		}
-		try {
-			RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, client.level.registryAccess());
-			return ItemStack.CODEC.parse(ops, TagParser.parseCompoundFully(text)).result().orElse(ItemStack.EMPTY);
-		} catch (Exception e) {
-			return ItemStack.EMPTY;
-		}
 	}
 }

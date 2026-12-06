@@ -39,6 +39,11 @@ class AnnouncedDropsTest {
 			public void taken(String id, long count) {
 				gains.merge(id, -count, Long::sum);
 			}
+
+			@Override
+			public void converted(Map<String, Long> used, String product, long made) {
+				Conversions.apply(gains, used, product, made);
+			}
 		});
 	private final AnnouncedDrops announced = new AnnouncedDrops(new AnnouncedDrops.Out() {
 		@Override
@@ -213,5 +218,28 @@ class AnnouncedDropsTest {
 		List<ProfitTracker.Entry> top = tracker.top(ProfitTracker.Range.SESSION, 5);
 		assertTrue(top.stream().anyMatch(entry -> entry.id.equals("ENCHANTMENT_NO_PRICE_EVER_1")), "worth 0, but not lost silently");
 		assertEquals("No Price Ever I · from chat", tracker.bucket(ProfitTracker.Range.SESSION).items.get("ENCHANTMENT_NO_PRICE_EVER_1").label());
+	}
+
+	@Test
+	void manyAnnouncedDropsNeverPushOutTheMostValuableItems() {
+		// a fishing session: two books from the inventory worth most of the profit, and many rare drops of little worth announced in chat
+		ProfitTracker tracker = new ProfitTracker();
+		tracker.add("ENCHANTMENT_ULTIMATE_FLASH_1", "Enchanted Book", 2);
+		tracker.bucket(ProfitTracker.Range.SESSION).items.get("ENCHANTMENT_ULTIMATE_FLASH_1").lastPrice = 2_460_000;
+		tracker.add("MAGMA_FISH", "Magmafish", 400);
+		tracker.bucket(ProfitTracker.Range.SESSION).items.get("MAGMA_FISH").lastPrice = 500;
+		for (int i = 0; i < 4; i++) {
+			tracker.add("FISH_" + i, "Fish " + i, 1);
+			tracker.bucket(ProfitTracker.Range.SESSION).items.get("FISH_" + i).lastPrice = 10_000;
+		}
+		for (int i = 0; i < 8; i++) {
+			tracker.addDrop("RARE_" + i, "Rare " + i, 1, false);
+			tracker.bucket(ProfitTracker.Range.SESSION).items.get("RARE_" + i).lastPrice = 1_000 + i;
+		}
+		List<ProfitTracker.Entry> top = tracker.top(ProfitTracker.Range.SESSION, 4);
+		assertEquals("ENCHANTMENT_ULTIMATE_FLASH_1", top.get(0).id, "the books keep their row, on top");
+		assertEquals("MAGMA_FISH", top.get(1).id);
+		assertTrue(top.stream().skip(2).allMatch(entry -> entry.announced), "the other rows go to announced drops");
+		assertEquals("Ultimate Flash I", top.get(0).shownName(), "a book saved as \"Enchanted Book\" is shown by its enchantment");
 	}
 }

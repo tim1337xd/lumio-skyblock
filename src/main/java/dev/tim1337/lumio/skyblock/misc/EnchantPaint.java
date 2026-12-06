@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.misc;
 
+import dev.tim1337.lumio.skyblock.data.TextContrast;
+
 /** The moving colors of an enchant's letters: a calm rainbow, or the player's own colors flowing through them. Plain numbers, so it is unit tested. */
 final class EnchantPaint {
 	private static final float CHROMA_TURNS_PER_SECOND = 0.12f;
@@ -26,22 +28,6 @@ final class EnchantPaint {
 		return CHROMA[(int) (fraction(seconds * CHROMA_TURNS_PER_SECOND - letter * CHROMA_PER_LETTER) * CHROMA_STEPS) % CHROMA_STEPS];
 	}
 
-	/** @return how far apart two colors are for reading, from 1 to 21, as in the accessibility guidelines */
-	static double contrast(int first, int second) {
-		double one = luminance(first);
-		double other = luminance(second);
-		return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
-	}
-
-	private static double luminance(int rgb) {
-		return 0.2126 * linear(rgb >> 16 & 0xFF) + 0.7152 * linear(rgb >> 8 & 0xFF) + 0.0722 * linear(rgb & 0xFF);
-	}
-
-	private static double linear(int channel) {
-		double value = channel / 255.0;
-		return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
-	}
-
 	private static int[] chromaColors() {
 		int[] colors = new int[CHROMA_STEPS];
 		for (int i = 0; i < CHROMA_STEPS; i++) {
@@ -53,7 +39,7 @@ final class EnchantPaint {
 	/** @return a color moved toward white, which keeps its hue, as far as it takes to read */
 	static int readable(int rgb) {
 		int color = rgb;
-		for (float share = TO_WHITE_STEP; contrast(color, LIGHTEST_BACKGROUND) < LEAST_CONTRAST && share < 1f; share += TO_WHITE_STEP) {
+		for (float share = TO_WHITE_STEP; TextContrast.contrast(color, LIGHTEST_BACKGROUND) < LEAST_CONTRAST && share < 1f; share += TO_WHITE_STEP) {
 			color = mix(rgb, 0xFFFFFF, share);
 		}
 		return color;

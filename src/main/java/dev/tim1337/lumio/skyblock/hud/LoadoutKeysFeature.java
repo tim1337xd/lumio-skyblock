@@ -5,6 +5,7 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.KeyNames;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
@@ -86,15 +87,15 @@ public final class LoadoutKeysFeature extends AddonFeature {
 		}
 		addMenuKey(previousKey, MENU_NAME);
 		addMenuKey(nextKey, MENU_NAME);
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> drawLabels(screen, graphics));
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> drawLabels(screen, graphics)));
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(client -> {
 			if (heldKey != InputConstants.UNKNOWN.getValue() && !keyDown(heldKey)) {
 				heldKey = InputConstants.UNKNOWN.getValue();
 			}
 			if (!(client.gui.screen() instanceof ContainerScreen screen) || !menuOpen(screen)) {
 				guard.reset();
 			}
-		});
+		}));
 	}
 
 	private static KeyMapping key(String name) {

@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.slayer;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.draw.Canvas;
@@ -22,6 +23,8 @@ import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.hud.PanelLooks;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
+import dev.tim1337.lumio.skyblock.hud.StatTiles;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -80,10 +83,13 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 	public SlayerPhaseHudFeature() {
 		super("slayer_phase", "Slayer HUD", "Your boss's phase, health and timer.", false, Anchor.LEFT, false,
 			200f, 120f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 48f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
 		offerCardSize();
 		iconRgb(SystemColors.RED_RGB);
 		iconName("sword");
 		summary("Your boss phase, health and slayer stats");
+		lookIn("Look");
 		offerNoBackground();
 		offerModes(look);
 		offerHeader();
@@ -122,10 +128,9 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 
 	// ------------------------------------------------------------------------------------------------------- the panel
 
-	/** The boss's title size, the health bar's height, the gap between tiles, and how far a phase marker reaches past the bar. */
+	/** The boss's title size, the health bar's height, and how far a phase marker reaches past the bar. */
 	private static final float BOSS = 1.1f;
 	private static final float HEALTH_BAR = 6f;
-	private static final float TILE_GAP = 4f;
 	private static final float MARKER = 1.5f;
 	static final int BOSS_RED = 0xFFFF6257;
 	/** The start of a plain health phase's name, "Phase 2 of 3". */
@@ -234,8 +239,18 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		// the card keeps the width set in both styles and grows past it only in the Minecraft font; the simple row keeps it always
+		return simple() ? cardWidth() : fit.width(cardWidth(), false);
 	}
+
+	/** What the card's rows need, for its width in the Minecraft font. */
+	private final PlainFit fit = new PlainFit();
+	private final StatTiles tileWidths = new StatTiles();
+	private final String[] tileLabels = new String[TILES];
+	private final String[] tileValues = new String[TILES];
+	private static final int TILES = 4;
+	/** The timer's widest form below ten minutes: the header keeps room for it, also before the timer is there. */
+	private static final String WIDEST_TIMER = "0:00";
 
 	@Override
 	public int panelHeight() {
@@ -256,7 +271,7 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				drawSimple(ui);
 				return;
 			}
-			int width = cardWidth();
+			int width = panelWidth();
 			int height = panelHeight();
 			drawGlass(ui, width, height, PanelKit.RADIUS);
 			float millis = spawnMoment.millis();
@@ -265,7 +280,9 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				float border = millis < BORDER_FULL ? PanelMoment.stage(millis, BORDER_IN, BORDER_FULL) : 1f - PanelMoment.stage(millis, BORDER_FULL, SPAWN_MILLIS);
 				ui.ring(0, 0, width, height, PanelKit.RADIUS, 1, Draw.withOpacity(BOSS_RED, 0.85f * border));
 			}
+			fit.begin();
 			layout(ui, true);
+			fit.end();
 		} finally {
 			Draw.setAlpha(alphaBefore);
 		}
@@ -285,12 +302,13 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				meta = carryMeta(carriedName(), meta == null ? "" : meta);
 			}
 			float before = Draw.alpha();
-			familyHeader(ui, cardWidth(), "skull", PanelKit.TILE_SLAYER, "Slayer", meta, BOSS_RED, false);
+			familyHeader(ui, panelWidth(), "skull", PanelKit.TILE_SLAYER, "Slayer", meta, BOSS_RED, false);
 			if (meta != null) {
-				part("Timer", showTimer, cardWidth() - PanelKit.PAD - ui.widthScaled(meta, PanelKit.META), PanelKit.TOP, ui.widthScaled(meta, PanelKit.META),
+				part("Timer", showTimer, panelWidth() - PanelKit.PAD - ui.widthScaled(meta, PanelKit.META), PanelKit.TOP, ui.widthScaled(meta, PanelKit.META),
 					PanelKit.TILE);
 			}
 			Draw.setAlpha(before);
+			needHeader(ui, meta);
 		}
 		float y = contentTop();
 		if (shown != null) {
@@ -323,16 +341,30 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				Draw.setAlpha(before * HudEditor.partAlpha(showNextBoss.get()));
 				drawNextBoss(ui, y);
 				Draw.setAlpha(before);
-				part("Next boss", showNextBoss, PanelKit.PAD, y, cardWidth() - 2 * PanelKit.PAD, NEXT_BLOCK);
+				part("Next boss", showNextBoss, PanelKit.PAD, y, panelWidth() - 2 * PanelKit.PAD, NEXT_BLOCK);
 			}
 			y += NEXT_BLOCK;
 		}
 		return y + PanelKit.BOTTOM;
 	}
 
+	private void needHeader(Canvas ui, String meta) {
+		float titleEnd = PanelKit.headerTitleEnd(ui, "Slayer");
+		float width = ui.widthScaled(WIDEST_TIMER, PanelKit.META);
+		if (carrying()) {
+			width += ui.widthScaled("Carry · ", PanelKit.META) + ui.widthScaled(carriedName(), PanelKit.META) + ui.widthScaled("  ", PanelKit.META);
+		}
+		fit.grow(titleEnd + PlainFit.COLUMN_GAP + Math.max(width, meta == null ? 0f : ui.widthScaled(meta, PanelKit.META)) + PanelKit.PAD);
+	}
+
+	/** The row under the health bar: what is left of what, and what comes next on the right. */
+	private void needHealthRow(Canvas ui, float left, String next) {
+		fit.grow(PanelKit.PAD + left + (next.isEmpty() ? 0f : PlainFit.COLUMN_GAP + ui.widthScaled(next, PanelKit.SMALL)) + PanelKit.PAD);
+	}
+
 	/** The boss: its name and tier in red with its phase, the health bar with the phase markers, and its health with the next phase. */
 	private void drawBoss(Canvas ui, SlayerBoss shown, float top) {
-		int width = cardWidth();
+		int width = panelWidth();
 		float right = width - PanelKit.PAD;
 		boolean editing = HudEditor.isOpen();
 		float before = Draw.alpha();
@@ -355,8 +387,9 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 			Draw.setAlpha(before);
 			part("Phase", showPhase, right - phaseWidth, top, phaseWidth, 10f);
 		}
-		ui.textAtScaledBold(ui.fit(shown.name(), Math.round((right - phaseWidth - 6f - PanelKit.PAD) / BOSS)), PanelKit.PAD, top, BOSS,
+		ui.textAtScaledBold(BoldText.fit(ui, shown.name(), right - phaseWidth - 6f - PanelKit.PAD, BOSS, BOSS_RED), PanelKit.PAD, top, BOSS,
 			PanelKit.readable(BOSS_RED));
+		fit.growName(PanelKit.PAD + ui.boldWidthScaled(shown.name(), BOSS), phaseWidth);
 		if (!showHealth.get() && !editing) {
 			return;
 		}
@@ -374,14 +407,17 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				ui.roundedSmooth(markerX - 0.5f, barY - MARKER, 1f, HEALTH_BAR + 2 * MARKER, 0.5f, Draw.withOpacity(0xFFFFFFFF, 0.75f));
 			}
 		}
+		float healthWidth = 0f;
 		if (shown.health() >= 0) {
 			String now = PanelKit.compact(shown.health());
 			ui.textAtScaledBold(now, PanelKit.PAD, barY + HEALTH_BAR + 3f, PanelKit.SMALL, HudTheme.text());
 			String of = shown.maxHealth() > 0 ? " / " + PanelKit.compact(shown.maxHealth()) + " health" : " health";
 			ui.textAtScaled(of, PanelKit.PAD + ui.boldWidthScaled(now, PanelKit.SMALL), barY + HEALTH_BAR + 3f, PanelKit.SMALL, HudTheme.secondary());
+			healthWidth = ui.boldWidthScaled(now, PanelKit.SMALL) + ui.widthScaled(of, PanelKit.SMALL);
 		}
 		String next = thirds && phaseOf(health) < phases ? "next phase at " + Math.round(100f * (phases - phaseOf(health)) / phases) + " %"
 			: shown.detail();
+		needHealthRow(ui, healthWidth, next);
 		if (!next.isEmpty()) {
 			float nextWidth = ui.widthScaled(next, PanelKit.SMALL);
 			ui.textAtScaled(next, right - nextWidth, barY + HEALTH_BAR + 3f, PanelKit.SMALL, HudTheme.secondary());
@@ -420,7 +456,7 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 	 */
 	private void drawPhasedBoss(Canvas ui, SlayerBoss shown, float top) {
 		VoidgloomPhases.View phases = shown.phases();
-		int width = cardWidth();
+		int width = panelWidth();
 		float right = width - PanelKit.PAD;
 		boolean editing = HudEditor.isOpen();
 		float before = Draw.alpha();
@@ -440,6 +476,8 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 			int kindColor = shown.phaseColor() == SystemColors.RED ? PanelKit.readable(SystemColors.RED) : phases.hits() ? SHIELD : BOSS_RED;
 			ui.textAtScaled(shown.phase(), PanelKit.PAD, rowY, PanelKit.SMALL, kindColor);
 			int count = phases.steps() > 0 ? phases.steps() : phases.step();
+			float pills = count * PILL_WIDTH + (count - 1) * PILL_GAP;
+			fit.grow(PanelKit.PAD + ui.widthScaled(shown.phase(), PanelKit.SMALL) + PlainFit.COLUMN_GAP + pills + PanelKit.PAD);
 			float x = right - count * PILL_WIDTH - (count - 1) * PILL_GAP;
 			for (int i = 1; i <= count; i++) {
 				// the odd phases are the shields, the even ones the damage between them
@@ -455,8 +493,9 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 			Draw.setAlpha(before);
 			part("Phase", showPhase, PanelKit.PAD, top, right - PanelKit.PAD, PHASE_ROW + PILL_HEIGHT + 4f);
 		}
-		ui.textAtScaledBold(ui.fit(shown.name(), Math.round((right - stepWidth - 6f - PanelKit.PAD) / BOSS)), PanelKit.PAD, top, BOSS,
+		ui.textAtScaledBold(BoldText.fit(ui, shown.name(), right - stepWidth - 6f - PanelKit.PAD, BOSS, BOSS_RED), PanelKit.PAD, top, BOSS,
 			PanelKit.readable(BOSS_RED));
+		fit.growName(PanelKit.PAD + ui.boldWidthScaled(shown.name(), BOSS), stepWidth);
 		if (!showHealth.get() && !editing) {
 			return;
 		}
@@ -475,6 +514,7 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 			ui.roundedSmooth(PanelKit.PAD, barY, Math.max(HEALTH_BAR, barWidth * fill), HEALTH_BAR, HEALTH_BAR / 2f, color);
 		}
 		float textY = barY + HEALTH_BAR + 3f;
+		float leftWidth = 0f;
 		if (phases.hits()) {
 			int hitsKey = phases.hitsLeft() * 10_000 + phases.hitsTotal();
 			if (hitsKey != hitsOfFor) {
@@ -484,12 +524,15 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 			}
 			ui.textAtScaledBold(hitsLeftText, PanelKit.PAD, textY, PanelKit.SMALL, HudTheme.text());
 			ui.textAtScaled(hitsOf, PanelKit.PAD + ui.boldWidthScaled(hitsLeftText, PanelKit.SMALL), textY, PanelKit.SMALL, HudTheme.secondary());
+			leftWidth = ui.boldWidthScaled(hitsLeftText, PanelKit.SMALL) + ui.widthScaled(hitsOf, PanelKit.SMALL);
 		} else if (shown.health() >= 0) {
 			String now = PanelKit.compact(shown.health());
 			ui.textAtScaledBold(now, PanelKit.PAD, textY, PanelKit.SMALL, HudTheme.text());
 			String of = shown.maxHealth() > 0 ? " / " + PanelKit.compact(shown.maxHealth()) + " health" : " health";
 			ui.textAtScaled(of, PanelKit.PAD + ui.boldWidthScaled(now, PanelKit.SMALL), textY, PanelKit.SMALL, HudTheme.secondary());
+			leftWidth = ui.boldWidthScaled(now, PanelKit.SMALL) + ui.widthScaled(of, PanelKit.SMALL);
 		}
+		needHealthRow(ui, leftWidth, shown.detail());
 		if (!shown.detail().isEmpty()) {
 			ui.textAtScaled(shown.detail(), right - ui.widthScaled(shown.detail(), PanelKit.SMALL), textY, PanelKit.SMALL, HudTheme.secondary());
 		}
@@ -518,7 +561,8 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 		String boss = SkyBlockArea.slayerBoss();
 		ui.textAtScaled("Quest", PanelKit.PAD, top + 1f, PanelKit.META, HudTheme.secondary());
 		float x = PanelKit.PAD + ui.widthScaled("Quest ", PanelKit.META);
-		ui.textAtScaledBold(ui.fit(boss.isEmpty() ? "Slayer quest" : boss, Math.round((cardWidth() - PanelKit.PAD - x) / PanelKit.META)), x, top + 1f,
+		fit.growName(x + ui.boldWidthScaled(boss.isEmpty() ? "Slayer quest" : boss, PanelKit.META), 0f);
+		ui.textAtScaledBold(BoldText.fit(ui, boss.isEmpty() ? "Slayer quest" : boss, panelWidth() - PanelKit.PAD - x, PanelKit.META, BOSS_RED), x, top + 1f,
 			PanelKit.META, PanelKit.readable(BOSS_RED));
 	}
 
@@ -550,10 +594,10 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 		var profit = SkyBlockFeatures.SLAYER_PROFIT;
 		var bucket = profit == null ? null : profit.slayerSession();
 		boolean sampleShown = HudEditor.isOpen() && SlayerBosses.shown() == null;
-		float width = (cardWidth() - 2f * PanelKit.PAD - (count - 1) * TILE_GAP) / count;
-		float x = PanelKit.PAD;
 		boolean editing = HudEditor.isOpen();
-		float before = Draw.alpha();
+		// the texts first: in the Minecraft font a tile is as wide as they are
+		tileWidths.begin(count);
+		int shownTiles = 0;
 		for (Toggle tile : tiles) {
 			if (!tile.get() && !editing) {
 				continue;
@@ -574,11 +618,26 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 				label = "Session";
 				value = sampleShown ? "4.82M" : bucket == null ? NO_DATA : PanelKit.compact(bucket.total(profit.priceMode()));
 			}
+			tileLabels[shownTiles] = label;
+			tileValues[shownTiles++] = value;
+			tileWidths.add(ui, label, value);
+		}
+		fit.grow(2f * PanelKit.PAD + tileWidths.need());
+		float room = panelWidth() - 2f * PanelKit.PAD;
+		float x = PanelKit.PAD;
+		float before = Draw.alpha();
+		int at = 0;
+		for (Toggle tile : tiles) {
+			if (!tile.get() && !editing) {
+				continue;
+			}
+			float width = tileWidths.width(at, room);
 			Draw.setAlpha(before * HudEditor.partAlpha(tile.get()));
-			PanelKit.stat(ui, x, top, width, label, value);
+			PanelKit.stat(ui, x, top, width, tileLabels[at], tileValues[at]);
 			Draw.setAlpha(before);
-			part(label, tile, x, top, width, PanelKit.STAT);
-			x += width + TILE_GAP;
+			part(tileLabels[at], tile, x, top, width, PanelKit.STAT);
+			x += width + StatTiles.GAP;
+			at++;
 		}
 	}
 
@@ -613,13 +672,14 @@ public class SlayerPhaseHudFeature extends AddonPanel {
 	/** The next boss: the quest's progress toward spawning it, in the unit the scoreboard counts it in, or that the boss is up or slain, under a thin line. */
 	private void drawNextBoss(Canvas ui, float top) {
 		SlayerProgress now = questProgress();
-		PanelKit.divider(ui, cardWidth(), top);
+		PanelKit.divider(ui, panelWidth(), top);
 		float y = top + 5f;
 		ui.textAtScaled("Next boss", PanelKit.PAD, y, PanelKit.SMALL, HudTheme.secondary());
 		String text = now.text();
 		float width = ui.widthScaled(text, PanelKit.SMALL);
-		ui.textAtScaled(text, cardWidth() - PanelKit.PAD - width, y, PanelKit.SMALL, HudTheme.secondary());
-		PanelKit.bar(ui, PanelKit.PAD, y + 9f, cardWidth() - 2f * PanelKit.PAD, PanelKit.BAR, now.counting() ? now.share() : 1f, PanelKit.ORANGE);
+		fit.grow(PanelKit.PAD + ui.widthScaled("Next boss", PanelKit.SMALL) + PlainFit.COLUMN_GAP + width + PanelKit.PAD);
+		ui.textAtScaled(text, panelWidth() - PanelKit.PAD - width, y, PanelKit.SMALL, HudTheme.secondary());
+		PanelKit.bar(ui, PanelKit.PAD, y + 9f, panelWidth() - 2f * PanelKit.PAD, PanelKit.BAR, now.counting() ? now.share() : 1f, PanelKit.ORANGE);
 	}
 
 	/** One simple row: the boss with its health and time left, or the quest with its progress. */

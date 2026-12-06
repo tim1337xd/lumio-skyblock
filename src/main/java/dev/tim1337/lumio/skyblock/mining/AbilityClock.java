@@ -79,7 +79,7 @@ final class AbilityClock {
 		log.accept("ready message: 0 s left");
 	}
 
-	/** "This ability is on cooldown for Xs.": the server's own count, higher or lower. */
+	/** "Your Pickaxe ability is on cooldown for Xs." (or the older "This ability ..."): the server's own count, higher or lower. */
 	void onCooldownFor(long now, long seconds) {
 		readyAt = now + seconds * 1000L;
 		totalMillis = Math.max(totalMillis, readyAt - now);

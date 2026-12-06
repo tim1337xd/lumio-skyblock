@@ -18,11 +18,17 @@ final class Cocoons {
 	private static final double LEARN_SHARE = 0.25;
 
 	private static final Pattern CAUGHT = Pattern.compile("CAUGHT! You cocooned an? ([A-Za-z0-9'\\- ]{1,40})!");
+	/** The line when the player's slayer boss was cocooned; the boss has no name in it. */
+	private static final String SLAYER_LINE = "YOU COCOONED YOUR SLAYER BOSS";
+	static final String SLAYER_BOSS = "Slayer boss";
 
 	private double hatchSeconds = FIRST_HATCH_SECONDS;
 
-	/** @return the mob named by a chat line without colors, or null when the line is not about a cocoon */
+	/** @return the mob named by a chat line without colors ({@link #SLAYER_BOSS} for the player's slayer boss), or null when the line is not about a cocoon */
 	static String mobOf(String line) {
+		if (line.contains(SLAYER_LINE)) {
+			return SLAYER_BOSS;
+		}
 		Matcher matcher = CAUGHT.matcher(line);
 		return matcher.find() ? matcher.group(1).strip() : null;
 	}
@@ -31,6 +37,15 @@ final class Cocoons {
 	static boolean beltCanCocoon(String name) {
 		String lower = name.toLowerCase(Locale.ROOT);
 		return lower.contains("the primordial") || lower.contains("blood shot");
+	}
+
+	/**
+	 * @param known whether it is known which belt is worn; the server shows it only in the equipment menu
+	 * @param name  the worn belt's name, "" without one
+	 * @return whether "Only when I can cocoon" shows the labels
+	 */
+	static boolean showsWith(boolean known, String name) {
+		return !known || beltCanCocoon(name);
 	}
 
 	/** @return whether a place is the Rift, where larvae look the same and are no cocoons */

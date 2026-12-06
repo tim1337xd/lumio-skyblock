@@ -1,13 +1,16 @@
+## Code adapted from
+Odin | The terminal solver's kinds, words and color turns, the leap order "Odin", the Teleport Maze, the Wither Dragons' places, etherwarp's rules and target, the dungeon map (which map, its reading) and room reading, the Boulder, Ice Fill, Water Board and Creeper Beams solvers, Simon Says' skip, Arrow Align, the run splits' phases and Thorn's lanterns (BSD-3-Clause, Copyright (c) 2025, odtheking).
+SBO | Diana: the exact fit of the spade's trail, the warp decision, the dust arrow after a dig, the loot share's damage count and the Hub island's outline; changed from Kotlin to Java (Apache-2.0, bundled with its license file).
+SkyHanni | The Tarantula's egg sacs, item protection's menu titles and shop check, the Gummy Polar Bear warning and the End dragons' weight (LGPL-2.1, used under GPL-3.0 as its section 3 allows; bundled with its license file).
 ## Data and formats
-Odin | Its room data, quiz answers, puzzle solutions, Arrow Align layouts and three skull textures, used under its license (BSD-3-Clause); its dungeon waypoint format and its party texts for Mimic, Prince and Bat.
-NoammAddons | The skull textures of the Watcher and his blood mobs (data, CC0).
-NoammAddons and Odin | The rules for where an etherwarp lands.
-Skyblocker | Two measured values of the Pickobulus throw.
-SkyHanni-REPO | Its list of sea creatures (data, MIT).
+Odin | Its dungeon room data, quiz answers, puzzle solutions, Arrow Align layouts and three skull textures (BSD-3-Clause); with NoammAddons, the etherwarp rules and the Wither Dragons' places; lists in its order: the blood camp's landing values, the Watcher's greetings, the Livid names; its waypoint format and party texts.
+NoammAddons | The skull textures of the Watcher and his blood mobs (CC0); with Odin, the etherwarp rules and the Wither Dragons' places.
+SkyHanni-REPO | Its sea creatures, the Sphinx's questions and the corpse spots of the Glacite Mineshafts (data, MIT).
+SBO | The outline of the Hub's main island, where Diana's burrows lie, and the color order of the Diana loot panel, as its loot list (data, Apache-2.0, bundled with its license file).
+NotEnoughUpdates repository | Downloaded while playing: every item and its recipes, pets' heads, sacks, enchant levels and the Abiphone contacts.
 SkyHanni | Its corpse sharing format is read and written, its party message of a rare catch is read.
 ## Parts and services
 Hypixel API | Bazaar prices, items and the mayor.
 SkyCofl (sky.coflnet.com) | Auction prices: lowest BIN, median and volume of every auction item.
-NotEnoughUpdates repository | Every item and its recipes, pets' heads, sacks, enchant levels and the Abiphone contacts.
 ## Thanks
 The SkyBlock modding community | Their mods showed what players need.

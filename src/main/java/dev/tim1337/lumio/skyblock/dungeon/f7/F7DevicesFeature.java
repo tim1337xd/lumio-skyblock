@@ -1,9 +1,37 @@
+/*
+ * Arrow Align's frame index, colors and the start-click limit are adapted from Odin (https://github.com/odtheking/Odin),
+ * src/main/kotlin/com/odtheking/odin/: features/impl/boss/ArrowAlign.kt, features/impl/boss/SimonSays.kt (settings).
+ *
+ * Copyright (c) 2025, odtheking
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+ * conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * (The BSD 3-Clause License, also in this jar as assets/lumio-skyblock/skyblock/dungeon/LICENSE-odin.txt.) The rest of this file is
+ * Lumio: Hypixel SkyBlock's own, under the GNU General Public License, version 3.
+ */
 package dev.tim1337.lumio.skyblock.dungeon.f7;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -146,6 +174,11 @@ public class F7DevicesFeature extends AddonFeature {
 	/** Starts with the add-on: the key that lets every click through while held, and the player's own clicks on the devices. */
 	public void register() {
 		addKey(WrongClickKey.key(), KeyPlace.WORLD);
+		// no click is held back once the marks that show the right one are gone
+		FeatureGuard.of(id()).wholly().letGo(() -> {
+			inGoldor = false;
+			marks.clear();
+		});
 		// a client-side FAIL ends the click before anything is sent; PASS leaves it to the game as it was
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> level.isClientSide() && blocksUse(level.getBlockState(hit.getBlockPos()), hit.getBlockPos())
 			? InteractionResult.FAIL : InteractionResult.PASS);

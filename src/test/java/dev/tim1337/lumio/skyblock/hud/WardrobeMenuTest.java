@@ -64,8 +64,15 @@ class WardrobeMenuTest {
 
 	@Test
 	void summarizesTheHeader() {
-		assertEquals("8 of 18 slots used · slot 1 worn", WardrobeMenu.summary(new int[]{8, 0}, new int[]{0, 0}, 1));
-		assertEquals("3 of 18 slots used · nothing worn", WardrobeMenu.summary(new int[]{3, -1}, new int[]{0, 0}, 0), "a page not seen counts as empty");
-		assertEquals("2 of 5 slots used · slot 2 worn", WardrobeMenu.summary(new int[]{2}, new int[]{4}, 2), "locked slots are not yours");
+		assertEquals("8 of 18 slots used · slot 1 worn", WardrobeMenu.summary(new int[]{8, 0}, 1));
+		assertEquals("3 of 18 slots used · nothing worn", WardrobeMenu.summary(new int[]{3, -1}, 0), "a page not seen counts as empty");
+		assertEquals("22 of 27 slots used · slot 1 worn", WardrobeMenu.summary(new int[]{8, 9, 5}, 1), "of all slots, the locked ones too, as the mockup counts");
+	}
+
+	@Test
+	void countsAPageInItsHead() {
+		assertEquals("9 slots", WardrobeMenu.pageCount(9, 0));
+		assertEquals("5 slots · 4 locked", WardrobeMenu.pageCount(5, 4));
+		assertEquals("1 slot · 8 locked", WardrobeMenu.pageCount(1, 8));
 	}
 }

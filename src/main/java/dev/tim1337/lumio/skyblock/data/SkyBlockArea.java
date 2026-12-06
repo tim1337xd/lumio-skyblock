@@ -1,7 +1,11 @@
 package dev.tim1337.lumio.skyblock.data;
 
+import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ScoreLines;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -15,8 +19,10 @@ import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,6 +41,8 @@ public final class SkyBlockArea {
 	}
 
 	private static long readAt;
+	/** The world the lines were read in. */
+	private static Object readLevel;
 	private static List<String> sidebar = List.of();
 	private static List<String> tab = List.of();
 	private static String zone = "";
@@ -54,11 +62,17 @@ public final class SkyBlockArea {
 
 	private static void refresh() {
 		long now = System.currentTimeMillis();
-		if (now - readAt < 1000) {
+		Minecraft client = Minecraft.getInstance();
+		// without a game (in a unit test) what was read last stands
+		if (client == null) {
+			return;
+		}
+		// read again at once in a new world: the lines kept from the world before must not stand for this one (2026-11-29, the shaft left)
+		if (now - readAt < 1000 && client.level == readLevel) {
 			return;
 		}
 		readAt = now;
-		Minecraft client = Minecraft.getInstance();
+		readLevel = client.level;
 		if (client.level == null) {
 			sidebar = List.of();
 			tab = List.of();
@@ -67,12 +81,17 @@ public final class SkyBlockArea {
 			purse = -1;
 			slayerQuest = false;
 			bossSlain = false;
+			bossUp = false;
 			commissions = List.of();
 			return;
 		}
-		readSidebar(client);
-		readTab(client);
+		// asked by nearly every feature, in their own ticks: a line that cannot be read must not switch off whoever asked first
+		SIDEBAR_READER.onEndTick(client);
+		TAB_READER.onEndTick(client);
 	}
+
+	private static final ClientTickEvents.EndTick SIDEBAR_READER = FeatureGuard.shared("scoreboard reader").tick(SkyBlockArea::readSidebar);
+	private static final ClientTickEvents.EndTick TAB_READER = FeatureGuard.shared("tab list reader").tick(SkyBlockArea::readTab);
 
 	/**
 	 * @return a scoreboard line as plain text: without colors and invisible characters (the server puts invisible characters and emoji into its lines,
@@ -158,6 +177,11 @@ public final class SkyBlockArea {
 			}
 		} catch (RuntimeException ignored) {
 		}
+		readLines(lines, rawZone);
+	}
+
+	/** Takes over the sidebar's plain lines, and the location told from its raw line (or empty). */
+	static void readLines(List<String> lines, String rawZone) {
 		sidebar = lines;
 		String foundZone = rawZone;
 		long foundPurse = -1;
@@ -196,6 +220,10 @@ public final class SkyBlockArea {
 			if (line.contains("Boss slain!")) {
 				slain = true;
 			}
+		}
+		// an empty sidebar (a server change) says nothing about the quest; lines without one say it is over, also without "Boss slain!"
+		if (!quest && !lines.isEmpty()) {
+			bossUp = false;
 		}
 		zone = foundZone;
 		purse = foundPurse;
@@ -253,6 +281,9 @@ public final class SkyBlockArea {
 				}
 			}
 		}
+		if (!foundIsland.equals(island)) {
+			noteUnknown(foundIsland);
+		}
 		island = foundIsland;
 		commissions = found;
 	}
@@ -273,6 +304,20 @@ public final class SkyBlockArea {
 	public static String zone() {
 		refresh();
 		return zone;
+	}
+
+	/** The island names not known to {@link SkyBlockIsland} that were already written to the debug log, so each name is told once. */
+	private static final Set<String> UNKNOWN_TOLD = new HashSet<>();
+	private static final int MOST_UNKNOWN_TOLD = 64;
+
+	/**
+	 * Tells the debug log once about an island name no place knows (2026-11-30: Galatea's first island became "Moonglade Marsh" and nothing said
+	 * so). Groups for "Everywhere" or "This server" do not depend on it; a group for one island does not show until the name is known.
+	 */
+	private static void noteUnknown(String name) {
+		if (DebugHooks.ACTIVE && !name.isEmpty() && SkyBlockIsland.ofArea(name) == null && UNKNOWN_TOLD.size() < MOST_UNKNOWN_TOLD && UNKNOWN_TOLD.add(name)) {
+			DebugHooks.log(dev.tim1337.lumio.skyblock.SkyBlockDebug.TAB, "Island name not known to any place: \"{}\" (the player list's Area line)", name);
+		}
 	}
 
 	/** @return the island as the player list shows it after "Area:": "Dwarven Mines" */
@@ -362,19 +407,33 @@ public final class SkyBlockArea {
 		}
 		placesIsland = island;
 		placesZone = zone;
-		mines = matches(island, "dwarven mines", "crystal hollows", "mineshaft", "deep caverns", "gold mine", "glacite")
-			|| matches(zone, "dwarven", "crystal hollows", "mineshaft", "glacite", "mithril", "royal mines", "lava springs", "cliffside veins", "rampart", "upper mines",
-			"goblin", "jungle", "magma fields", "precursor", "khazad", "forge", "gold mine", "deep caverns", "gunpowder", "lapis", "pigmen", "slimehill", "diamond reserve", "obsidian sanctuary");
+		mines = mines(island, zone);
 		dwarvenMines = matches(island, "dwarven mines", "mineshaft", "glacite") || matches(zone, "dwarven", "glacite", "royal mines", "lava springs", "cliffside veins",
 			"rampart", "upper mines", "goblin burrows", "forge", "mineshaft", "fossil research", "great glacite lake");
 		garden = matches(island, "garden") || matches(zone, "garden", "plot");
 		mineshaft = matches(island, "mineshaft") || matches(zone, "mineshaft");
 	}
 
-	/** @return whether the player is on a mining island: Dwarven Mines, Crystal Hollows, a mineshaft, Deep Caverns or Gold Mine */
+	/** @return whether a place is in the mines: by the island where it is known, else by the names of the place (see {@link SkyBlockIsland#isMining}) */
+	public static boolean mines(String island, String zone) {
+		return SkyBlockIsland.isMining(island, namedLikeMines(island, zone));
+	}
+
+	private static boolean namedLikeMines(String island, String zone) {
+		return matches(island, "dwarven mines", "crystal hollows", "mineshaft", "deep caverns", "gold mine", "glacite")
+			|| matches(zone, "dwarven", "crystal hollows", "mineshaft", "glacite", "mithril", "royal mines", "lava springs", "cliffside veins", "rampart", "upper mines",
+			"goblin", "jungle", "magma fields", "precursor", "khazad", "forge", "gold mine", "deep caverns", "gunpowder", "lapis", "pigmen", "slimehill", "diamond reserve", "obsidian sanctuary");
+	}
+
+	/** @return whether the player is on a mining island: Dwarven Mines, Crystal Hollows, a mineshaft, Deep Caverns or Gold Mine; a zone of another island never counts */
 	public static boolean inMines() {
 		places();
 		return mines;
+	}
+
+	/** @return the same as {@link #inMines} */
+	public static boolean onMiningIsland() {
+		return inMines();
 	}
 
 	/** @return whether the player is in the Dwarven Mines or the Glacite Tunnels, where commissions are */

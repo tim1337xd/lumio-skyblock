@@ -3,8 +3,9 @@ package dev.tim1337.lumio.skyblock.dungeon;
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.ui.SettingRows;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
-import dev.tim1337.lumio.api.setting.InfoLine;
 import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
 
@@ -27,18 +28,12 @@ public class DungeonAnnouncementsFeature extends AddonFeature {
 	private final Toggle score270 = add(make().toggle("score_270", Component.literal("270 score"), true), "Your texts");
 	private final TextInput text270 = add(make().text("text_270", Component.literal("270 text"), "", false), "Your texts",
 		"{score} {time} {floor}");
-	private final InfoLine preview270 = add(make().info("preview_270", Component.literal("Sends"), () -> fill270(271, "6m 42s", "F7")), "Your texts");
 	private final Toggle score300 = add(make().toggle("score_300", Component.literal("300 score"), true), "Your texts");
 	private final TextInput text300 = add(make().text("text_300", Component.literal("300 text"), "", false), "Your texts",
 		"{score} {time} {floor}");
-	private final InfoLine preview300 = add(make().info("preview_300", Component.literal("Sends"), () -> fill300(301, "7m 05s", "F7")), "Your texts");
 	private final Toggle leap = add(make().toggle("leap", Component.literal("Leap"), true), "Your texts");
 	private final TextInput textLeap = add(make().text("text_leap", Component.literal("Leap text"), "", false), "Your texts",
 		"{name} {class} {room}");
-	private final InfoLine previewLeap = add(make().info("preview_leap", Component.literal("Sends"), () -> fillLeap("Kiwi", "Mage", "Bear room")),
-		"Your texts");
-	private final InfoLine timing = add(make().info("timing", Component.literal("Timing"), () -> "Sent right away. If several come at once, they go out 1-2 s apart."),
-		"Sending");
 
 	private final AnnouncementQueue queue = new AnnouncementQueue(System::currentTimeMillis,
 		span -> ThreadLocalRandom.current().nextLong(span + 1), AnnouncementQueue.SHARED_GAP);
@@ -48,21 +43,18 @@ public class DungeonAnnouncementsFeature extends AddonFeature {
 			true);
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("bubble");
-		// what an empty text sends, on hover of its name
-		text270.setTooltip("Empty is \"" + AnnouncementQueue.DEFAULT_270 + "\".");
-		text300.setTooltip("Empty is \"" + AnnouncementQueue.DEFAULT_300 + "\".");
-		textLeap.setTooltip("Empty is \"" + AnnouncementQueue.DEFAULT_LEAP + "\".");
+		// what an empty text sends, in gray in the empty field
+		SettingRows.whenEmpty(text270, () -> fill270(271, "6m 42s", "F7"));
+		SettingRows.whenEmpty(text300, () -> fill300(301, "7m 05s", "F7"));
+		SettingRows.whenEmpty(textLeap, () -> fillLeap("Kiwi", "Mage", "Bear room"));
 		summary("Party chat, once per run");
 		text270.visibleWhen(score270::get);
-		preview270.visibleWhen(score270::get);
 		text300.visibleWhen(score300::get);
-		preview300.visibleWhen(score300::get);
 		textLeap.visibleWhen(leap::get);
-		previewLeap.visibleWhen(leap::get);
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void mimicKilled() {

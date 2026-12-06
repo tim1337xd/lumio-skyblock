@@ -172,19 +172,26 @@ public final class WardrobeMenu {
 	}
 
 	/**
-	 * @param used    the used sets per page seen so far, -1 for a page not seen yet
-	 * @param locked  the locked sets per page seen so far
+	 * @param used     the used sets per page seen so far, -1 for a page not seen yet
 	 * @param equipped the number of the worn set, or 0
-	 * @return the header's second line, as "8 of 18 slots used · slot 1 worn"
+	 * @return the header's second line, as "22 of 27 slots used · slot 1 worn": of all the slots of all pages, the locked ones too (the mockup's count)
 	 */
-	public static String summary(int[] used, int[] locked, int equipped) {
+	public static String summary(int[] used, int equipped) {
 		int usedSum = 0;
-		int total = used.length * SETS;
-		for (int page = 0; page < used.length; page++) {
-			usedSum += Math.max(0, used[page]);
-			total -= locked[page];
+		for (int sets : used) {
+			usedSum += Math.max(0, sets);
 		}
-		String text = usedSum + " of " + total + " slots used";
+		String text = usedSum + " of " + used.length * SETS + " slots used";
 		return equipped > 0 ? text + " · slot " + equipped + " worn" : text + " · nothing worn";
+	}
+
+	/**
+	 * @param open   the slots of a page that are not locked
+	 * @param locked its locked slots
+	 * @return a page's count on the right of its head, as "9 slots" or "5 slots · 4 locked"
+	 */
+	public static String pageCount(int open, int locked) {
+		String text = open == 1 ? "1 slot" : open + " slots";
+		return locked > 0 ? text + " · " + locked + " locked" : text;
 	}
 }

@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -92,6 +93,7 @@ public final class SkyBlockPrices {
 			{"SEEDS", "Wheat Seeds"}, {"SUGAR_CANE", "Sugar Cane"}, {"ENCHANTED_CARROT_ON_A_STICK", "Enchanted Carrot on a Stick"},
 			{"GLOWSTONE_DUST", "Glowstone Dust"}, {"QUARTZ", "Nether Quartz"}, {"IRON_INGOT", "Iron Ingot"}, {"GOLD_INGOT", "Gold Ingot"},
 			{"ENCHANTED_GLOWSTONE_DUST", "Enchanted Glowstone Dust"}, {"HARD_STONE", "Hard Stone"}, {"UMBER", "Umber"}, {"TUNGSTEN", "Tungsten"}, {"GLACITE", "Glacite"},
+			{"DOUBLE_PLANT", "Sunflower"},
 		};
 		for (String[] pair : names) {
 			SPECIAL_NAMES.put(pair[0], pair[1]);
@@ -215,11 +217,16 @@ public final class SkyBlockPrices {
 	}
 
 	private static JsonElement fetch(String url, String body) throws Exception {
-		HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
-		connection.setConnectTimeout(8000);
-		connection.setReadTimeout(20000);
-		connection.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
-		connection.setRequestProperty("Accept-Encoding", "gzip");
+		URI address = URI.create(url);
+		HttpURLConnection connection;
+		if (body == null) {
+			// a redirect is followed only on the request's own host: it never leads to an address that is not approved
+			connection = HostRedirects.get(address, Set.of(address.getHost()), SkyBlockPrices::setUp);
+		} else {
+			connection = (HttpURLConnection) address.toURL().openConnection();
+			connection.setInstanceFollowRedirects(false);
+			setUp(connection);
+		}
 		try {
 			if (body != null) {
 				byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -249,6 +256,13 @@ public final class SkyBlockPrices {
 		} finally {
 			connection.disconnect();
 		}
+	}
+
+	private static void setUp(HttpURLConnection connection) {
+		connection.setConnectTimeout(8000);
+		connection.setReadTimeout(20000);
+		connection.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
+		connection.setRequestProperty("Accept-Encoding", "gzip");
 	}
 
 	private static void fetchBazaar() throws Exception {
@@ -375,6 +389,19 @@ public final class SkyBlockPrices {
 		return buy > 0d ? buy : listedLowest(id);
 	}
 
+	/**
+	 * @return what one costs right now as far as the prices already here say, asking nobody: to buy from the bazaar, else the lowest BIN SkyCofl
+	 *         already gave for this item alone, else the lowest BIN list's; 0 if none knows
+	 */
+	public static double knownPrice(String id) {
+		double buy = bazaarBuy(id);
+		if (buy > 0d) {
+			return buy;
+		}
+		double exact = AuctionPrices.known(id).lowest();
+		return exact > 0d ? exact : listedLowest(id);
+	}
+
 	/** @return how many were bought and sold on the bazaar in the last week, or 0 */
 	public static double bazaarVolumeWeek(String id) {
 		Double volume = id == null ? null : BAZAAR_WEEK.get(id);
@@ -494,8 +521,13 @@ public final class SkyBlockPrices {
 		if (header == null) {
 			return DEFAULT_PAUSE_MILLIS;
 		}
+		String seconds = header.strip();
+		if (seconds.length() > 6 && seconds.chars().allMatch(Character::isDigit)) {
+			// more seconds than fit in the most pause, however many digits: the most
+			return MOST_PAUSE_MILLIS;
+		}
 		try {
-			return Math.clamp(Long.parseLong(header.strip()) * 1000L, 1000L, MOST_PAUSE_MILLIS);
+			return Math.clamp(Long.parseLong(seconds) * 1000L, 1000L, MOST_PAUSE_MILLIS);
 		} catch (NumberFormatException e) {
 			return DEFAULT_PAUSE_MILLIS;
 		}
@@ -572,7 +604,7 @@ public final class SkyBlockPrices {
 
 	/** @return an item name without color codes, stars and reforges, as found on inventory items */
 	public static String clean(String name) {
-		String text = NOT_NAME.matcher(TextColors.noColors(name)).replaceAll("").strip();
+		String text = NOT_NAME.matcher(TextColors.noColors(OutsideText.cut(name, OutsideText.MOST_NAME))).replaceAll("").strip();
 		// the symbol in front of a gemstone ("☘ Flawed Peridot Gemstone") is not part of its name
 		return SIGN_IN_FRONT.matcher(text).replaceAll("").strip();
 	}

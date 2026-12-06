@@ -133,7 +133,7 @@ public class CustomScoreboardFeature extends AddonFeature {
 			follow = null;
 		// the location is recognized by its leading symbol (now a pin), which the plain text no longer contains
 			String raw = line.getString();
-			String part = SkyBlockArea.isLocationRaw(raw) ? "location" : partOf(text);
+			String part = SkyBlockArea.isLocationRaw(raw) ? "location" : partOf(text, SkyBlockArea.zone());
 			if (part.equals("location")) {
 				logLocation(line, raw);
 			}
@@ -146,9 +146,11 @@ public class CustomScoreboardFeature extends AddonFeature {
 			}
 			sorted.computeIfAbsent(part, key -> new ArrayList<>()).add(line);
 		}
-		List<Component> powder = powder();
+		// the powders from the player list, and of the sidebar's powder lines only a kind the list does not have: each powder once (2026-11-30, the
+		// sidebar's "᠅ Gemstone" stood a second time under Other lines)
+		List<Component> powder = SkyBlockArea.inMines() ? powder(SkyBlockArea.tab()) : List.of();
 		if (!powder.isEmpty()) {
-			sorted.put("powder", powder);
+			sorted.put("powder", mergedPowder(powder, sorted.getOrDefault("powder", List.of())));
 		}
 
 		// parts from the player list (the profile widget), and the mayor, which is fetched from the Hypixel API
@@ -184,21 +186,48 @@ public class CustomScoreboardFeature extends AddonFeature {
 			}
 			out.addAll(lines);
 		}
+		if (DebugHooks.ACTIVE) {
+			lastSidebar = sidebar;
+			lastLines = out;
+		}
 		return out;
 	}
 
-	/** Under the debug switch, once per change: what the location's line is really made of, for when its symbol is not found. */
+	/** The server's lines and the lines built from them, last time, kept only while debug listens: for the scoreboard recorder. */
+	private volatile List<Component> lastSidebar = List.of();
+	private volatile List<Component> lastLines = List.of();
+
+	/** @return for the debug view: the server's lines as sent, then the lines this scoreboard shows, each with its color codes */
+	public List<String> debugLines() {
+		List<String> out = new ArrayList<>();
+		out.add("sidebar:");
+		lastSidebar.forEach(line -> out.add("  " + line.getString()));
+		out.add("shown:");
+		lastLines.forEach(line -> out.add("  " + line.getString()));
+		return out;
+	}
+
+	/**
+	 * Under the debug switch, once per line text: what the location's line is really made of, for when its symbol is not found. Once per text, not per
+	 * change (2026-12-01: two lines that took turns filled the debug log in under an hour), at most {@link #MOST_LOCATIONS_LOGGED} texts a game.
+	 */
 	private void logLocation(Component line, String raw) {
-		if (DebugHooks.ACTIVE && !raw.equals(loggedLocation)) {
-			loggedLocation = raw;
+		if (DebugHooks.ACTIVE && loggedLocations.size() < MOST_LOCATIONS_LOGGED && loggedLocations.add(raw)) {
 			DebugHooks.log(SkyBlockDebug.PANELS, "Location line, symbol at {}: {}", ScoreLines.locationStart(raw), ScoreLines.describe(line));
 		}
 	}
 
-	private String loggedLocation = "";
+	private static final int MOST_LOCATIONS_LOGGED = 64;
+	private final java.util.Set<String> loggedLocations = new java.util.HashSet<>();
 
-	/** @return the part a server line belongs to */
-	private static String partOf(String text) {
+	/**
+	 * @param text a server line, plain
+	 * @param zone the zone the scoreboard names, or ""
+	 * @return the part the line belongs to. A line is told by its label after any leading symbols and padding ("᠅ Gemstone: 26,242,321" is
+	 *         Gemstone): also the lines of what this scoreboard builds itself from the player list (powders, bank, interest, profile, level), so a
+	 *         sidebar line of the same value stands under its part and is shown once, never a second time under Other lines (2026-11-30)
+	 */
+	static String partOf(String text, String zone) {
 		if (SERVER.matcher(text).find()) {
 			return "server";
 		}
@@ -212,41 +241,56 @@ public class CustomScoreboardFeature extends AddonFeature {
 			return "location";
 		}
 		// the zone is already known from the scoreboard (the mod's area detection uses it): the line containing its name is the location, whatever precedes it
-		String zone = SkyBlockArea.zone();
 		if (zone.length() >= 3 && text.length() <= zone.length() + 8 && text.contains(zone)) {
 			return "location";
 		}
-		if (text.startsWith("Cold:") || text.contains("Cold:") && text.indexOf("Cold:") <= 4) {
-			return "cold";
+		String label = labelOf(text);
+		for (String[] rule : LABELS) {
+			if (label.startsWith(rule[0])) {
+				return rule[1];
+			}
 		}
-		if (text.startsWith("Purse:") || text.startsWith("Piggy:")) {
-			return "purse";
-		}
-		if (text.startsWith("Bits:")) {
-			return "bits";
-		}
-		if (text.startsWith("Motes:")) {
-			return "motes";
-		}
-		if (text.startsWith("Copper:") || text.startsWith("Sowdust:")) {
-			return "copper";
-		}
-		if (text.startsWith("Heat:")) {
-			return "heat";
-		}
-		if (text.startsWith("North Stars:")) {
-			return "north_stars";
-		}
-		if (text.startsWith("Slayer Quest")) {
-			return "slayer";
-		}
-		if (text.startsWith("Objective")) {
-			return "objective";
+		if (powderKind(label) != null) {
+			return "powder";
 		}
 		if (text.contains("hypixel.net")) {
 			return "footer";
 		}
 		return "other";
+	}
+
+	/** The labels a line starts with, after its symbols, and the part they make it. */
+	private static final String[][] LABELS = {
+		{"Cold:", "cold"}, {"Purse:", "purse"}, {"Piggy:", "purse"}, {"Bits:", "bits"}, {"Motes:", "motes"}, {"Copper:", "copper"},
+		{"Sowdust:", "copper"}, {"Heat:", "heat"}, {"North Stars:", "north_stars"}, {"Bank:", "bank"}, {"Interest:", "interest"},
+		{"Profile:", "profile"}, {"SB Level:", "level"}, {"Slayer Quest", "slayer"}, {"Objective", "objective"}};
+
+	/** @return a plain line from its first letter or digit on: the symbols and padding before it are left out ("᠅ Gemstone: 1" is "Gemstone: 1") */
+	static String labelOf(String text) {
+		int at = 0;
+		while (at < text.length() && !Character.isLetterOrDigit(text.codePointAt(at))) {
+			at += Character.charCount(text.codePointAt(at));
+		}
+		return text.substring(at);
+	}
+
+	/** The powders, as the player list and the sidebar name them. */
+	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
+
+	/** @return the powder a label names ("Gemstone: 26,242,321", "Gemstone Powder: 26.2M", "Gemstone 26.2M"), or null */
+	static String powderKind(String label) {
+		for (String kind : POWDERS) {
+			if (label.startsWith(kind)) {
+				String rest = label.substring(kind.length());
+				if (rest.startsWith(" Powder")) {
+					rest = rest.substring(" Powder".length());
+				}
+				if (rest.startsWith(":") || rest.startsWith(" ") && !rest.isBlank() && Character.isDigit(rest.strip().charAt(0))) {
+					return kind;
+				}
+			}
+		}
+		return null;
 	}
 
 	/** Adds a player list line starting with the prefix ("Bank: 12.3M"), shown with its own label in a color, when present. */
@@ -263,21 +307,34 @@ public class CustomScoreboardFeature extends AddonFeature {
 	}
 
 	/** @return the mining powders from the player list widget, as lines in their colors */
-	private static List<Component> powder() {
-		if (!SkyBlockArea.inMines()) {
-			return List.of();
-		}
+	static List<Component> powder(List<String> tab) {
 		Map<String, String> found = new LinkedHashMap<>();
-		for (String line : SkyBlockArea.tab()) {
-			for (String kind : new String[]{"Mithril", "Gemstone", "Glacite"}) {
-				if (line.startsWith(kind + ":") && !found.containsKey(kind)) {
-					found.put(kind, line.substring(kind.length() + 1).strip());
+		for (String line : tab) {
+			String label = labelOf(line.strip());
+			for (String kind : POWDERS) {
+				if (label.startsWith(kind + ":") && !found.containsKey(kind)) {
+					found.put(kind, label.substring(kind.length() + 1).strip());
 				}
 			}
 		}
 		List<Component> out = new ArrayList<>();
 		Map<String, String> colors = Map.of("Mithril", "§2", "Gemstone", "§d", "Glacite", "§b");
 		found.forEach((kind, value) -> out.add(Component.literal("§f" + kind + ": " + colors.get(kind) + value)));
+		return out;
+	}
+
+	/** @return the powders of the player list, then each of the sidebar's powder lines of a kind the list does not have */
+	static List<Component> mergedPowder(List<Component> own, List<Component> sidebar) {
+		List<String> kinds = new ArrayList<>();
+		for (Component line : own) {
+			kinds.add(powderKind(labelOf(plain(line))));
+		}
+		List<Component> out = new ArrayList<>(own);
+		for (Component line : sidebar) {
+			if (!kinds.contains(powderKind(labelOf(plain(line))))) {
+				out.add(line);
+			}
+		}
 		return out;
 	}
 }

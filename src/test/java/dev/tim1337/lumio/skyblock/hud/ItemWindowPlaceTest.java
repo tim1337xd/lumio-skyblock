@@ -14,7 +14,7 @@ class ItemWindowPlaceTest {
 	private static final int WIDTH = ItemListLayout.DETAIL_WIDTH;
 	private static final int HEIGHT = ItemListLayout.DETAIL_HEIGHT;
 	private static final int LEAST_WIDTH = ItemListLayout.DETAIL_LEAST_WIDTH;
-	private static final int LEAST_HEIGHT = ItemListLayout.DETAIL_LEAST_HEIGHT;
+	private static final int LEAST_HEIGHT = ItemDetailView.leastHeight();
 
 	private static int[] centered(int screenWidth, int screenHeight, int width, int height) {
 		return new int[]{(screenWidth - width) / 2, (screenHeight - height) / 2, width, height};

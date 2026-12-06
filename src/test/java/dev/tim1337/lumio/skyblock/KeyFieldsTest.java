@@ -25,7 +25,8 @@ class KeyFieldsTest {
 		"WrongClickKey.java", List.of("TerminalSolverFeature.java", "F7DevicesFeature.java"));
 
 	private static boolean lists(String source) {
-		return source.contains("addKey(") || source.contains("addMenuKey(");
+		// or beside the button that does the same
+		return source.contains("addKey(") || source.contains("addMenuKey(") || source.contains("overviewButton.key(");
 	}
 
 	@Test

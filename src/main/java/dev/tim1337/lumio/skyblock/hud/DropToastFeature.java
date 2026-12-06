@@ -25,6 +25,8 @@ public class DropToastFeature extends AddonFeature {
 	private static final float MOST_COINS = 100_000_000f;
 	private static final float DEFAULT_COINS = 1_000_000f;
 	private static final float[] SNAP_COINS = {500_000f, 1_000_000f, 5_000_000f, 10_000_000f, 50_000_000f};
+	/** How long a drop's title shows. */
+	private static final long TITLE_MILLIS = 1500L;
 	private static final String SHOW_FROM_KEY = "show_from";
 
 	private final Slider showFrom = add(make().slider(SHOW_FROM_KEY, Component.literal("Show from"), DEFAULT_COINS, LEAST_COINS, MOST_COINS, 0)
@@ -34,17 +36,19 @@ public class DropToastFeature extends AddonFeature {
 	private final MultiToggle showAsSetting = add(showAs.setting(), "Drops");
 	private final Slider titleFrom = add(make().slider("title_from", Component.literal("Title from"), DEFAULT_COINS, LEAST_COINS, MOST_COINS, 0)
 		.logarithmic().snapTo(SNAP_COINS).coins(), "Drops", "Cheaper drops: pop-up or chat only");
-	private final Slider titleSeconds = add(make().slider("title_seconds", Component.literal("Duration"), 1.5f, 1f, 5f, 1).unit(" s"), "Drops");
 	private final Toggle sound = add(make().toggle("sound", Component.literal("Sound"), true), "Sound");
 	private final Slider volume = add(make().slider("volume", Component.literal("Volume"), 0.6f, 0.05f, 1f, 2).percent(), "Sound");
+	/**
+	 * The rare Diana drops' title (2026-11-28 to 2026-12-01 a switch here): kept as saved, unshown (read once, by the Diana settings' step); the alerts
+	 * of Diana › Rare mobs have it now, and the Misc page ends with a link to them.
+	 */
+	private final Toggle dianaTitles = add(make().toggle("diana_titles", Component.literal("Rare Diana drops"), false), "Diana");
 
 	{
 		volume.under(sound);
+		dianaTitles.visibleWhen(() -> false);
 		titleFrom.visibleWhen(showAs::title);
-		titleSeconds.visibleWhen(showAs::title);
 	}
-
-	private static final float MILLIS_PER_SECOND = 1000f;
 
 	/** @return how a drop of this value shows: a title only from "Title from", and never nowhere */
 	public ShowAs.Chosen display(double value) {
@@ -53,7 +57,7 @@ public class DropToastFeature extends AddonFeature {
 
 	/** @return how long a drop's title shows */
 	public long titleMillis() {
-		return Math.round(titleSeconds.get() * MILLIS_PER_SECOND);
+		return TITLE_MILLIS;
 	}
 
 	/** @return the line under a drop's title: its value, then what the pop-up says under the name (the magic find) */
@@ -64,7 +68,7 @@ public class DropToastFeature extends AddonFeature {
 	public DropToastFeature() {
 		super("drop_toasts", "Drop alerts", "A note when you get a valuable drop.", true);
 		pageGroup("Helpers");
-		searchWords("toast toasts drop toasts");
+		searchWords("toast toasts drop toasts rare diana drops");
 		iconRgb(SystemColors.PURPLE_RGB);
 		iconName("gem");
 		summary("A note when you get a valuable drop");

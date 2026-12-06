@@ -2,6 +2,7 @@ package dev.tim1337.lumio.skyblock.dungeon;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
+import dev.tim1337.lumio.api.experimental.ui.ResetNumbers;
 import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
@@ -14,7 +15,6 @@ import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
 import dev.tim1337.lumio.api.experimental.util.ServerTicks;
 import dev.tim1337.lumio.api.feature.AddonPanel;
-import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
@@ -22,6 +22,7 @@ import dev.tim1337.lumio.skyblock.dungeon.f7.BossInfoSplit;
 import dev.tim1337.lumio.skyblock.dungeon.f7.F7Progress;
 import dev.tim1337.lumio.skyblock.dungeon.f7.F7State;
 import dev.tim1337.lumio.skyblock.chat.AfterBlock;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 
@@ -82,7 +83,6 @@ public class DungeonSplitsFeature extends AddonPanel {
 	/** The widest time and difference a row shows, for the widths of their columns. */
 	private static final String CLOCK_TEMPLATE = "00:00.00";
 	private static final String DELTA_TEMPLATE = "+00.0";
-	private static final float COLUMN_GAP = 8f;
 	private static final long MILLIS_PER_TICK = SplitBests.MILLIS_PER_TICK;
 	/** How light the "now" mark of the current split is, and how the debug log groups a split's lines (once per this many ticks). */
 	private static final float NOW_OPACITY = 0.85f;
@@ -97,25 +97,30 @@ public class DungeonSplitsFeature extends AddonPanel {
 
 	private final Choice<Show> show = add(make().choice("show", Component.literal("Show"), Show.TIME_TICKS, value -> Component.literal(value.label)), "General");
 	private final Choice<Compare> compare = add(make().choice("compare", Component.literal("Compare"), Compare.BEST,
-		value -> Component.literal(value.label)), "General", "Against your best or last run");
-	private final Choice<CompareWith> compareWith = add(make().choice("compare_with", Component.literal("Compare with"), CompareWith.REAL,
-		value -> Component.literal(value.label), Choice.Style.SEGMENTED), "General", "The same for every row and the total");
-	private final Action resetBests = add(make().action("reset_bests", Component.literal("Bests of this floor"), Component.literal("Reset"), true,
-		this::resetBests), "General", "This floor, or the last one run");
+		value -> Component.literal(value.label)), "General");
+	private final Choice<CompareWith> compareWith = add(make().choice("compare_with", Component.literal("Compare by"), CompareWith.REAL,
+		value -> Component.literal(value.label), Choice.Style.SEGMENTED), "General");
 	private final Toggle summary = add(make().toggle("summary", Component.literal("Splits in chat"), false), "General");
 	private final Toggle bossPhases = add(make().toggle("boss_phases", Component.literal("Boss phases"), true), "Boss",
 		"After the clear. F7/M7: in testing");
 	private final Toggle terminalSections = add(make().toggle("terminal_sections", Component.literal("Terminals as sections"), false), "Boss",
 		"F7/M7: rows S1 to S4. Still being tested");
 
+	{
+		add(ResetNumbers.link("Your best times"), "");
+	}
+
 	/** The bests and the last run of each floor, and what the run going on is compared with: the bests as stored before it started. */
 	private final SplitBests bests = new SplitBests();
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 	/** The same for the four sections of Goldor's phase, stored beside the splits whether they show or not. */
 	private final SplitBests sectionBests = new SplitBests("section_");
 	private final SplitRows.Sections sections = new SplitRows.Sections();
 	private static final SplitRows.Sections SAMPLE_SECTIONS = sampleSections();
 	/** Where the best of each row shown is stored (see {@link SplitRows.Shown}). */
-	private int[] slots = new int[0];
+	private static final int[] NO_SLOTS = new int[0];
+	private int[] slots = NO_SLOTS;
 	/** The floor of the run going on or of the last one, for "Reset bests". */
 	private DungeonFloor lastFloor;
 	private DungeonSplits splits;
@@ -123,13 +128,26 @@ public class DungeonSplitsFeature extends AddonPanel {
 	private long overAt;
 	private List<DungeonSplits.Row> rows = List.of();
 	private static final DungeonSplits SAMPLE = sample();
+	/** The texts of the rows as drawn last (times, and the "vs. best" cells), and the tick times: made anew only when a row changed. */
+	private final SplitTexts times = new SplitTexts();
+	private final SplitTexts tickTimes = new SplitTexts();
+	/** The title as made last, and for which floor. */
+	private DungeonFloor titleFloor;
+	private boolean titleMade;
+	private String titleText;
+	/** The example's rows as made last, and for which choices (see {@link #sampleRows}). */
+	private SplitRows.Shown sampleShown;
+	private boolean sampleBoss;
+	private boolean sampleSections;
 
 	public DungeonSplitsFeature() {
 		super("dungeon_splits", "Splits", "Every phase of a run, timed and compared.", false, Anchor.RIGHT,
 			false, 8f, 8f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, false, 4f, 4f, 0.6f);
 		iconRgb(SystemColors.BLUE_RGB);
 		iconName("clock");
 		summary("Every phase, time and ticks");
+		lookIn("Look");
 		compareWith.visibleWhen(() -> compare.get() != Compare.OFF);
 		terminalSections.visibleWhen(bossPhases::get);
 		offerHeader();
@@ -212,9 +230,21 @@ public class DungeonSplitsFeature extends AddonPanel {
 		}
 	}
 
-	/** Forgets the bests of the floor of the run going on, or of the last one. */
-	private void resetBests() {
-		DungeonFloor which = floor != null ? floor : lastFloor;
+	/** @return the floor whose bests {@link #resetBests} forgets: of the run going on, or of the last one; null before any in this game */
+	private DungeonFloor bestsFloor() {
+		return floor != null ? floor : lastFloor;
+	}
+
+	/** @return that floor, for the line in the window "Reset numbers" */
+	public String bestsFloorName() {
+		DungeonFloor which = bestsFloor();
+		return which == null ? "No run since the game start"
+			: "Only " + which.name() + (floor != null ? ", this run's floor" : ", the last floor run");
+	}
+
+	/** Forgets the bests of the floor of the run going on, or of the last one, from the window "Reset numbers". */
+	public void resetBests() {
+		DungeonFloor which = bestsFloor();
 		if (which != null) {
 			bests.reset(which);
 			sectionBests.reset(which);
@@ -258,22 +288,39 @@ public class DungeonSplitsFeature extends AddonPanel {
 			F7Progress fight = F7State.progress();
 			sections.see(fight.section(), fight.phase().ordinal() > F7Progress.Phase.GOLDOR.ordinal(), nowMillis, nowTick);
 		}
-		List<DungeonSplits.Row> all = switch (source) {
-			case RUN -> splits.rows(nowMillis, nowTick);
+		if (source == Source.SAMPLE) {
 			// the example run is only drawn when asked for: the editor's All panels or Simulate, or picked from its list
-			case SAMPLE -> SAMPLE.rows(nowMillis, nowTick);
-			case NONE -> List.of();
-		};
-		if (all.isEmpty()) {
-			rows = all;
-			slots = new int[0];
+			sampleRows();
 			return;
 		}
-		boolean seven = source == Source.SAMPLE || floor != null && floor.number() == F7;
-		SplitRows.Shown shown = SplitRows.shown(all, bossPhases.get(), terminalSections.get() && seven ? source == Source.SAMPLE ? SAMPLE_SECTIONS : sections : null,
+		List<DungeonSplits.Row> all = source == Source.RUN ? splits.rows(nowMillis, nowTick) : List.of();
+		if (all.isEmpty()) {
+			rows = all;
+			slots = NO_SLOTS;
+			return;
+		}
+		boolean seven = floor != null && floor.number() == F7;
+		SplitRows.Shown shown = SplitRows.shown(all, bossPhases.get(), terminalSections.get() && seven ? sections : null,
 			nowMillis, nowTick);
 		rows = shown.rows();
 		slots = shown.slots();
+	}
+
+	/**
+	 * The example run's rows, at its fixed moment: the same every frame, so they are made again only when the boss phases or the terminal sections
+	 * are switched.
+	 */
+	private void sampleRows() {
+		boolean boss = bossPhases.get();
+		boolean sectionsShown = terminalSections.get();
+		if (sampleShown == null || sampleBoss != boss || sampleSections != sectionsShown) {
+			sampleBoss = boss;
+			sampleSections = sectionsShown;
+			sampleShown = SplitRows.shown(SAMPLE.rows(SAMPLE_NOW_MILLIS, SAMPLE_NOW_MILLIS / MILLIS_PER_TICK), boss, sectionsShown ? SAMPLE_SECTIONS : null,
+				SAMPLE_NOW_MILLIS, SAMPLE_NOW_MILLIS / MILLIS_PER_TICK);
+		}
+		rows = sampleShown.rows();
+		slots = sampleShown.slots();
 	}
 
 	/** The example run's sections of Goldor's phase, inside its "Terminals" split. */
@@ -305,7 +352,7 @@ public class DungeonSplitsFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -315,20 +362,31 @@ public class DungeonSplitsFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		DungeonFloor shownFloor = live() ? floor : DungeonFloor.F7;
-		familyHeader(ui, WIDTH, "clock", PanelKit.TILE_COMMISSIONS, "Splits" + (shownFloor == null ? "" : " · " + shownFloor.name()), "", 0, false);
+		String title = title(shownFloor);
+		familyHeader(ui, width, "clock", PanelKit.TILE_COMMISSIONS, title, "", 0, false);
+		fit.begin();
+		fit.header(ui, title, 0f);
 		int text = HudTheme.text();
 		int secondary = HudTheme.secondary();
 		int dim = Draw.withOpacity(secondary, 0.7f);
 		boolean ticks = show.get() == Show.TIME_TICKS;
+		// the digit cells of both weights measured once: the rows switch weight three times each, which would measure them anew every time
+		float boldCell = TabularText.measureCell(ui, TextScale.SMALL, true);
+		float regularCell = ticks ? TabularText.measureCell(ui, TextScale.SMALL, false) : 0f;
 		// fixed columns, each right-aligned and as wide as its longest value, digits in cells of one width: nothing moves sideways
 		// the last column is as wide as its name, which is wider than its values
-		float deltaWidth = Math.max(TabularText.width(ui, DELTA_TEMPLATE, TextScale.SMALL, true), ui.widthScaled(VERSUS_BEST, TextScale.SMALL));
-		float clockWidth = TabularText.width(ui, CLOCK_TEMPLATE, TextScale.SMALL, true);
-		float deltaRight = WIDTH - PAD;
-		float tickRight = deltaRight - deltaWidth - COLUMN_GAP;
-		float timeRight = ticks ? tickRight - clockWidth - COLUMN_GAP : tickRight;
+		float deltaWidth = Math.max(TabularText.width(ui, DELTA_TEMPLATE, TextScale.SMALL, true, boldCell), ui.widthScaled(VERSUS_BEST, TextScale.SMALL));
+		float clockWidth = TabularText.width(ui, CLOCK_TEMPLATE, TextScale.SMALL, true, boldCell);
+		// columns at least 12 apart in both styles (2026-11-29), as in the other panels of the family
+		float gap = PlainFit.COLUMN_GAP;
+		float deltaRight = width - PAD;
+		float tickRight = deltaRight - deltaWidth - gap;
+		float timeRight = ticks ? tickRight - clockWidth - gap : tickRight;
+		// the columns from the time's left edge to the panel's right side, the same in every row
+		float numbers = deltaRight - (timeRight - clockWidth);
 		boolean comparing = compare.get() != Compare.OFF;
 		boolean againstLast = compare.get() == Compare.LAST;
 		boolean tickCompared = compareWith.get() == CompareWith.TICKS;
@@ -347,38 +405,39 @@ public class DungeonSplitsFeature extends AddonPanel {
 			DungeonSplits.Row row = rows.get(i);
 			boolean total = i == rows.size() - 1;
 			if (total) {
-				PanelKit.divider(ui, WIDTH, y + 2);
+				PanelKit.divider(ui, width, y + 2);
 				y += 8;
 			}
 			if (row.current()) {
-				ui.roundedSmooth(PAD - 3, y - 2, WIDTH - 2 * PAD + 6, ROW, Radius.SM, Draw.withOpacity(accentArgb(), 0.18f));
+				ui.roundedSmooth(PAD - 3, y - 2, width - 2 * PAD + 6, ROW, Radius.SM, Draw.withOpacity(accentArgb(), 0.18f));
 				ui.fill(PAD - 3, y - 1, 2, ROW - 2, accentArgb());
 			}
 			boolean started = row.done() || row.current() || total;
 			int nameColor = started ? text : Draw.withOpacity(secondary, 0.6f);
 			ui.textAtScaled(row.name(), PAD + 2, y + 1, total ? TextScale.BODY : TextScale.SMALL, nameColor);
-			String time = row.millis() > 0 || row.current() ? DungeonSplits.time(row.millis()) : "—";
-			TabularText.drawRight(ui, time, timeRight, y + 1, TextScale.SMALL, true, row.millis() > 0 ? text : secondary);
+			fit.row(PAD + 2 + ui.widthScaled(row.name(), total ? TextScale.BODY : TextScale.SMALL), numbers);
+			String time = row.millis() > 0 || row.current() ? times.time(i, row.millis()) : "—";
+			TabularText.drawRight(ui, time, timeRight, y + 1, TextScale.SMALL, true, row.millis() > 0 ? text : secondary, boldCell);
 			if (ticks && started && row.ticks() > 0) {
 				// the server's ticks as time: ticks ÷ 20, in the same form as the real time, dimmed; with Debug on, a tick time above the real time is logged
 				if (!DungeonSplits.ticksPlausible(row.ticks(), row.millis(), MILLIS_PER_TICK)) {
 					tooManyTicks(row);
 				}
-				String tickTime = DungeonSplits.time(row.ticks() * MILLIS_PER_TICK);
-				TabularText.drawRight(ui, tickTime, tickRight, y + 1, TextScale.SMALL, false, dim);
+				String tickTime = tickTimes.time(i, row.ticks() * MILLIS_PER_TICK);
+				TabularText.drawRight(ui, tickTime, tickRight, y + 1, TextScale.SMALL, false, dim, regularCell);
 			}
 			if (comparing) {
 				// against the best (or the last run) as stored before this run started; the same time, real or ticks, for every row
 				long value = tickCompared ? row.ticks() * MILLIS_PER_TICK : row.millis();
 				long against = sample ? sampleBest(i, value) : against(i, againstLast, tickCompared);
-				SplitBests.Cell cell = SplitBests.cell(value, against, started, row.done());
+				SplitBests.Cell cell = times.cell(i, value, against, started, row.done());
 				int color = switch (cell.kind()) {
 					case FASTER -> SystemColors.GREEN;
 					case SLOWER -> SystemColors.RED;
 					default -> secondary;
 				};
 				if (!cell.text().isEmpty()) {
-					TabularText.drawRight(ui, cell.text(), deltaRight, y + 1, TextScale.SMALL, true, color);
+					TabularText.drawRight(ui, cell.text(), deltaRight, y + 1, TextScale.SMALL, true, color, boldCell);
 				} else if (row.current() && !total) {
 					// light on the row's accent tint, so it reads on dark backgrounds
 					ui.textAtScaledBold("now", deltaRight - ui.boldWidthScaled("now", TextScale.SMALL), y + 1, TextScale.SMALL, Draw.withOpacity(0xFFFFFFFF, NOW_OPACITY));
@@ -388,6 +447,17 @@ public class DungeonSplitsFeature extends AddonPanel {
 			}
 			y += ROW;
 		}
+		fit.end();
+	}
+
+	/** @return the panel's title for a floor, "Splits · F7", made once per floor */
+	private String title(DungeonFloor shownFloor) {
+		if (!titleMade || shownFloor != titleFloor) {
+			titleFloor = shownFloor;
+			titleMade = true;
+			titleText = "Splits" + (shownFloor == null ? "" : " · " + shownFloor.name());
+		}
+		return titleText;
 	}
 
 	private static void drawColumnName(Canvas ui, String name, float right, int y, int color) {

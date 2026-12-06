@@ -10,7 +10,37 @@ final class ProfitText {
 	private static final double MILLION = 1_000_000.0;
 	private static final double BILLION = 1_000_000_000.0;
 
+	/** One unit of a short count: thousands "k", millions "m", billions "b". */
+	private static final long COUNT_STEP = 1_000L;
+	private static final String[] COUNT_UNITS = {"k", "m", "b"};
+	/** From here on a short count has no decimal: "13k", not "13.4k". */
+	private static final long WHOLE_FROM = 10L;
+	private static final long TENTHS = 10L;
+
 	private ProfitText() {
+	}
+
+	/**
+	 * @return an item count with at most three digits: 999, 1.2k, 13k, 130k, 1.3m, 13m. Cut, never rounded up, so it never shows more than there
+	 *         is (1,999 is 1.9k).
+	 */
+	static String count(long value) {
+		long count = Math.max(0L, value);
+		if (count < COUNT_STEP) {
+			return Long.toString(count);
+		}
+		long unitSize = COUNT_STEP;
+		int unit = 0;
+		while (unit < COUNT_UNITS.length - 1 && count / unitSize >= COUNT_STEP) {
+			unitSize *= COUNT_STEP;
+			unit++;
+		}
+		long whole = count / unitSize;
+		long tenth = count % unitSize * TENTHS / unitSize;
+		if (whole >= WHOLE_FROM || tenth == 0) {
+			return whole + COUNT_UNITS[unit];
+		}
+		return whole + "." + tenth + COUNT_UNITS[unit];
 	}
 
 	/** @return a total, short enough for the large line beside the ring, with its sign */

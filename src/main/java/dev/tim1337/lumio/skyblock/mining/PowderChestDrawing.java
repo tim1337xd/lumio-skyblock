@@ -30,6 +30,8 @@ final class PowderChestDrawing {
 	private static final float CHEST_INSET = 1f / 16f;
 	private static final float CHEST_HEIGHT = 14f / 16f;
 	private static final float FILL_OPACITY = 0.25f;
+	/** How wide the boxes and the tracer are drawn, in pixels at the reference size. */
+	private static final float LINE_PIXELS = 2f;
 	private static final float LINE_OPACITY = 0.95f;
 	private static final float TRACER_OPACITY = 0.9f;
 	/** The tracer starts this far in front of the eye, in blocks, so it leaves from the crosshair. */
@@ -101,7 +103,7 @@ final class PowderChestDrawing {
 		Vec3 look = client.player.getViewVector(partial);
 		tracerStart = look.scale(TRACER_START_BLOCKS);
 		pixelAngle = (float) (2.0 * Math.tan(Math.toRadians(client.options.fov().get()) / 2.0)) / REFERENCE_LINES;
-		widthPixels = feature.lineWidthPixels() * client.getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
+		widthPixels = LINE_PIXELS * client.getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
 		PoseStack pose = context.poseStack();
 		context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(), drawGeometry);
 	}

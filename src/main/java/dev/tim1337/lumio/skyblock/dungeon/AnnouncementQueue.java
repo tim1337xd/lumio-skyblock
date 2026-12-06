@@ -27,6 +27,8 @@ public final class AnnouncementQueue {
 	static final long GAP_LEAST_MILLIS = 1_000;
 	static final long GAP_MOST_MILLIS = 2_000;
 	private static final int MOST_WAITING = 8;
+	/** The longest command the game's chat input takes, without its slash (256 characters with it). */
+	public static final int MOST_COMMAND = 255;
 
 	/** When the last message went out, shared by the queues that send for the same player, so together they keep the gap. */
 	public static final class Gap {
@@ -36,8 +38,8 @@ public final class AnnouncementQueue {
 	/** The gap of the game's queues: the dungeon announcements and the replies to party commands. */
 	public static final Gap SHARED_GAP = new Gap();
 
-	/** A message waiting to go out: its event, its text, and the gap it keeps after the last message sent. */
-	public record Waiting(String event, String text, long gapMillis) {
+	/** A message waiting to go out: its event, its text, the gap it keeps after the last message sent, and the time before which it stays. */
+	public record Waiting(String event, String text, long gapMillis, long notBefore) {
 	}
 
 	private final LongSupplier clock;
@@ -67,7 +69,17 @@ public final class AnnouncementQueue {
 	 * @return whether it was taken
 	 */
 	public boolean add(String event, String text) {
-		if (text == null || text.isBlank() || sentThisRun.contains(event) || waiting.size() >= MOST_WAITING) {
+		return add(event, text, 0);
+	}
+
+	/**
+	 * An event whose message also waits a while by itself, such as the answer to a line the player just sent.
+	 *
+	 * @param waitMillis how long the message stays at least, whatever was sent before
+	 * @return whether it was taken
+	 */
+	public boolean add(String event, String text, long waitMillis) {
+		if (!sendable(text) || sentThisRun.contains(event) || waiting.size() >= MOST_WAITING) {
 			return false;
 		}
 		for (Waiting each : waiting) {
@@ -76,20 +88,33 @@ public final class AnnouncementQueue {
 			}
 		}
 		sentThisRun.add(event);
-		waiting.add(new Waiting(event, text, GAP_LEAST_MILLIS + roll.applyAsLong(GAP_MOST_MILLIS - GAP_LEAST_MILLIS)));
+		waiting.add(new Waiting(event, text, GAP_LEAST_MILLIS + roll.applyAsLong(GAP_MOST_MILLIS - GAP_LEAST_MILLIS),
+			clock.getAsLong() + waitMillis));
 		return true;
 	}
 
 	/** @return the message that may go out now, taken from the queue, or null */
 	public Waiting poll() {
-		Waiting first = waiting.peekFirst();
 		long now = clock.getAsLong();
+		// one that waits by itself holds back nobody else's
+		Waiting first = null;
+		for (Waiting each : waiting) {
+			if (now >= each.notBefore()) {
+				first = each;
+				break;
+			}
+		}
 		if (first == null || now - gap.lastSent < first.gapMillis()) {
 			return null;
 		}
-		waiting.pollFirst();
+		waiting.remove(first);
 		gap.lastSent = now;
 		return first;
+	}
+
+	/** Takes a waiting message out: what it was about is over. @return whether it was waiting */
+	public boolean drop(String event) {
+		return waiting.removeIf(each -> each.event().equals(event));
 	}
 
 	/** The run is over or the world changed: nothing waits, and every event may come again in the next run. */
@@ -105,6 +130,24 @@ public final class AnnouncementQueue {
 
 	public int waiting() {
 		return waiting.size();
+	}
+
+	/**
+	 * @return whether a text may go out as one command, as the player could type it: not empty, no slash in front (the queue sends it as a
+	 *         command already), within the chat input's length, and only characters the game lets a player type (no line break or other control
+	 *         character, no color sign), so nothing from outside can make it a second line, a longer one, or one the server refuses
+	 */
+	public static boolean sendable(String text) {
+		if (text == null || text.isBlank() || text.length() > MOST_COMMAND || text.startsWith("/")) {
+			return false;
+		}
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c < ' ' || c == 0x7F || c == '§') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** @return a text with its placeholders ("{name}") filled in, cut to the most a message may be; the default where the text is empty */

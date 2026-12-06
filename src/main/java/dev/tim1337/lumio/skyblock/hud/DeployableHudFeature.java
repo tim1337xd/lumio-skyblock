@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
@@ -14,6 +15,7 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.ui.Toasts;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 
@@ -49,39 +51,40 @@ import java.util.regex.Pattern;
  */
 public class DeployableHudFeature extends AddonPanel {
 	private enum Kind {
-		RADIANT("Radiant", "Orb", 1, 18, 0x55FF55),
-		MANA_FLUX("Mana Flux", "Orb", 2, 18, 0x5555FF),
-		OVERFLUX("Overflux", "Orb", 3, 18, 0xAA00AA),
-		PLASMAFLUX("Plasmaflux", "Orb", 4, 20, 0xFF55FF),
-		DWARVEN_LANTERN("Dwarven Lantern", "Lantern", 1, 30, 0xFFFFFF),
-		MITHRIL_LANTERN("Mithril Lantern", "Lantern", 2, 30, 0x55FF55),
-		TITANIUM_LANTERN("Titanium Lantern", "Lantern", 3, 30, 0x5555FF),
-		GLACITE_LANTERN("Glacite Lantern", "Lantern", 4, 30, 0xAA00AA),
-		WILL_O_WISP("Will-o'-wisp", "Lantern", 5, 30, 0xFFAA00),
-		BLACK_HOLE("Black Hole", "Black Hole", 1, 20, 0xAA00AA),
-		UMBERELLA("Umberella", "Umberella", 1, 30, 0x5555FF),
-		WARNING_FLARE("Warning Flare", "Flare", 1, 40, 0x55FF55),
-		ALERT_FLARE("Alert Flare", "Flare", 2, 40, 0x5555FF),
-		SOS_FLARE("SOS Flare", "Flare", 3, 40, 0xAA00AA);
+		RADIANT("Radiant", "Orb", 1, 18, Rarity.UNCOMMON),
+		MANA_FLUX("Mana Flux", "Orb", 2, 18, Rarity.RARE),
+		OVERFLUX("Overflux", "Orb", 3, 18, Rarity.EPIC),
+		PLASMAFLUX("Plasmaflux", "Orb", 4, 20, Rarity.MYTHIC),
+		DWARVEN_LANTERN("Dwarven Lantern", "Lantern", 1, 30, Rarity.COMMON),
+		MITHRIL_LANTERN("Mithril Lantern", "Lantern", 2, 30, Rarity.UNCOMMON),
+		TITANIUM_LANTERN("Titanium Lantern", "Lantern", 3, 30, Rarity.RARE),
+		GLACITE_LANTERN("Glacite Lantern", "Lantern", 4, 30, Rarity.EPIC),
+		WILL_O_WISP("Will-o'-wisp", "Lantern", 5, 30, Rarity.LEGENDARY),
+		BLACK_HOLE("Black Hole", "Black Hole", 1, 20, Rarity.EPIC),
+		UMBERELLA("Umberella", "Umberella", 1, 30, Rarity.RARE),
+		WARNING_FLARE("Warning Flare", "Flare", 1, 40, Rarity.UNCOMMON),
+		ALERT_FLARE("Alert Flare", "Flare", 2, 40, Rarity.RARE),
+		SOS_FLARE("SOS Flare", "Flare", 3, 40, Rarity.EPIC);
 
 		final String title;
 		/** Deployables of the same group do not stack: only the strongest counts and is shown. */
 		final String group;
 		final int tier;
 		final int range;
+		/** Its rarity's color as Lumio's panels show it, from the one rarity list. */
 		final int rgb;
 
-		Kind(String title, String group, int tier, int range, int rgb) {
+		Kind(String title, String group, int tier, int range, Rarity rarity) {
 			this.title = title;
 			this.group = group;
 			this.tier = tier;
 			this.range = range;
-			this.rgb = rgb;
+			this.rgb = rarity.shown() & 0xFFFFFF;
 		}
 	}
 
 	/** The name above a deployable: its type and remaining seconds, such as "Overflux 42s". */
-	private static final Pattern TIMED = Pattern.compile("^(Radiant|Mana Flux|Overflux|Plasmaflux|Dwarven Lantern|Mithril Lantern|Titanium Lantern|Glacite Lantern|Will-o'-wisp|Black Hole|Umberella) (\\d+)s$");
+	private static final Pattern TIMED = Pattern.compile("^(Radiant|Mana Flux|Overflux|Plasmaflux|Dwarven Lantern|Mithril Lantern|Titanium Lantern|Glacite Lantern|Will-o'-wisp|Black Hole|Umberella) (\\d{1,9})s$");
 	/** Flare head textures as the game provides them. A flare lasts three minutes from placement. */
 	private static final String FLARE_WARNING = "ewogICJ0aW1lc3RhbXAiIDogMTY2MjY4Mjg0NTU4NiwKICAicHJvZmlsZUlkIiA6ICIwODFiZTAxZmZlMmU0ODMyODI3MDIwMjBlNmI1M2ExNyIsCiAgInByb2ZpbGVOYW1lIiA6ICJMeXJpY1BsYXRlMjUyNDIiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMjJlMmJmNmMxZWMzMzAyNDc5MjdiYTYzNDc5ZTU4NzJhYzY2YjA2OTAzYzg2YzgyYjUyZGFjOWYxYzk3MTQ1OCIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9";
 	private static final String FLARE_ALERT = "ewogICJ0aW1lc3RhbXAiIDogMTcxOTg1MDQzMTY4MywKICAicHJvZmlsZUlkIiA6ICJmODg2ZDI3YjhjNzU0NjAyODYyYTM1M2NlYmYwZTgwZiIsCiAgInByb2ZpbGVOYW1lIiA6ICJOb2JpbkdaIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzlkMmJmOTg2NDcyMGQ4N2ZkMDZiODRlZmE4MGI3OTVjNDhlZDUzOWIxNjUyM2MzYjFmMTk5MGI0MGMwMDNmNmIiLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfQogIH0KfQ==";
@@ -196,10 +199,13 @@ public class DeployableHudFeature extends AddonPanel {
 	public DeployableHudFeature() {
 		super("deployables", "Deployables", "Orbs, flares and more in range, with time left.", true,
 			Anchor.LEFT, false, 12f, 170f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 188f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 128f, 0.6f);
 		pageGroup("On screen");
 		iconRgb(SystemColors.PURPLE_RGB);
 		iconName("orb");
 		summary("Orbs and flares in range, time left");
+		lookIn("Look");
 		offerNoBackground();
 		offerCardSize();
 		offerModes(look);
@@ -456,8 +462,14 @@ public class DeployableHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		// the simple rows keep the width set: their bar takes what the name and the time leave, and would only get short (2026-11-29)
+		return simple() ? cardWidth() : fit.width(cardWidth(), !hasBackground());
 	}
+
+	/** What the card's rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
+	/** The out-of-range line at its widest below a kilometre: measured instead of the live one, so the width does not move with each metre. */
+	private static final String WIDEST_OUT_LINE = "Out of range · 000m";
 
 	@Override
 	public int panelHeight() {
@@ -488,9 +500,13 @@ public class DeployableHudFeature extends AddonPanel {
 			out |= list.get(i).outOfRange();
 		}
 		familyHeader(ui, width, "sun", PanelKit.TILE_DEPLOYABLE, "Deployable", out ? "Out of range" : "In range", out ? OUT_COLOR : 0, false);
+		fit.begin();
+		// the longer status always, so the width stays when the player steps out of range
+		fit.header(ui, "Deployable", ui.widthScaled("Out of range", PanelKit.META));
 		for (int i = 0; i < count; i++) {
 			drawEntry(ui, graphics, list.get(i), contentTop() + i * (RING + ENTRY_GAP), width, now);
 		}
+		fit.end();
 	}
 
 	/** Draws one deployable: the ring with the time left in it, and its name beside it (and how far out of range the player is). */
@@ -515,6 +531,11 @@ public class DeployableHudFeature extends AddonPanel {
 		ui.textAtScaled("left", centerX - leftWidth / 2f, centerY + 3f, PanelKit.SMALL, HudTheme.secondary());
 		float x = PanelKit.PAD + RING + BESIDE;
 		float room = width - PanelKit.PAD - x;
+		if (showName.get()) {
+			fit.nameRow(x + ITEM_ROOM + ui.boldWidthScaled(entry.kind().title, TextScale.BODY), 0f);
+		}
+		// always, so the width stays when the player steps out of range
+		fit.row(x + ui.widthScaled(WIDEST_OUT_LINE, PanelKit.SMALL), 0f);
 		// the deployable's item beside its name, as the game shows it
 		ItemStack icon = entry.icon().isEmpty() ? fallbackIcon(entry.kind()) : entry.icon();
 		boolean editing = HudEditor.isOpen();
@@ -529,12 +550,12 @@ public class DeployableHudFeature extends AddonPanel {
 			pose.scale(ITEM_SCALE, ITEM_SCALE);
 			graphics.item(icon, 0, 0);
 			pose.popMatrix();
-			ui.textAtScaledBold(ui.fit(entry.kind().title, Math.round(room - ITEM_ROOM)), x + ITEM_ROOM, nameY, TextScale.BODY, HudTheme.text());
+			ui.textAtScaledBold(BoldText.fit(ui, entry.kind().title, room - ITEM_ROOM, TextScale.BODY, HudTheme.text()), x + ITEM_ROOM, nameY, TextScale.BODY, HudTheme.text());
 			Draw.setAlpha(before);
 			part("Name", showName, x, nameY - 2f, room, 11f);
 		}
 		if (!outLine.isEmpty()) {
-			ui.textAtScaled(ui.fit(outLine, Math.round(room / PanelKit.SMALL)), x, centerY + 3f, PanelKit.SMALL,
+			ui.textAtScaled(ui.fitScaled(outLine, room, PanelKit.SMALL), x, centerY + 3f, PanelKit.SMALL,
 				Draw.withOpacity(PanelKit.readable(OUT_COLOR), 0.95f));
 		}
 	}

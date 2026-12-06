@@ -150,11 +150,7 @@ final class PanelFrame {
 		}
 		boolean atCorner = Math.abs(pointerX - (box[0] + box[2])) <= CORNER_REACH && Math.abs(pointerY - (box[1] + box[3])) <= CORNER_REACH;
 		if (resizable && pointerFree && (atCorner && !onGrip || ringed)) {
-			int right = box[0] + box[2] - RESIZE_INSET;
-			int bottom = box[1] + box[3] - RESIZE_INSET;
-			int color = Draw.withOpacity(HudTheme.text(), RESIZE_OPACITY);
-			diagonal(ui, right, bottom, RESIZE_LONG, color);
-			diagonal(ui, right, bottom, RESIZE_SHORT, color);
+			resizeMark(ui, box);
 		}
 	}
 
@@ -274,6 +270,22 @@ final class PanelFrame {
 				ui.fill(x + column * GRIP_STEP, y + row * GRIP_STEP, GRIP_DOT + 1, GRIP_DOT + 1, color);
 			}
 		}
+	}
+
+	/** The resize mark at a box's bottom right corner: two short strokes, as on the panels and the item window. */
+	static void resizeMark(Canvas ui, int[] box) {
+		int right = box[0] + box[2] - RESIZE_INSET;
+		int bottom = box[1] + box[3] - RESIZE_INSET;
+		int color = Draw.withOpacity(HudTheme.text(), RESIZE_OPACITY);
+		diagonal(ui, right, bottom, RESIZE_LONG, color);
+		diagonal(ui, right, bottom, RESIZE_SHORT, color);
+	}
+
+	/** @return whether a point is at a box's bottom right corner, where it is pulled */
+	static boolean atCorner(int[] box, double x, double y) {
+		int right = box[0] + box[2];
+		int bottom = box[1] + box[3];
+		return x >= right - CORNER && x < right + EDGE_REACH && y >= bottom - CORNER && y < bottom + EDGE_REACH;
 	}
 
 	/** One stroke of the resize grip, from the corner up to the left, in steps of a pixel. */

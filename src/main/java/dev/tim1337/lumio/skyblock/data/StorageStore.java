@@ -51,7 +51,8 @@ final class StorageStore {
 
 	/** @return the name of a profile's file */
 	static String fileName(String profile) {
-		return profile == null ? NO_PROFILE_FILE : FILE_PREFIX + profile + FILE_SUFFIX;
+		// the id is a UUID the server named; the file name keeps only what a file name may have all the same
+		return profile == null ? NO_PROFILE_FILE : FILE_PREFIX + ProfitStore.profilePart(profile) + FILE_SUFFIX;
 	}
 
 	/**

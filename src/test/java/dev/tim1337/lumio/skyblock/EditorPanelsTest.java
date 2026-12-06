@@ -43,9 +43,9 @@ class EditorPanelsTest {
 			assertTrue(SkyBlockFeatures.ALL.contains(panel), panel.id() + " is in the editor but not one of the add-on's features");
 			Feature feature = Adapters.featureOf(panel);
 			assertNotNull(feature, panel.id() + " has no feature");
-			// a part of another feature (the corpse tracker's profit panel) is reached through that one's page
-			Feature listed = panel == SkyBlockFeatures.CORPSE_PROFIT ? Adapters.featureOf(SkyBlockFeatures.CORPSE_TRACKER) : feature;
-			assertEquals(panel == SkyBlockFeatures.CORPSE_PROFIT, SkyBlockFeatures.isPart(panel), panel.id() + ": a part needs its owner named here");
+			// a part of another feature (the corpse tracker's profit panel, the Diana panels) is reached through that one's page
+			Feature listed = Adapters.featureOf(SkyBlockFeatures.ownerOf(panel));
+			assertEquals(SkyBlockFeatures.ownerOf(panel) != panel, SkyBlockFeatures.isPart(panel), panel.id() + ": a part needs its owner named here");
 			assertTrue(onAPage(listed), panel.id() + " is on no SkyBlock page");
 		}
 	}

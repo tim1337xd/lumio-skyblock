@@ -26,6 +26,16 @@ public final class MapMarker {
 	private MapMarker() {
 	}
 
+	/** @return how far a face reaches from its middle, its ring included, at a scale of {@link #head} */
+	public static float headReach(float scale) {
+		return Math.round(HEAD * scale) / 2f + HEAD_RING * scale;
+	}
+
+	/** @return how far an arrow reaches from its middle, its outline included, at a scale of {@link #arrow} (as drawn unturned) */
+	public static float arrowReach(float scale) {
+		return Math.round(ARROW * scale) / 2f + ARROW_OUTLINE;
+	}
+
 	/**
 	 * An arrow in the direction a player looks (yaw 0 looks south, down on the map): a clean arrowhead with a thin dark outline and a soft shadow.
 	 *
@@ -47,14 +57,26 @@ public final class MapMarker {
 
 	/** A player's own face (8x8 with the hat layer), small, with a thin ring in their color; their color alone while the skin is unknown. */
 	public static void head(Canvas ui, GuiGraphicsExtractor graphics, PlayerSkin skin, float x, float y, int color) {
-		int left = Math.round(x - HEAD / 2f);
-		int top = Math.round(y - HEAD / 2f);
-		ui.softLight(x, y + 1f, HEAD * SHADOW_SHARE, SHADOW);
-		ui.roundedSmooth(left - HEAD_RING, top - HEAD_RING, HEAD + 2 * HEAD_RING, HEAD + 2 * HEAD_RING, HEAD_RADIUS + HEAD_RING, color);
+		head(ui, graphics, skin, x, y, color, 1f);
+	}
+
+	/**
+	 * A player's face as {@link #head(Canvas, GuiGraphicsExtractor, PlayerSkin, float, float, int)}, larger or smaller.
+	 *
+	 * @param scale the face's size against its usual size
+	 */
+	public static void head(Canvas ui, GuiGraphicsExtractor graphics, PlayerSkin skin, float x, float y, int color, float scale) {
+		int head = Math.round(HEAD * scale);
+		float ring = HEAD_RING * scale;
+		float radius = HEAD_RADIUS * scale;
+		int left = Math.round(x - head / 2f);
+		int top = Math.round(y - head / 2f);
+		ui.softLight(x, y + 1f, head * SHADOW_SHARE, SHADOW);
+		ui.roundedSmooth(left - ring, top - ring, head + 2 * ring, head + 2 * ring, radius + ring, color);
 		if (skin != null) {
-			PlayerFaceExtractor.extractRenderState(graphics, skin, left, top, HEAD);
+			PlayerFaceExtractor.extractRenderState(graphics, skin, left, top, head);
 		} else {
-			ui.roundedSmooth(left, top, HEAD, HEAD, HEAD_RADIUS, Draw.withOpacity(color, SKINLESS_OPACITY));
+			ui.roundedSmooth(left, top, head, head, radius, Draw.withOpacity(color, SKINLESS_OPACITY));
 		}
 	}
 }

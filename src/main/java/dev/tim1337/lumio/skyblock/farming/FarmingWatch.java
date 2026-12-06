@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.farming;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.ProfitActivity;
@@ -30,7 +31,15 @@ public final class FarmingWatch {
 
 	/** Starts the look, before the features that read it in the same tick. */
 	public static void register() {
-		ClientTickEvents.START_CLIENT_TICK.register(FarmingWatch::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(FeatureGuard.shared("farming watch").letGo(FarmingWatch::nowhere).startTick(FarmingWatch::tick));
+	}
+
+	/** A tick was skipped: no farming until one tells it again, so nothing stays locked or held on an old answer. */
+	private static void nowhere() {
+		CONDITION.tick(NOWHERE);
+		heldItem = "";
+		inGarden = false;
+		was = false;
 	}
 
 	private static void tick(Minecraft client) {

@@ -4,6 +4,7 @@ import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.util.BreakingProgress;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.WorldDraw;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -131,8 +132,8 @@ public class TickGlideFeature extends AddonFeature {
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(this::drawTint);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(() -> minedPos = null).tick(this::tick));
+		LevelRenderEvents.COLLECT_SUBMITS.register(FeatureGuard.of(id()).world(this::drawTint));
 		BreakingProgress.set(this::progressAt);
 	}
 

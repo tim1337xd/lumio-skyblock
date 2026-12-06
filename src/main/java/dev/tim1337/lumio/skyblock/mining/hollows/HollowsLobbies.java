@@ -139,7 +139,11 @@ final class HollowsLobbies {
 				if (!valid(entry.getKey()) || !entry.getValue().isJsonObject()) {
 					continue;
 				}
-				readLobby(entry.getKey(), entry.getValue().getAsJsonObject());
+				try {
+					readLobby(entry.getKey(), entry.getValue().getAsJsonObject());
+				} catch (RuntimeException unreadable) {
+					// this lobby only
+				}
 			}
 		} catch (RuntimeException e) {
 			lobbies.clear();

@@ -1,3 +1,31 @@
+/*
+ * The reading of the dungeon map (layout, tiles, doors, rooms) is adapted from Odin (https://github.com/odtheking/Odin),
+ * src/main/kotlin/com/odtheking/odin/: features/impl/dungeon/map/MapScan.kt, map/tile/RoomData.kt, map/tile/DungeonDoor.kt; from MapScan.kt
+ * also which of the server's maps is the dungeon's (its id) and that a whole map from the server is a dungeon map (it starts empty).
+ *
+ * Copyright (c) 2025, odtheking
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+ * conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * (The BSD 3-Clause License, also in this jar as assets/lumio-skyblock/skyblock/dungeon/LICENSE-odin.txt.) The rest of this file is
+ * Lumio: Hypixel SkyBlock's own, under the GNU General Public License, version 3.
+ */
 package dev.tim1337.lumio.skyblock.dungeon;
 
 /**
@@ -45,6 +73,7 @@ public final class DungeonMapData {
 	}
 
 	private static final byte EMPTY = 0;
+	private static final int DUNGEON_ID_BITS = 1000;
 	private static final byte WITHER_DOOR = 119;
 	private static final byte CHECK_WHITE = 34;
 	private static final byte CHECK_GREEN = 30;
@@ -89,6 +118,38 @@ public final class DungeonMapData {
 
 	public int tileY(int tile) {
 		return startY + tile / GRID * (roomSize + SPACING);
+	}
+
+	/**
+	 * @return whether a map id the server sends may be the dungeon map's: Hypixel's dungeon map has an id with none of the bits of 1000 (as Odin
+	 *         tells it), which the maps of item frames in the dungeon do not
+	 */
+	public static boolean dungeonMapId(int id) {
+		return (id & DUNGEON_ID_BITS) == 0;
+	}
+
+	/** @return whether a map's colors are a dungeon map's: empty in its corner, with the entrance drawn as a room */
+	public static boolean looksLikeDungeon(byte[] colors) {
+		return colors != null && colors.length >= SIZE * SIZE && colors[0] == EMPTY && findLayout(colors, new int[3]);
+	}
+
+	/** @return how many columns of rooms the dungeon has, from where the game starts its grid (it centres the dungeon on the map); 0 while unknown */
+	public int columns() {
+		return known() ? cellsFrom(startX, roomSize) : 0;
+	}
+
+	/** @return how many rows of rooms the dungeon has, as {@link #columns()} */
+	public int rows() {
+		return known() ? cellsFrom(startY, roomSize) : 0;
+	}
+
+	/**
+	 * @return how many rooms fit along one side of the map, from where its grid starts there: the game centres the dungeon, so the grid leaves as
+	 *         much room after its last room as before its first (6 rooms of 16 start at 5, 5 at 16, 4 rooms of 18 at 22)
+	 */
+	static int cellsFrom(int start, int roomSize) {
+		int cells = Math.round((SIZE - 2f * start + SPACING) / (roomSize + SPACING));
+		return Math.clamp(cells, 1, GRID);
 	}
 
 	/** Reads the map's colors; a map that is not a dungeon's leaves it as it was. */
@@ -231,6 +292,18 @@ public final class DungeonMapData {
 	 * that run's place repeats, one room and a gap at a time.
 	 */
 	private boolean layout(byte[] colors) {
+		int[] found = new int[3];
+		if (!findLayout(colors, found)) {
+			return false;
+		}
+		roomSize = found[0];
+		startX = found[1];
+		startY = found[2];
+		return true;
+	}
+
+	/** Finds the layout as {@link #layout} does, into room size, start across and start down. */
+	private static boolean findLayout(byte[] colors, int[] out) {
 		for (int row = 0; row < SIZE; row++) {
 			int column = 0;
 			while (column < SIZE) {
@@ -240,10 +313,10 @@ public final class DungeonMapData {
 					continue;
 				}
 				if (ROOM_SIZES.contains(run)) {
-					roomSize = run;
 					int step = run + SPACING;
-					startX = gridStart(column, step);
-					startY = gridStart(row, step);
+					out[0] = run;
+					out[1] = gridStart(column, step);
+					out[2] = gridStart(row, step);
 					return true;
 				}
 				column += run;

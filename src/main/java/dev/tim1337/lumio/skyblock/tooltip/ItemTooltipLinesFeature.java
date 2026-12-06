@@ -33,6 +33,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.CustomData;
@@ -286,7 +287,7 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 	private Object prefetchedFor;
 	private int prefetchedState = -1;
 
-	/** Once a tick: keeps the bulk list fresh, and asks for the exact prices of the items in an open inventory, slowly, in the background. */
+	/** Once a tick: keeps the bulk list fresh, and asks for the exact prices of the player's own items in an open inventory, slowly, in the background. */
 	public void tick(Minecraft client) {
 		if (!isEnabled() || !SkyBlock.allowed()) {
 			return;
@@ -310,6 +311,10 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 		boolean wantCraft = enabled.contains(AddedLines.CRAFT);
 		List<Candidate> candidates = new ArrayList<>();
 		for (Slot slot : screen.getMenu().slots) {
+			// only the player's own items: another player's (a trade, the auction house) are asked for when hovered, one at a time
+			if (!askAhead(slot.container.getClass())) {
+				continue;
+			}
 			ItemStack stack = slot.getItem();
 			String id = stack.isEmpty() ? null : ItemGains.idOf(stack);
 			CustomData custom = stack.isEmpty() ? null : stack.get(DataComponents.CUSTOM_DATA);
@@ -331,6 +336,11 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 				}
 			}
 		});
+	}
+
+	/** @return whether the items of a slot's container are asked for ahead: only the player's own inventory */
+	static boolean askAhead(Class<?> container) {
+		return container != null && Inventory.class.isAssignableFrom(container);
 	}
 
 	/** An item of an open inventory, as it is taken along to the background. */

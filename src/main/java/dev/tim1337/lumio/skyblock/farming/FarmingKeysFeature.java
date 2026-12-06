@@ -10,6 +10,7 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
@@ -44,6 +45,9 @@ public class FarmingKeysFeature extends AddonPanel {
 	private static final float DEFAULT_Y = 100f;
 	private static final int HEIGHT = 16;
 	private static final int WIDTH = 92;
+	/** The least room beside the icon and the text: the Minecraft font is wider at some sizes, and the mark grows with it. */
+	private static final int SIDE = 6;
+	private int shownWidth = WIDTH;
 	private static final int ICON = 8;
 	private static final float ICON_GAP = 4f;
 	private static final float TEXT_TOP = 4.5f;
@@ -70,6 +74,7 @@ public class FarmingKeysFeature extends AddonPanel {
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("keyboard");
 		summary("Another key layout while you farm");
+		lookIn("Look");
 	}
 
 	/** Registers the keys, all without a key at first, and the look at them once a tick, after the look at whether the player farms. */
@@ -80,7 +85,18 @@ public class FarmingKeysFeature extends AddonPanel {
 			own[action.ordinal()] = mapping;
 			addMenuKey(mapping, WHERE);
 		}
-		ClientTickEvents.START_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(this::letGo).startTick(this::tick));
+	}
+
+	/** The keys failed: what they hold down is let go, as when they stop being active. */
+	private void letGo() {
+		active = false;
+		keys.tick(false, bound, down, false, holds);
+		for (FarmingKeys.Action action : FarmingKeys.Action.values()) {
+			if (holds[action.ordinal()] == FarmingKeys.Hold.UP) {
+				gameKey(Minecraft.getInstance().options, action).setDown(false);
+			}
+		}
 	}
 
 	private void tick(Minecraft client) {
@@ -142,7 +158,7 @@ public class FarmingKeysFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return shownWidth;
 	}
 
 	@Override
@@ -159,9 +175,11 @@ public class FarmingKeysFeature extends AddonPanel {
 		float before = Draw.alpha();
 		Draw.setAlpha(before * shown);
 		try {
-			drawGlass(ui, WIDTH, HEIGHT, Radius.box(HEIGHT));
 			float textWidth = ui.boldWidthScaled(MARK, TextScale.SMALL);
-			float x = (WIDTH - ICON - ICON_GAP - textWidth) / 2f;
+			int width = shownWidth;
+			shownWidth = Math.max(WIDTH, (int) Math.ceil(ICON + ICON_GAP + textWidth) + 2 * SIDE);
+			drawGlass(ui, width, HEIGHT, Radius.box(HEIGHT));
+			float x = (width - ICON - ICON_GAP - textWidth) / 2f;
 			ui.icon("keyboard", Math.round(x), (HEIGHT - ICON) / 2, ICON, HudTheme.text());
 			ui.textAtScaledBold(MARK, x + ICON + ICON_GAP, TEXT_TOP, TextScale.SMALL, HudTheme.text());
 		} finally {

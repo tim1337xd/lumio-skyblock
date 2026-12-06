@@ -2,6 +2,7 @@ package dev.tim1337.lumio.skyblock.experiments;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.feature.KeyPlace;
 import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.MainSettings;
@@ -20,7 +21,9 @@ import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.dungeon.f7.WrongClickKey;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
 import dev.tim1337.lumio.skyblock.data.PetTracker;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockIsland;
@@ -41,7 +44,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
@@ -64,8 +66,6 @@ public class ExperimentHelperFeature extends AddonFeature {
 	private static final int SECOND_NEXT = 1;
 	/** How many steps after the next Ultrasequencer marks light green. */
 	private static final int ULTRA_AHEAD = 1;
-	/** The button a menu click of the middle mouse button (pick block) carries to the server. */
-	private static final int PICK_BLOCK_BUTTON = 2;
 	private static final String SEEN_WORD = "Seen";
 	private static final String ENCHANTED_BOOK_NAME = "Enchanted Book";
 	/** The lore line of a book with its enchant. */
@@ -213,18 +213,20 @@ public class ExperimentHelperFeature extends AddonFeature {
 	/** Draws over the slots of a game's menu; lists the key that lets every click through while held (the F7 solvers' one) in this sheet too. */
 	public void register() {
 		addKey(WrongClickKey.key(), KeyPlace.SCREENS);
+		// no click is held back once the marks that show the right one are gone
+		FeatureGuard.of(id()).wholly().letGo(() -> screenFor = null);
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof ContainerScreen chest && ExperimentFormats.menu(plain(chest.getTitle())) != null) {
-				ScreenMouseEvents.allowMouseClick(screen).register((shown, event) -> !clickedHide(chest, event.x(), event.y()) && !clickedSettings(chest, event));
+				ScreenMouseEvents.allowMouseClick(screen).register((shown, event) -> !clickedOurs(chest, event));
 			}
 		});
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		SlotLayer.add(FeatureGuard.of(id()).slots((screen, graphics, mouseX, mouseY) -> {
 			if (screen == screenFor && screen instanceof ContainerScreen chest) {
 				this.mouseX = mouseX;
 				this.mouseY = mouseY;
 				draw(chest, graphics);
 			}
-		});
+		}));
 	}
 
 	/** The server changed slots of the open menu: read it at once, on every update, not on a timer. */
@@ -455,13 +457,18 @@ public class ExperimentHelperFeature extends AddonFeature {
 	}
 
 	/**
-	 * The player clicked a slot of the menu. A click that goes on reaches the game as it is; in the stakes, the tier clicked is read (only read).
+	 * The player clicked in the menu. A click that goes on reaches the game as it is; in the stakes, the tier clicked is read (only read). The slot is the one
+	 * under the mouse at the click, as for the game's own click: the hovered one is that of the last frame, and the mouse may have moved on since.
 	 *
 	 * @param button the mouse button, as {@link ScreenInput#LEFT}
 	 * @return whether the click is taken here: held back (not sent, the player's progress stays), or sent as the same click of the middle button
 	 */
-	public boolean onSlotClick(Screen screen, Slot slot, int button) {
-		if (!isEnabled() || screen != screenFor || slot == null) {
+	public boolean onClick(Screen screen, double mouseX, double mouseY, int button) {
+		if (!isEnabled() || screen != screenFor || !(screen instanceof ContainerScreen chest)) {
+			return false;
+		}
+		Slot slot = ((ContainerScreenAccess) chest).evskyblock$slotAt(mouseX, mouseY);
+		if (slot == null) {
 			return false;
 		}
 		if (menu == null) {
@@ -472,7 +479,11 @@ public class ExperimentHelperFeature extends AddonFeature {
 			lastClicked = slot.index;
 			return false;
 		}
-		return clickInSequence((ContainerScreen) screen, slot, button);
+		if (!clickInSequence(chest, slot, button)) {
+			return false;
+		}
+		MenuClicks.taken(chest, button);
+		return true;
 	}
 
 	/** A tier clicked in the stakes of Chronomatron or Ultrasequencer: its lore says how many rounds give the most clicks. */
@@ -514,11 +525,8 @@ public class ExperimentHelperFeature extends AddonFeature {
 			DebugHooks.log(SkyBlockDebug.EXPERIMENTS, "Experiments: click on slot {} ({}), expected {}, {}", slot.index, color, expected, accepted ? "accepted" : "not the expected step");
 		}
 		if (accepted && (button == ScreenInput.LEFT || button == ScreenInput.RIGHT)) {
-			// the same click, as a middle click (pick block): the game takes it as a click, and the item never lands on the cursor, so a click in
-			// lag leaves no ghost item and shifts nothing (the idea is SkyHanni's)
-			Minecraft client = Minecraft.getInstance();
-			if (client.gameMode != null && client.player != null) {
-				client.gameMode.handleContainerInput(chest.getMenu().containerId, slot.index, PICK_BLOCK_BUTTON, ContainerInput.CLONE, client.player);
+			// the same click, as a middle click (pick block), so the item never lands on the cursor (see MenuClicks)
+			if (MenuClicks.middle(chest.getMenu().containerId, slot.index)) {
 				return true;
 			}
 		}
@@ -650,6 +658,15 @@ public class ExperimentHelperFeature extends AddonFeature {
 		box[3] = height;
 	}
 
+	/** @return whether a click was on one of the helper's own buttons beside the menu: nothing of it reaches the game, its release neither */
+	private boolean clickedOurs(ContainerScreen chest, net.minecraft.client.input.MouseButtonEvent event) {
+		if (!clickedHide(chest, event.x(), event.y()) && !clickedSettings(chest, event)) {
+			return false;
+		}
+		MenuClicks.taken(chest, ScreenInput.button(event));
+		return true;
+	}
+
 	private boolean clickedSettings(ContainerScreen chest, net.minecraft.client.input.MouseButtonEvent event) {
 		return chest == screenFor && ScreenInput.button(event) == ScreenInput.LEFT && SettingsButton.clicked(settingsBox, chest, this, event.x(), event.y());
 	}
@@ -742,8 +759,9 @@ public class ExperimentHelperFeature extends AddonFeature {
 		if (plain(shown).equals(ENCHANTED_BOOK_NAME) && lore != null && lore.lines().size() > BOOK_NAME_LINE) {
 			shown = lore.lines().get(BOOK_NAME_LINE);
 		}
-		return shown.visit((style, text) -> style.getColor() != null && !text.isBlank() ? Optional.of(style.getColor().getValue()) : Optional.<Integer>empty(),
-			Style.EMPTY).orElse(TooltipLine.PLAIN);
+		// Lumio's own line: the color as the rarity list shows it, readable on the tooltip's dark box
+		return shown.visit((style, text) -> style.getColor() != null && !text.isBlank() ? Optional.of(Rarity.shown(style.getColor().getValue()) & 0xFFFFFF)
+			: Optional.<Integer>empty(), Style.EMPTY).orElse(TooltipLine.PLAIN);
 	}
 
 	static String plain(Component text) {

@@ -93,7 +93,7 @@ public class DungeonAbilityFeature extends AddonFeature {
 		} else if (ultimateReady.get() && DungeonParse.ULTIMATE_READY.matcher(line).matches()) {
 			DungeonAlert.show(style.get(), "Ultimate ready", line.substring(0, line.indexOf(" is ready to use!")), SystemColors.YELLOW);
 		} else if (useUltimate.get()) {
-			String moment = ultimateMoment(line, selfClass());
+			String moment = ultimateMoment(line, Dungeon.selfClass());
 			if (moment != null) {
 				DungeonAlert.show(style.get(), "Use your ultimate now", moment + " · " + keyHint(), SystemColors.YELLOW);
 			}
@@ -123,11 +123,5 @@ public class DungeonAbilityFeature extends AddonFeature {
 
 	private String keyHint() {
 		return ultimateKey == null || ultimateKey.isUnbound() ? "Set a key for Ultimate" : "press " + ultimateKey.getTranslatedKeyMessage().getString();
-	}
-
-	private static DungeonClass selfClass() {
-		LocalPlayer self = Minecraft.getInstance().player;
-		DungeonPlayer player = self == null ? null : Dungeon.player(self.getName().getString());
-		return player == null ? null : player.dungeonClass();
 	}
 }

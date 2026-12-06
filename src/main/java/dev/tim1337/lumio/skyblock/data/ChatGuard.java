@@ -5,6 +5,8 @@ import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import net.minecraft.network.chat.Component;
 
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -21,13 +23,35 @@ public final class ChatGuard {
 	private static final Pattern PUBLIC = Pattern.compile(
 		"^(?:\\[\\d{1,3}\\] (?:[^\\w\\s\\[]{1,2} )?(?:\\[[^\\]]{1,20}\\] ?)*|(?:\\[(?!NPC\\]|BOSS\\])[^\\]]{1,20}\\] ?)+)[A-Za-z0-9_]{1,16}(?: \\[[^\\]]{1,10}\\])?: ");
 
+	/**
+	 * A player's line in public chat with nothing in front of the name ("Steve123: hi"), as it shows without a rank and without the SkyBlock level
+	 * (outside SkyBlock, or with the levels in chat turned off). The game's own lines can start the same way ("Ability: ..."), so the name only
+	 * counts when it is a player the game knows in this lobby.
+	 */
+	private static final Pattern PLAIN = Pattern.compile("^([A-Za-z0-9_]{1,16}): ");
+	private static volatile Predicate<String> knownPlayer = name -> false;
+
 	private ChatGuard() {
 	}
 
 	/** @return whether a chat message was written by a player rather than by the server */
 	public static boolean fromPlayer(Component message) {
-		String text = TextColors.noColors(message.getString()).stripLeading();
-		return CHANNEL.matcher(text).find() || PUBLIC.matcher(text).find();
+		return fromPlayer(message.getString());
+	}
+
+	/** @return whether a chat line without colors was written by a player rather than by the server */
+	public static boolean fromPlayer(String plain) {
+		String text = TextColors.noColors(plain).stripLeading();
+		if (CHANNEL.matcher(text).find() || PUBLIC.matcher(text).find()) {
+			return true;
+		}
+		Matcher plainName = PLAIN.matcher(text);
+		return plainName.find() && knownPlayer.test(plainName.group(1));
+	}
+
+	/** @param known whether a name is a player in the lobby (the game's player list); set once while the add-on starts */
+	public static void knowPlayersBy(Predicate<String> known) {
+		knownPlayer = known;
 	}
 
 	/** @return whether a chat message is a party member's message */

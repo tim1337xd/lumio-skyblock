@@ -38,9 +38,11 @@ public final class PartyFinderLore {
 	 * @param dungeonLevel     the Catacombs level a player needs; 0 for none
 	 * @param classLevel       the class level a player needs; 0 for none
 	 * @param members          the members listed
+	 * @param noDuplicates     whether a line says the party takes no second player of a class; false while no line says so
 	 * @param refusal          the game's own red line saying the player cannot join; "" for none
 	 */
-	public record Party(String leader, boolean master, int floor, String note, int dungeonLevel, int classLevel, List<Member> members, String refusal) {
+	public record Party(String leader, boolean master, int floor, String note, int dungeonLevel, int classLevel, List<Member> members, boolean noDuplicates,
+		String refusal) {
 		/** @return "F7", "M5", "E" for the Entrance, "" when the floor was not read */
 		public String floorLabel() {
 			return floor < 0 ? "" : floor == 0 ? "E" : (master ? "M" : "F") + floor;
@@ -95,7 +97,14 @@ public final class PartyFinderLore {
 	private static final Pattern CLASS_LEVEL = Pattern.compile("^Class Level Required: (\\d{1,3})$");
 	/** "Ash: Mage (35)", also with a rank before the name. */
 	private static final Pattern MEMBER = Pattern.compile("^(?:\\[[^]]{1,12}] )?(\\w{1,16}): (\\w{1,12}) \\((\\d{1,3})\\)$");
-	private static final Pattern SELECTED = Pattern.compile("^Currently Selected: (\\w{1,12})$");
+	/**
+	 * A line that says the party takes no second player of a class: a "no", "not", "n't" or "disallow" before "duplicate" ("No duplicate classes"),
+	 * or a "Duplicates: No" / "Off" / "Disabled" / "Not Allowed" setting. Not seen in a recording yet; any other line about duplicates means nothing.
+	 */
+	private static final Pattern NO_DUPLICATES = Pattern.compile(
+		"(?i)^(?:.*(?:\\bno\\b|\\bnot\\b|n't\\b|\\bdisallow).*\\bduplicate.*|.*\\bduplicate[^:]{0,20}: (?:no|off|disabled|not allowed|false)!?)$");
+	/** "Currently Selected: Mage", also with something after the class (a level). */
+	private static final Pattern SELECTED = Pattern.compile("^Currently Selected: (\\w{1,12})(?:\\W.*)?$");
 	private static final String[] ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII"};
 
 	private PartyFinderLore() {
@@ -115,6 +124,7 @@ public final class PartyFinderLore {
 		String note = "";
 		int dungeonLevel = 0;
 		int classLevel = 0;
+		boolean noDuplicates = false;
 		String refusal = "";
 		List<Member> members = new ArrayList<>();
 		for (Line line : lore) {
@@ -136,12 +146,15 @@ public final class PartyFinderLore {
 				if (dungeonClass != DungeonClass.NONE && members.size() < PARTY_SIZE) {
 					members.add(new Member(matcher.group(1), dungeonClass, Math.min(MOST_LEVEL, Integer.parseInt(matcher.group(3)))));
 				}
+			} else if (NO_DUPLICATES.matcher(text).matches()) {
+				// before the red line below: a party's rule about classes is no refusal by itself, only when the player's class is taken
+				noDuplicates = true;
 			} else if (line.red() && !text.isEmpty() && refusal.isEmpty()) {
 				// a red line that is none of the above: the game's own word that the player cannot join, whatever it says
 				refusal = cut(text);
 			}
 		}
-		return dungeonSeen && !members.isEmpty() ? new Party(leader, master, floor, note, dungeonLevel, classLevel, List.copyOf(members), refusal) : null;
+		return dungeonSeen && !members.isEmpty() ? new Party(leader, master, floor, note, dungeonLevel, classLevel, List.copyOf(members), noDuplicates, refusal) : null;
 	}
 
 	/** @return the class the menu's class item says is selected ("Currently Selected: Mage"), or NONE when no line says so */

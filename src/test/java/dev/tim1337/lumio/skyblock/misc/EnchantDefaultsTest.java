@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.misc;
 
+import dev.tim1337.lumio.skyblock.data.TextContrast;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -35,7 +37,7 @@ class EnchantDefaultsTest {
 	@Test
 	void everyDefaultReadsOnEveryBackground() {
 		COLORS.forEach((color, rgb) -> BACKGROUNDS.forEach((background, under) -> {
-			double contrast = EnchantPaint.contrast(rgb, under);
+			double contrast = TextContrast.contrast(rgb, under);
 			assertTrue(contrast >= EnchantPaint.LEAST_CONTRAST, color + " on " + background + " is only " + contrast);
 		}));
 	}
@@ -45,7 +47,7 @@ class EnchantDefaultsTest {
 		for (int i = 0; i < SAMPLES; i++) {
 			int letter = EnchantPaint.chroma(i * 0.1f, i % 40);
 			for (int under : BACKGROUNDS.values()) {
-				assertTrue(EnchantPaint.contrast(letter, under) >= EnchantPaint.LEAST_CONTRAST, Integer.toHexString(letter));
+				assertTrue(TextContrast.contrast(letter, under) >= EnchantPaint.LEAST_CONTRAST, Integer.toHexString(letter));
 			}
 		}
 	}

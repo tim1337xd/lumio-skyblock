@@ -95,7 +95,8 @@ public final class SlayerBosses {
 
 	/** @return whether any feature needs the bosses read */
 	private static boolean wanted() {
-		return on(SkyBlockFeatures.SLAYER_PHASE) || on(SkyBlockFeatures.VOIDGLOOM_HELPER) || on(SkyBlockFeatures.TARANTULA_HELPER) || on(SkyBlockFeatures.BOSS_LABEL)
+		return on(SkyBlockFeatures.SLAYER_PHASE) || on(SkyBlockFeatures.BOSS_LABEL)
+			|| SkyBlockFeatures.SLAYER_HELPERS != null && SkyBlockFeatures.SLAYER_HELPERS.wantsBosses()
 			|| SkyBlockFeatures.MINIBOSSES != null && SkyBlockFeatures.MINIBOSSES.wantsBosses();
 	}
 
@@ -153,13 +154,13 @@ public final class SlayerBosses {
 		List<Entity> all = client.level.getEntities((Entity) null, around, entity -> entity != client.player);
 		List<SlayerTag> tags = SlayerTag.of(all);
 		// the beacons are only told apart while their alert or highlight is wanted
-		boolean beaconWanted = SkyBlockFeatures.VOIDGLOOM_HELPER != null && SkyBlockFeatures.VOIDGLOOM_HELPER.beaconWanted();
+		boolean beaconWanted = SkyBlockFeatures.SLAYER_HELPERS != null && SkyBlockFeatures.SLAYER_HELPERS.voidgloom().beaconWanted();
 		thrownBeacon = beaconWanted ? beacons(all, tags, me) : null;
 		if (!beaconWanted) {
 			beaconOwners.clear();
 		}
 		followBeacon(client);
-		boolean beaconAlert = SkyBlockFeatures.VOIDGLOOM_HELPER != null && SkyBlockFeatures.VOIDGLOOM_HELPER.beaconAlert();
+		boolean beaconAlert = SkyBlockFeatures.SLAYER_HELPERS != null && SkyBlockFeatures.SLAYER_HELPERS.voidgloom().beaconAlert();
 		double beaconBlocks = beaconAlert && beaconWatch.up() ? client.player.position().distanceTo(new Vec3(beaconWatch.x(), beaconWatch.y(), beaconWatch.z())) : -1.0;
 		if (cocoonedAt > 0) {
 			own = cocooned();
@@ -274,8 +275,8 @@ public final class SlayerBosses {
 		} else if (beaconWatch.placed() && !client.level.getBlockState(new BlockPos(beaconWatch.blockX(), beaconWatch.blockY(), beaconWatch.blockZ())).is(Blocks.BEACON)) {
 			beaconWatch.clear();
 		}
-		if (!before && beaconWatch.up() && SkyBlockFeatures.VOIDGLOOM_HELPER != null) {
-			SkyBlockFeatures.VOIDGLOOM_HELPER.beaconThrown();
+		if (!before && beaconWatch.up() && SkyBlockFeatures.SLAYER_HELPERS != null) {
+			SkyBlockFeatures.SLAYER_HELPERS.voidgloom().beaconThrown();
 		}
 	}
 

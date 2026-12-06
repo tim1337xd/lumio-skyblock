@@ -42,6 +42,7 @@ public class GrapplingHudFeature extends AddonPanel {
 		iconRgb(SystemColors.TEAL_RGB);
 		iconName("timer");
 		summary("A timer while your hook cools down");
+		lookIn("Look");
 		offerNoBackground();
 	}
 

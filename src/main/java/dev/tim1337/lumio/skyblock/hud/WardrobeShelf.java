@@ -3,13 +3,13 @@ package dev.tim1337.lumio.skyblock.hud;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.Threads;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -50,17 +50,8 @@ final class WardrobeShelf {
 		return true;
 	}
 
-	private static WardrobeBook read(Path file) {
-		try {
-			if (!Files.isRegularFile(file)) {
-				return null;
-			}
-			JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-			return WardrobeBook.fromJson(root);
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the kept wardrobe", e);
-			return null;
-		}
+	static WardrobeBook read(Path file) {
+		return DataFiles.read(file, text -> WardrobeBook.fromJson(JsonParser.parseString(text).getAsJsonObject()));
 	}
 
 	/** Writes the wardrobe to its file, away from the game's thread. */
@@ -70,12 +61,14 @@ final class WardrobeShelf {
 		}
 		JsonObject root = book.toJson();
 		Path file = ModFiles.file(WardrobeBook.fileName(bookProfile));
-		FILES.execute(() -> {
-			try {
-				ModFiles.writeAtomically(file, new Gson().toJson(root));
-			} catch (IOException e) {
-				Logs.warn("Could not keep the wardrobe", e);
-			}
-		});
+		FILES.execute(() -> write(file, new Gson().toJson(root)));
+	}
+
+	static void write(Path file, String text) {
+		try {
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not keep the wardrobe", e);
+		}
 	}
 }

@@ -1,12 +1,11 @@
 package dev.tim1337.lumio.skyblock.hud;
 
 import dev.tim1337.lumio.api.MainSettings;
-import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 
 /**
  * A short moment on a SkyBlock panel, such as a pet leveling up or an ability getting ready: it runs once over a fixed time on real time, and a
- * new one replaces the one running, so moments never stack up. With "Celebrations" off it never starts; with "Animations" off it is over at
- * once, so the panel shows its end state right away.
+ * new one replaces the one running, so moments never stack up. With "Animations" off it is over at once, so the panel shows its end
+ * state right away (a switch of their own, "Celebrations", is gone since 2026-12-04).
  */
 public final class PanelMoment {
 	private final long lengthNanos;
@@ -18,14 +17,9 @@ public final class PanelMoment {
 		this.lengthNanos = lengthMillis * 1_000_000L;
 	}
 
-	/** @return whether the panels show their moments */
-	public static boolean wanted() {
-		return SkyBlockFeatures.CELEBRATIONS.isEnabled();
-	}
-
 	/** Starts the moment, replacing one still running. */
 	public void start() {
-		if (!wanted() || !MainSettings.animations()) {
+		if (!MainSettings.animations()) {
 			running = false;
 			return;
 		}

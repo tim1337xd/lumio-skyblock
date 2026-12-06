@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -23,7 +24,11 @@ public final class ExactItem {
 	private static final String PET_INFO = "petInfo";
 	private static final String ENCHANTMENTS = "enchantments";
 	/** Never sent: these say which single item it is and when it was made, which says nothing of its value. */
-	private static final Set<String> NOT_SENT = Set.of("uuid", "timestamp", "originTag", "uniqueId");
+	private static final Set<String> NOT_SENT = Set.of("uuid", "timestamp", "originTag", "uniqueId", "spawnedFor", "bossId");
+	/** Nor any text that is an id of the kind accounts and single items have, wherever it stands: with or without its dashes. */
+	private static final Pattern AN_ID = Pattern.compile("[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}");
+	/** How deep an item's data is taken: an item's own data is a few levels deep; anything deeper is left out rather than sent. */
+	private static final int MOST_DEPTH = 8;
 	/** Nor anything that could name a person: an item can be signed, or kept for its owner. */
 	private static final Pattern NAMES_SOMEONE = Pattern.compile("(?i)uuid|owner|player|signature|signed|profile|username|skull");
 	/** Do not change an item's value: without anything else it is priced by its id alone. */
@@ -66,12 +71,7 @@ public final class ExactItem {
 
 	/** @return all that is sent about an item: its id, name and its own data, without what says which single item it is. Never the player's name, profile or anything else. */
 	public static JsonObject request(String tag, String name, JsonObject data) {
-		JsonObject extra = new JsonObject();
-		for (Map.Entry<String, JsonElement> entry : data.entrySet()) {
-			if (!NOT_SENT.contains(entry.getKey()) && !NAMES_SOMEONE.matcher(entry.getKey()).find()) {
-				extra.add(entry.getKey(), entry.getValue());
-			}
-		}
+		JsonObject extra = withoutIdentifiers(data, 0);
 		JsonObject item = new JsonObject();
 		item.addProperty("count", 1);
 		item.addProperty("tag", tag);
@@ -81,6 +81,84 @@ public final class ExactItem {
 		}
 		item.add("extraAttributes", extra);
 		return item;
+	}
+
+	/**
+	 * @return an object's data without what says which single item or which person it is, at every depth: those keys, any text that is such an id,
+	 *         and a pet's data (a text of JSON) the same way; null for nesting deeper than {@link #MOST_DEPTH}
+	 */
+	private static JsonObject withoutIdentifiers(JsonObject data, int depth) {
+		JsonObject kept = new JsonObject();
+		for (Map.Entry<String, JsonElement> entry : data.entrySet()) {
+			if (NOT_SENT.contains(entry.getKey()) || NAMES_SOMEONE.matcher(entry.getKey()).find() || tooDeep(entry.getValue(), depth + 1)) {
+				continue;
+			}
+			JsonElement value = entry.getKey().equals(PET_INFO) ? petInfoWithoutIdentifiers(entry.getValue(), depth) : withoutIdentifiers(entry.getValue(), depth + 1);
+			if (value != null) {
+				kept.add(entry.getKey(), value);
+			}
+		}
+		return kept;
+	}
+
+	/** @return whether a value nests deeper than {@link #MOST_DEPTH}, counted from this depth */
+	private static boolean tooDeep(JsonElement value, int depth) {
+		if (depth > MOST_DEPTH) {
+			return true;
+		}
+		if (value.isJsonObject()) {
+			for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+				if (tooDeep(entry.getValue(), depth + 1)) {
+					return true;
+				}
+			}
+		} else if (value.isJsonArray()) {
+			for (JsonElement each : value.getAsJsonArray()) {
+				if (tooDeep(each, depth + 1)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** @return a value without identifiers, or null when nothing of it may be sent */
+	private static JsonElement withoutIdentifiers(JsonElement value, int depth) {
+		if (value.isJsonObject()) {
+			return withoutIdentifiers(value.getAsJsonObject(), depth);
+		}
+		if (value.isJsonArray()) {
+			JsonArray kept = new JsonArray();
+			for (JsonElement each : value.getAsJsonArray()) {
+				JsonElement clean = withoutIdentifiers(each, depth + 1);
+				if (clean != null) {
+					kept.add(clean);
+				}
+			}
+			return kept;
+		}
+		if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() && AN_ID.matcher(value.getAsString()).matches()) {
+			return null;
+		}
+		return value;
+	}
+
+	/** @return a pet's data, a text of JSON, without its identifiers; unchanged when it has none; null when it is no readable object */
+	private static JsonElement petInfoWithoutIdentifiers(JsonElement value, int depth) {
+		if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+			return withoutIdentifiers(value, depth + 1);
+		}
+		JsonElement parsed;
+		try {
+			parsed = JsonParser.parseString(value.getAsString());
+		} catch (RuntimeException e) {
+			return null;
+		}
+		if (!parsed.isJsonObject()) {
+			return null;
+		}
+		JsonObject clean = withoutIdentifiers(parsed.getAsJsonObject(), depth + 1);
+		return clean.equals(parsed) ? value : new JsonPrimitive(clean.toString());
 	}
 
 	/**

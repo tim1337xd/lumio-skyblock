@@ -16,7 +16,8 @@ import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
 /**
  * A Tarantula egg sac is a head worn by an invisible armor stand. The game outlines glowing invisible entities by their model, so the stand's sticks
  * were outlined under the sac: for egg sac stands only the worn head is rendered, and the outline surrounds the sac alone. A pest of the Garden is
- * built the same way, and the Pest highlight outlines only its head the same way.
+ * built the same way, and the Pest highlight outlines only its head the same way. Both are found by the place the stand is drawn at: with Lumio's
+ * outline the render state's outline color is the code of the outline's slot, not the color.
  */
 @Mixin(ArmorStandModel.class)
 public abstract class ArmorStandModelMixin {
@@ -36,9 +37,9 @@ public abstract class ArmorStandModelMixin {
 		if (!SkyBlockAddon.active()) {
 			return;
 		}
-		var phases = SkyBlockFeatures.TARANTULA_HELPER;
+		var phases = SkyBlockFeatures.SLAYER_HELPERS.tarantula();
 		var pests = SkyBlockFeatures.PEST_HIGHLIGHT;
-		if (state.isInvisible && state.outlineColor != 0 && ((state.outlineColor & 0xFFFFFF) == phases.eggColor() && phases.anyEggGlows() || pests.anyGlows() && pests.pestAt(state.x, state.y, state.z))) {
+		if (state.isInvisible && state.outlineColor != 0 && (phases.anyEggGlows() && phases.eggAt(state.x, state.y, state.z) || pests.anyGlows() && pests.pestAt(state.x, state.y, state.z))) {
 			evskyblock$hidden = true;
 			for (ModelPart part : ((Model<?>) (Object) this).root().getAllParts()) {
 				part.visible = false;

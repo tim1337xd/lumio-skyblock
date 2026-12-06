@@ -76,6 +76,9 @@ public final class ItemMarket {
 	 * @return what is known of the item now; it is asked for in the background once the mouse has stayed on it, when it is not known or has gone stale
 	 */
 	public synchronized Snapshot look(String id, boolean bazaar) {
+		if (!PriceKeys.sendable(id)) {
+			return Snapshot.EMPTY;
+		}
 		long now = clock.getAsLong();
 		if (!id.equals(hovered)) {
 			hovered = id;

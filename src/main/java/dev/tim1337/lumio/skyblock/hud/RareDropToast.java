@@ -1,6 +1,8 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
+import dev.tim1337.lumio.api.experimental.draw.TextMeasures;
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.MainSettings;
 import dev.tim1337.lumio.api.draw.Canvas;
@@ -12,8 +14,10 @@ import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.DropMessage;
 import dev.tim1337.lumio.skyblock.data.DropPriceIds;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
+import dev.tim1337.lumio.skyblock.diana.DianaDrop;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -60,14 +64,15 @@ public final class RareDropToast {
 	private static final float DETAIL_ROW = 9.5f;
 	private static final float VALUE = 1.15f;
 	/** The rare drop pink, for a name without a color. */
-	private static final int RARE_PINK = 0xFFFF55FF;
+	private static final int RARE_PINK = 0xFF000000 | Rarity.MYTHIC.gameRgb();
 	/** The kind of an enchanted book, shown under its name. */
 	private static final String BOOK_TYPE = "Enchanted book";
 
 	/**
-	 * A drop to show: the item, its rarity color, the line under the name, its value, and when it was announced.
+	 * A drop to show: the item, its rarity color, the line under the name, its value, and when it was announced; a silent one has its
+	 * sound from elsewhere (a rare Diana drop with its own title, 2026-12-02: one sound per drop).
 	 */
-	private record Drop(String item, int color, String detail, double value, long at) {
+	private record Drop(String item, int color, String detail, double value, long at, boolean silent) {
 	}
 
 	/** Recorded drop messages for the HUD editor's Simulate, shown one after the other, with a value each. */
@@ -77,7 +82,7 @@ public final class RareDropToast {
 		"§d§lCRAZY RARE DROP! §r§62x Judgement Core",
 		"§5§lPET DROP! §r§6Baby Yeti §b(+200% ✯ Magic Find)");
 	private static final double[] SAMPLE_VALUES = {3_150_000, 2_400_000, 1_160_000_000, 41_000_000};
-	private static final int[] SAMPLE_COLORS = {0xFF5555FF, 0xFFAA00AA, 0xFFFFAA00, 0xFFFFAA00};
+	private static final int[] SAMPLE_COLORS = {Rarity.RARE.gameRgb(), Rarity.EPIC.gameRgb(), Rarity.LEGENDARY.gameRgb(), Rarity.LEGENDARY.gameRgb()};
 	private static int nextSample;
 
 	private static final Deque<Drop> WAITING = new ArrayDeque<>();
@@ -91,6 +96,8 @@ public final class RareDropToast {
 	private static int height;
 	private static String[] nameLines = new String[0];
 	private static float valueWidth;
+	/** The {@link TextMeasures} generation it was laid out at: the Font setting, the GUI scale or a font reload lay it out again. */
+	private static int laidAt = Integer.MIN_VALUE;
 
 	private RareDropToast() {
 	}
@@ -107,6 +114,11 @@ public final class RareDropToast {
 		}
 		int color = DropMessage.nameColor(message, drop.name(), RARE_PINK);
 		receive(drop, priceOf(drop, color) * drop.amount(), color);
+	}
+
+	/** @return what a drop line's item is worth, all of its amount, or 0 while its price is unknown */
+	public static double valueOf(DropMessage drop, Component message) {
+		return priceOf(drop, DropMessage.nameColor(message, drop.name(), RARE_PINK)) * drop.amount();
 	}
 
 	/** @return a drop's price by the first of its ids with a known one (a pet by its type and rarity, a book by its enchantment), or 0 */
@@ -126,19 +138,23 @@ public final class RareDropToast {
 		if (toasts == null || !toasts.wants(value)) {
 			return;
 		}
+		// a Diana drop in the color its panel and title have, anything else in its rarity's
+		int shown = DianaDrop.shownColor(drop.name(), Rarity.shown(color));
 		ShowAs.Chosen shows = toasts.display(value);
+		boolean silent = SkyBlockFeatures.DIANA.soundsItself(drop.name());
 		if (shows.popup()) {
-			queue(drop, value, color);
+			queue(drop, value, shown, silent);
 		}
 		String detail = DropToastFeature.titleDetail(valueText(value), detailOf(drop));
-		if (shows.title()) {
+		// a rare Diana drop gets Diana's own title during the ritual, never two
+		if (shows.title() && !SkyBlockFeatures.DIANA.titlesItself(drop.name())) {
 			// the item's name in its rarity color, its value and magic find under it; it waits its turn behind another of Lumio's titles
-			TitleQueue.show(Component.literal(itemOf(drop)).withColor(color & RGB), Component.literal(detail), toasts.titleMillis(), false);
+			TitleQueue.show(Component.literal(itemOf(drop)).withColor(shown & RGB), Component.literal(detail), toasts.titleMillis(), false);
 		}
 		if (shows.chat()) {
-			LumioChat.info(Component.literal(itemOf(drop)).withColor(color & RGB).append(Component.literal(" · " + detail).withColor(CHAT_DETAIL_RGB)));
+			LumioChat.info(Component.literal(itemOf(drop)).withColor(shown & RGB).append(Component.literal(" · " + detail).withColor(CHAT_DETAIL_RGB)));
 		}
-		if (shows.soundAtOnce()) {
+		if (shows.soundAtOnce() && !silent) {
 			// the pop-up plays the sound when its turn comes; without it the sound comes now, once per drop
 			toasts.playSound();
 		}
@@ -162,15 +178,15 @@ public final class RareDropToast {
 		nextSample = (nextSample + 1) % SAMPLES.size();
 		DropMessage drop = DropMessage.parse(SAMPLES.get(index));
 		if (drop != null) {
-			queue(drop, SAMPLE_VALUES[index], SAMPLE_COLORS[index]);
+			queue(drop, SAMPLE_VALUES[index], SAMPLE_COLORS[index], false);
 		}
 	}
 
-	private static void queue(DropMessage drop, double value, int color) {
+	private static void queue(DropMessage drop, double value, int color, boolean silent) {
 		if (WAITING.size() >= MOST_WAITING) {
 			WAITING.removeFirst();
 		}
-		WAITING.addLast(new Drop(itemOf(drop), color, detailOf(drop), value, System.currentTimeMillis()));
+		WAITING.addLast(new Drop(itemOf(drop), color, detailOf(drop), value, System.currentTimeMillis(), silent));
 	}
 
 	/** Draws the toast in the HUD, centered under the info bar when it sits at the top. */
@@ -222,7 +238,7 @@ public final class RareDropToast {
 		shownSince = now;
 		SLIDE_IN.snap(0f);
 		var toasts = SkyBlockFeatures.DROP_TOASTS;
-		if (toasts != null) {
+		if (toasts != null && !drop.silent()) {
 			toasts.playSound();
 		}
 	}
@@ -232,11 +248,13 @@ public final class RareDropToast {
 	 * width and half the screen. A name too long for that wraps to a second line between words; the value always keeps its full room.
 	 */
 	private static void layOut(Canvas ui, int screenWidth) {
-		if (laidOut == shown && laidWidth == screenWidth) {
+		int generation = TextMeasures.generation();
+		if (laidOut == shown && laidWidth == screenWidth && laidAt == generation) {
 			return;
 		}
 		laidOut = shown;
 		laidWidth = screenWidth;
+		laidAt = generation;
 		valueWidth = shown.value() > 0 ? ui.boldWidthScaled(valueText(shown.value()), VALUE) : 0f;
 		float textLeft = PanelKit.PAD + TILE + TEXT_GAP;
 		float valueRoom = valueWidth > 0 ? VALUE_GAP + valueWidth : 0f;
@@ -266,12 +284,11 @@ public final class RareDropToast {
 			used++;
 		}
 		String second = String.join(" ", Arrays.copyOfRange(words, used, words.length));
-		int roomUnits = Math.round(room / PanelKit.META);
-		String firstLine = ui.boldWidthScaled(first.toString(), PanelKit.META) > room ? ui.fit(first.toString(), roomUnits) : first.toString();
+		String firstLine = BoldText.fit(ui, first.toString(), room, PanelKit.META, HudTheme.text());
 		if (second.isEmpty()) {
 			return new String[]{firstLine};
 		}
-		return new String[]{firstLine, ui.boldWidthScaled(second, PanelKit.META) > room ? ui.fit(second, roomUnits) : second};
+		return new String[]{firstLine, BoldText.fit(ui, second, room, PanelKit.META, HudTheme.text())};
 	}
 
 	private static String valueText(double value) {
@@ -311,7 +328,7 @@ public final class RareDropToast {
 		float block = nameLines.length * NAME_ROW + (detail ? DETAIL_ROW : 0f);
 		float textTop = (height - block) / 2f + 1f;
 		for (int i = 0; i < nameLines.length; i++) {
-			ui.textAtScaledBold(nameLines[i], x, textTop + i * NAME_ROW, PanelKit.META, PanelKit.readable(color));
+			RarityText.bold(ui, nameLines[i], x, textTop + i * NAME_ROW, PanelKit.META, PanelKit.readable(color));
 		}
 		if (detail) {
 			ui.textAtScaled(drop.detail(), x, textTop + nameLines.length * NAME_ROW + 1f, DETAIL, HudTheme.secondary());

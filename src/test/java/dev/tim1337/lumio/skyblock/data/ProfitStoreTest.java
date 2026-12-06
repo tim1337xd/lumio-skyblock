@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.gson.JsonObject;
 
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 /** The profit trackers' store: a file per profile apart from the settings, written safely, with the last good state as a backup. */
 class ProfitStoreTest {
@@ -141,6 +143,81 @@ class ProfitStoreTest {
 			assertTrue(files.noneMatch(file -> file.getFileName().toString().endsWith(".tmp")));
 		}
 		assertNull(ProfitStore.read(folder.resolve("nobody.json")));
+	}
+
+	@Test
+	void aBrokenFileAndItsBrokenBackupAreBothKept() throws IOException {
+		Files.writeString(folder.resolve("mango.json"), "{\"mining_profit\": {\"tot");
+		Files.writeString(folder.resolve("mango.json.bak"), "");
+		Counter mining = new Counter();
+		ProfitStore store = store(mining);
+		store.play("Mango");
+		assertEquals(0, mining.total);
+		mining.total = 30;
+		assertTrue(store.save());
+		assertTrue(store.save());
+		assertEquals("{\"mining_profit\": {\"tot", Files.readString(folder.resolve("mango.unreadable.bak")));
+		assertEquals("", Files.readString(folder.resolve("mango.json.unreadable.bak")));
+		Counter again = new Counter();
+		store(again).play("Mango");
+		assertEquals(30, again.total);
+	}
+
+	@Test
+	void aFileThatCannotBeOpenedIsNotWrittenOver() throws IOException {
+		Counter mining = new Counter();
+		ProfitStore store = store(mining);
+		store.play("Mango");
+		mining.total = 100;
+		store.save();
+		mining.total = 250;
+		store.save();
+		Path file = folder.resolve("mango.json");
+		close(file);
+		Counter after = new Counter();
+		ProfitStore next = store(after);
+		next.play("Mango");
+		assertEquals(100, after.total, "the last good state is shown");
+		open(file);
+		after.total = 130;
+		assertFalse(next.save());
+		Counter last = new Counter();
+		store(last).play("Mango");
+		assertEquals(250, last.total, "nothing was lost");
+	}
+
+	@Test
+	void whatWasCountedUnderNoProfileStaysWhenItCannotBeOpened() throws IOException {
+		Counter early = new Counter();
+		ProfitStore first = store(early);
+		first.play(null);
+		early.total = 40;
+		first.save();
+		Path unnamed = folder.resolve("unknown.json");
+		close(unnamed);
+		Counter mining = new Counter();
+		ProfitStore store = store(mining);
+		assertTrue(store.legacyTaken(), "the settings file's values are in it");
+		store.play(null);
+		store.play("Mango");
+		assertEquals(0, mining.total);
+		open(unnamed);
+		Counter next = new Counter();
+		ProfitStore again = store(next);
+		again.play(null);
+		again.play("Mango");
+		assertEquals(40, next.total, "added at the next start, once");
+		assertFalse(Files.exists(unnamed));
+	}
+
+	private static void close(Path file) throws IOException {
+		assumeTrue(Files.getFileStore(file).supportsFileAttributeView("posix"));
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+		assumeTrue(!Files.isReadable(file), "the superuser reads everything");
+	}
+
+	private static void open(Path file) throws IOException {
+		Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
 	}
 
 	@Test

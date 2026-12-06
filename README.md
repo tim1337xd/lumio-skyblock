@@ -2,11 +2,15 @@
 
 # Lumio: Hypixel SkyBlock
 
-SkyBlock helpers in the Lumio look: dungeons, items, mining, farming and fishing.
+SkyBlock helpers in the Lumio look: dungeons, Diana, items, mining, farming and fishing.
+
+Inspired by the mods that shaped SkyBlock modding. Check them out: [SkyHanni](https://github.com/SkyHanniStudios/SkyHanni) · [SBO](https://github.com/SkyblockOverhaul/SBO) · [Odin](https://github.com/odtheking/Odin)
+
+Lumio is not affiliated with any of them.
 
 ![Minecraft 26.2 · 26.3](https://img.shields.io/badge/Minecraft-26.2_·_26.3-6d28d9?style=flat-square)
 ![Needs Lumio](https://img.shields.io/badge/Needs-Lumio-6d28d9?style=flat-square)
-![Version 1.0.0 Beta 2](https://img.shields.io/badge/Version-1.0.0_Beta_2-6d28d9?style=flat-square)
+![Version 1.0.0 Beta 3](https://img.shields.io/badge/Version-1.0.0_Beta_3-6d28d9?style=flat-square)
 ![License GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-6d28d9?style=flat-square)
 
 **[Download from GitHub Releases](https://github.com/tim1337xd/Lumio-SkyBlock/releases)** · [Lumio](https://github.com/tim1337xd/Lumio) · [Changelog](CHANGELOG.md)
@@ -31,7 +35,7 @@ Coming from Beta 1? Replace the old jar by hand once; from Beta 2 on, Lumio tell
 
 - A clean map of the rooms the game's map shows, with checkmarks, doors and secrets.
 - The score with its rank and what it can still reach, and every phase timed against your best run.
-- Puzzle hints, a leap overlay, timers for masks and the Phoenix, and F7 terminal and device helpers.
+- Puzzle hints, a leap overlay, timers for masks and the Phoenix, F7 terminal and device helpers, and the Wither Dragons of M7: spawns, priority, health and Ice Spray.
 - Highlights only for what you can see.
 
 <img src="docs/readme/dungeons.webp" alt="The dungeon map, the score and the splits of an F7 run" width="100%">
@@ -41,7 +45,7 @@ Coming from Beta 1? Replace the old jar by hand once; from Beta 2 on, Lumio tell
 <summary><b>Item search</b> · search, prices, recipes, wiki</summary>
 
 - Calm panels around your inventory: search, Pinned and Recent, moved by their grip.
-- Every item with its recipe, drops, prices and a link to the wiki.
+- Every item with its recipe, drops, prices and a link to the wiki; a recipe says what the ingredients you miss cost.
 - Matches light up in your inventory.
 
 <img src="docs/readme/item-search.webp" alt="The item search with Pinned, Recent and the Items panel around the inventory" width="100%">
@@ -52,7 +56,7 @@ Coming from Beta 1? Replace the old jar by hand once; from Beta 2 on, Lumio tell
 
 - Commissions, abilities, the Heart of the Mountain tree and Mineshaft pity.
 - A Crystal Hollows map with the places found in your lobby.
-- The Powder Helper with treasure chest timers, and corpses in the Glacite Mineshafts.
+- The Powder Helper with treasure chest timers, and corpses in the Glacite Mineshafts: the shaft and its corpses when you enter, and the spots where corpses lay before.
 
 <img src="docs/readme/mining.webp" alt="Commissions, mining profit, the Crystal Hollows map and the pickaxe ability" width="100%">
 </details>
@@ -78,9 +82,24 @@ Coming from Beta 1? Replace the old jar by hand once; from Beta 2 on, Lumio tell
 </details>
 
 <details>
+<summary><b>Diana</b> · burrows, warps, trackers</summary>
+
+- Only during the Mythological Ritual, in the Hub; off at first.
+- Your Diana mobs, profit and "since" counters per event, with past events; "b2b" when a rare mob or drop comes again in a row.
+- A shining title when your rare mob appears, is cocooned or a rare drop falls, with how long it took under it.
+- Your own message for each rare Diana drop, with placeholders, in the title, your chat or party chat (the party only when you switch it on).
+- A Crown of Avarice tracker: the coins in your crown, its next step and about how long that takes at your pace (a switch of its own, off at first).
+- A loot share panel: while a rare mob of your party is alive, who counts for loot share, who is near and who is too far away (a switch of its own, off at first).
+- A hint when a Hub warp is clearly closer, and one warp per press of your own key.
+- Party answers like !chim and !burrows, only when someone asks.
+- The Sphinx's riddle: the right answer marked in the chat; if you switch it on, one click in the open chat answers it, once.
+- No paths from grass: your spade, and any shovel, leaves grass as it is anywhere outside your island and the Garden (a switch of its own, off at first).
+</details>
+
+<details>
 <summary><b>Profit and trackers</b> · what you earn per hour</summary>
 
-- Profit for mining, farming, slayers, fishing, corpses, experiments and dragons.
+- Profit for mining, farming, slayers, fishing, corpses, experiments, dragons and Diana.
 - Only what comes in from outside counts, never crafting or moving items.
 - Slayer phases, highlights and miniboss alerts.
 

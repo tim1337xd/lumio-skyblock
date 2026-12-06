@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** The SkyBlock page, its category pages and every SkyBlock feature build their settings with rows, as the main mod's pages do. */
@@ -33,8 +34,11 @@ class SkyBlockPagesTest {
 		for (AddonPage category : SkyBlockFeatures.SKYBLOCK_CATEGORIES) {
 			PageRows.buildsWithRows(Adapters.featureOf(category));
 		}
-		assertEquals(9, SkyBlockFeatures.SKYBLOCK_CATEGORIES.size());
+		assertEquals(10, SkyBlockFeatures.SKYBLOCK_CATEGORIES.size());
 	}
+
+	/** The pages that asked for their groups however few features they have (AddonPage.grouped). */
+	private static final java.util.Set<String> GROUPED_SHORT = java.util.Set.of("Diana", "Profit");
 
 	/** A long page (eight or more features) lists them under named groups: every feature in exactly one, none under "Other", in the order of the code. */
 	@Test
@@ -48,7 +52,7 @@ class SkyBlockPagesTest {
 				// a page shown as tabs (Dungeons) is split by its tabs, not into groups
 				continue;
 			}
-			if (features < PageGroups.FROM) {
+			if (features < PageGroups.FROM && !GROUPED_SHORT.contains(page.nameText())) {
 				assertEquals(1, groups.size(), page.nameText() + " is short and stays one plain list");
 				continue;
 			}
@@ -56,6 +60,10 @@ class SkyBlockPagesTest {
 			groups.forEach((name, list) -> {
 				assertFalse(name.isBlank() || name.equals(PageGroups.OTHER), page.nameText() + ": a feature without a group, " + list.get(0).nameText());
 				for (Feature feature : list) {
+					if (page.linksTo(feature)) {
+						// a link row stands in the group named for it there (Diana loot among the Profit page's trackers)
+						continue;
+					}
 					assertEquals(name, feature.pageGroupName(), feature.nameText());
 					assertFalse(seen.contains(feature), feature.nameText() + " is in two groups");
 					seen.add(feature);
@@ -67,7 +75,11 @@ class SkyBlockPagesTest {
 		assertEquals(java.util.List.of("On screen", "Inventory and menus"), grouped.get("Panels"));
 		assertEquals(java.util.List.of("Panels", "While mining", "Mineshafts and Hollows"), grouped.get("Mining"));
 		assertEquals(java.util.List.of("Items and inventory", "Chat and party", "Helpers", "Visual"), grouped.get("Misc"));
-		assertEquals(3, grouped.size());
+		// Diana: The hunt (with Rare mobs), Panels with a feature per panel, then Chat (2026-12-05); Profit keeps its two groups, Diana loot linked
+		// among the trackers
+		assertEquals(java.util.List.of("The hunt", "Panels", "Chat"), grouped.get("Diana"));
+		assertEquals(java.util.List.of("Trackers", "Dragons"), grouped.get("Profit"));
+		assertEquals(5, grouped.size());
 	}
 
 	@Test

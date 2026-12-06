@@ -1,10 +1,12 @@
 package dev.tim1337.lumio.skyblock.chat;
 
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.experimental.util.Threads;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 import dev.tim1337.lumio.skyblock.data.SocialNames;
 
 import com.google.gson.Gson;
@@ -26,7 +28,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -73,7 +74,7 @@ public final class LearnedCommands {
 
 	public static void register() {
 		ClientSendMessageEvents.COMMAND.register(LearnedCommands::onCommand);
-		ClientTickEvents.END_CLIENT_TICK.register(LearnedCommands::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("learned commands").tick(LearnedCommands::tick));
 	}
 
 	/** The player ran a command: its help may follow, and a warp counts as used. */
@@ -118,7 +119,7 @@ public final class LearnedCommands {
 	private static void tick(Minecraft client) {
 		if (!loadStarted) {
 			loadStarted = true;
-			CompletableFuture.supplyAsync(LearnedCommands::read, WORKER).thenAcceptAsync(LearnedCommands::take, client);
+			CompletableFuture.supplyAsync(() -> read(file()), WORKER).thenAcceptAsync(LearnedCommands::take, client);
 		}
 		if (enabled() && client.gui.screen() instanceof ContainerScreen screen) {
 			readFastTravel(screen);
@@ -126,13 +127,15 @@ public final class LearnedCommands {
 		if (dirty && ++tick % SAVE_EVERY_TICKS == 0) {
 			dirty = false;
 			String text = new Gson().toJson(snapshot());
-			WORKER.execute(() -> {
-				try {
-					ModFiles.writeAtomically(file(), text);
-				} catch (IOException e) {
-					Logs.warn("Could not write the learned commands", e);
-				}
-			});
+			WORKER.execute(() -> write(file(), text));
+		}
+	}
+
+	static void write(Path file, String text) {
+		try {
+			DataFiles.write(file, text);
+		} catch (IOException e) {
+			Logs.warn("Could not write the learned commands", e);
 		}
 	}
 
@@ -176,16 +179,9 @@ public final class LearnedCommands {
 		return ModFiles.file(FILE);
 	}
 
-	private static JsonObject read() {
-		try {
-			Path file = file();
-			if (Files.exists(file) && Files.size(file) < MOST_FILE_BYTES) {
-				return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-			}
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the learned commands", e);
-		}
-		return new JsonObject();
+	static JsonObject read(Path file) {
+		JsonObject root = DataFiles.read(file, MOST_FILE_BYTES, text -> JsonParser.parseString(text).getAsJsonObject());
+		return root == null ? new JsonObject() : root;
 	}
 
 	private static final long MOST_FILE_BYTES = 1_000_000L;
@@ -229,7 +225,8 @@ public final class LearnedCommands {
 			JsonObject own = accounts.has(account) && accounts.get(account).isJsonObject() ? accounts.getAsJsonObject(account) : root;
 			NAMES.keep(names(own, "guild"), names(own, "friends"));
 		} catch (RuntimeException e) {
-			Logs.warn("Could not read the learned commands", e);
+			// the rest of the file was not taken in and goes with the next save
+			WORKER.execute(() -> DataFiles.setAside(file(), e.toString()));
 		}
 	}
 

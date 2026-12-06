@@ -8,6 +8,7 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerTicks;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.setting.Choice;
@@ -15,6 +16,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.ItemHoldings;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -63,6 +65,14 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 	/** The sample in the HUD editor: a Spirit Mask just used, a Phoenix cooling down. */
 	private static final long SAMPLE_SPIRIT_TICKS = 56;
 	private static final long SAMPLE_PHOENIX_TICKS = 840;
+	private static final String HEADER_TEXT = "INVINCIBILITY";
+	/**
+	 * The widest values a row can show (ready, a cooldown of up to three digits, the invincible seconds), measured for the width of a Plain panel
+	 * so it does not change while the timers count (2026-11-29).
+	 */
+	private static final String[] WIDEST_VALUES = {"Ready", "000 s", "0.0 s"};
+	/** About how much wider a section label's spaced capitals are than the same word in bold, for the width of a Plain panel. */
+	private static final float LABEL_TRACKING = 1.2f;
 
 	private final Choice<Show> show = add(make().choice("show", Component.literal("Show"), Show.ALWAYS, value -> Component.literal(value.label),
 		Choice.Style.SEGMENTED), "General");
@@ -87,6 +97,8 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 	private long iconTick = Long.MIN_VALUE;
 	private long textTick = Long.MIN_VALUE;
 	private boolean textLive;
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 	private final AnnouncementQueue queue = new AnnouncementQueue(System::currentTimeMillis, span -> ThreadLocalRandom.current().nextLong(span + 1),
 		AnnouncementQueue.SHARED_GAP);
 	private long sends;
@@ -94,9 +106,12 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 	public DungeonInvincibilityFeature() {
 		super("dungeon_invincibility", "Invincibility timers", "Bonzo, Spirit and Phoenix timers.", false,
 			Anchor.RIGHT, false, 8f, 196f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 8f, 200f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 105f, 0.6f);
 		iconRgb(SystemColors.BLUE_RGB);
 		iconName("timer");
 		summary("Bonzo, Spirit, Phoenix");
+		lookIn("Look");
 		style.visibleWhen(() -> savedAlert.get() || readyAlert.get());
 		offerNoBackground();
 		sample.saved(Invincibility.Kind.SPIRIT, 0, -1);
@@ -110,7 +125,7 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
 	}
 
 	/** Reads a server line: a save starts that item's timer. */
@@ -195,7 +210,7 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -205,11 +220,18 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		boolean live = shownNow();
 		Invincibility shownTimers = live ? timers : sample;
 		long tick = live ? ServerTicks.count() : SAMPLE_SPIRIT_TICKS;
-		PanelKit.sectionLabel(ui, "INVINCIBILITY", PAD, PAD);
+		PanelKit.sectionLabel(ui, HEADER_TEXT, PAD, PAD);
+		fit.begin();
+		fit.row(PAD + ui.boldWidthScaled(HEADER_TEXT, TextScale.SMALL) * LABEL_TRACKING, 0f);
+		float widestValue = 0f;
+		for (String widest : WIDEST_VALUES) {
+			widestValue = Math.max(widestValue, TabularText.width(ui, widest, TextScale.BODY, true));
+		}
 		if (tick != textTick || live != textLive) {
 			textTick = tick;
 			textLive = live;
@@ -242,9 +264,12 @@ public class DungeonInvincibilityFeature extends AddonPanel {
 			ui.ring(PAD, iconY, ICON, ICON, 4f, 1, Draw.withOpacity(color, 0.6f));
 			drawIcon(ui, graphics, icons[kind.ordinal()], PAD, iconY, states[kind.ordinal()] == Invincibility.State.COOLDOWN);
 			ui.textAtScaled(kind.label(), PAD + ICON + ICON_GAP, y + (ROW - 8) / 2f, TextScale.BODY, HudTheme.text());
-			TabularText.drawRight(ui, value, WIDTH - PAD, y + (ROW - 8) / 2f, TextScale.BODY, true, color);
+			TabularText.drawRight(ui, value, width - PAD, y + (ROW - 8) / 2f, TextScale.BODY, true, color);
+			fit.row(PAD + ICON + ICON_GAP + ui.widthScaled(kind.label(), TextScale.BODY),
+				Math.max(widestValue, TabularText.width(ui, value, TextScale.BODY, true)));
 			y += ROW;
 		}
+		fit.end();
 	}
 
 	/**

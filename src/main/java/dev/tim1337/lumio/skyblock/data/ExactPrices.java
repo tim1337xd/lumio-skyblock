@@ -101,6 +101,9 @@ public final class ExactPrices {
 	 * @return what is known of the item now; it is asked for in the background once the mouse has stayed on it, when it is not known or has gone stale
 	 */
 	public synchronized Prices look(String tag, String name, JsonObject data, String key, boolean wantCraft) {
+		if (!PriceKeys.sendable(tag)) {
+			return Prices.NONE;
+		}
 		long now = clock.getAsLong();
 		if (!key.equals(hovered)) {
 			hovered = key;
@@ -123,6 +126,9 @@ public final class ExactPrices {
 
 	/** Puts an item in line to be asked for: unless it is known already or in line, and never many. */
 	public synchronized void prefetch(String tag, String name, JsonObject data, String key, boolean wantCraft) {
+		if (!PriceKeys.sendable(tag)) {
+			return;
+		}
 		Prices prices = known.get(key);
 		if (prices != null && clock.getAsLong() - prices.fetchedAt() < KEEP_MILLIS || waiting.containsKey(key) || waiting.size() >= MOST_WAITING) {
 			return;

@@ -3,15 +3,16 @@ package dev.tim1337.lumio.skyblock.dungeon;
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
-import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 
 import dev.tim1337.lumio.api.experimental.draw.WorldLabel;
 
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 
@@ -24,50 +25,47 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ambient.Bat;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
+
+import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.NameChars;
+import dev.tim1337.lumio.skyblock.world.MobOutlines;
+import dev.tim1337.lumio.skyblock.world.TagBodies;
+import dev.tim1337.lumio.skyblock.world.TeleportWatch;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Outlines in the Catacombs, only on what the player sees (in view and in line of sight, checked a few times a second), never through walls:
- * starred mobs (the mob under a nametag with ✯), bats, and the mini bosses (Shadow Assassin, the Adventurers, the Angry Archaeologist, King Midas).
- * The mobs are looked for a few times a second and only while in a dungeon.
+ * Outlines in the Catacombs: starred mobs (the mob under a nametag with ✯), bats, the mini bosses (Shadow Assassin, the Adventurers, the Angry
+ * Archaeologist, King Midas) and the teammates. Every such mob the client has is outlined, without a sight check (rule of 2026-11-30): the outline is
+ * Lumio's own, drawn with the mob in each frame the game draws it, from the same render state, and tested against the world's depth pixel by pixel,
+ * so anything in front hides it, never through walls; no outline for a mob the frame does not draw. It goes in the frame the mob dies or goes
+ * ({@link MobOutlines#shows}). The teammates' names, drawn over the world, show only for those in sight. A nametag keeps its mob from pass to
+ * pass ({@link TagBodies}): a new mob is outlined within two ticks, and the tag of a dead mob never passes its outline on to a neighbor. The mobs are
+ * looked for only while in a dungeon.
  */
 public class DungeonHighlightsFeature extends AddonFeature {
-	/** How far the glow reaches. */
-	public enum GlowSize {
-		SMALL("Small", 4f), MEDIUM("Medium", 8f), LARGE("Large", 14f);
-
-		final String label;
-		final float pixels;
-
-		GlowSize(String label, float pixels) {
-			this.label = label;
-			this.pixels = pixels;
-		}
-	}
-
 	/** How the starred mobs are marked. */
 	public enum Look {
 		OUTLINE("Outline"), GLOW("Glow");
 
-		final String label;
+		public final String label;
 
 		Look(String label) {
 			this.label = label;
 		}
 	}
 
-	private static final int SCAN_TICKS = 4;
-	private static final String STAR = "✯";
-	/** How far under its nametag a starred mob's body may be, in blocks. */
-	private static final double TAG_BELOW_BLOCKS = 3.5;
-	private static final double TAG_ACROSS_BLOCKS = 1.0;
+	/** Every how many ticks the mobs, their tags and what the player sees are looked at; a teleport of the player looks at once. */
+	private static final int SCAN_TICKS = 2;
 	private static final List<String> MINIBOSSES = List.of("Shadow Assassin", "Lost Adventurer", "Frozen Adventurer", "Angry Archaeologist", "King Midas");
 	private static final int MOST_MARKED = 256;
 	/** The GUI scale the widths are chosen at. */
 	private static final float REFERENCE_GUI_SCALE = 2f;
+	/** The outlines' width and how far the glow reaches, in screen pixels at GUI scale 2; the door outlines use them too. */
+	private static final float LINE_PIXELS = 2f;
+	private static final float GLOW_PIXELS = 8f;
 	/** How far past the room's walls a mob still counts, in blocks: its doorways. */
 	private static final double DOORWAY_BLOCKS = 4.0;
 	/** How far above a teammate's head its name stands, in blocks. */
@@ -76,10 +74,6 @@ public class DungeonHighlightsFeature extends AddonFeature {
 	private final Toggle starred = add(make().toggle("starred", Component.literal("Starred mobs"), true), "Mobs");
 	private final Choice<Look> starredLook = add(make().choice("starred_look", Component.literal("Style"), Look.OUTLINE,
 		value -> Component.literal(value.label)), "Look");
-	private final Slider lineWidth = add(make().slider("line_width", Component.literal("Line width"), 2f, 1f, 5f, 0), "Look",
-		"In pixels; also for door outlines");
-	private final Choice<GlowSize> glowSize = add(make().choice("glow_size", Component.literal("Glow size"), GlowSize.MEDIUM,
-		value -> Component.literal(value.label), Choice.Style.SEGMENTED), "Look");
 	private final ColorChoice starredColor = add(make().color("starred_color", Component.literal("Starred color"), 0xFFD60A), "Mobs");
 	private final Toggle bats = add(make().toggle("bats", Component.literal("Bats"), false), "Mobs");
 	private final ColorChoice batColor = add(make().color("bat_color", Component.literal("Bat color"), 0xFF6EC7), "Mobs");
@@ -101,7 +95,12 @@ public class DungeonHighlightsFeature extends AddonFeature {
 	private final List<Player> teammatesSeen = new ArrayList<>();
 	private final List<DungeonPlayer> teammateNamesSeen = new ArrayList<>();
 	private final float[] place = new float[WorldLabel.PLACE_VALUES];
-	private final IntOpenHashSet bodies = new IntOpenHashSet();
+	/** The starred tags with their mobs, kept from pass to pass. */
+	private final TagBodies<Entity> tagBodies = new TagBodies<>(MobOutlines.READER);
+	private final TeleportWatch teleports = new TeleportWatch();
+	/** The starred mobs outlined, by id, with the id of their tag; for the debug view. */
+	private final Int2IntOpenHashMap tagOfMarked = new Int2IntOpenHashMap();
+	private Object level;
 	private int ticks;
 
 	public DungeonHighlightsFeature() {
@@ -114,23 +113,68 @@ public class DungeonHighlightsFeature extends AddonFeature {
 		starredColor.visibleWhen(starred::get);
 		batColor.visibleWhen(bats::get);
 		minibossColor.visibleWhen(minibosses::get);
+		tagBodies.listen(new TagBodies.Listener<>() {
+			@Override
+			public void paired(Entity tag, Entity body) {
+				if (DebugHooks.wants(SkyBlockDebug.HIGHLIGHTS)) {
+					// the tag's age: how long after the client got the tag its mob was found
+					DebugHooks.log(SkyBlockDebug.HIGHLIGHTS, "Highlights: tag {} paired with mob {} ({}) {} ticks after the tag came", tag.getId(), body.getId(),
+						body.getType().toShortString(), tag.tickCount);
+				}
+			}
+
+			@Override
+			public void spent(Entity tag, Entity body) {
+				if (DebugHooks.wants(SkyBlockDebug.HIGHLIGHTS)) {
+					// its outline went in the frame the mob died; the death time says how many ticks before this pass that was
+					DebugHooks.log(SkyBlockDebug.HIGHLIGHTS, "Highlights: mob {} of tag {} is gone ({}), death time {} ticks; its tag lingers: {}", body.getId(),
+						tag.getId(), body.isRemoved() ? "removed" : "dead", body instanceof LivingEntity living ? living.deathTime : 0, !tag.isRemoved());
+				}
+			}
+		});
 	}
 
-	/** Looks for the mobs a few times a second, in a dungeon only; the teammates also in the boss room. */
+	/** Nothing stays marked once the tick is off ({@link FeatureGuard}). */
+	public void clear() {
+		marked.clear();
+		tagOfMarked.clear();
+		hiddenTags.clear();
+		teammateIds.clear();
+		teammatesSeen.clear();
+		teammateNamesSeen.clear();
+	}
+
+	/** Looks for the mobs every other tick and in the tick of a teleport, in a dungeon only; the teammates also in the boss room. */
 	public void tick(Minecraft client) {
-		if (++ticks % SCAN_TICKS != 0) {
+		if (client.level != level) {
+			level = client.level;
+			tagBodies.clear();
+			teleports.reset();
+		}
+		boolean teleported = client.player != null && teleports.jumped(client.player.getX(), client.player.getY(), client.player.getZ());
+		if (++ticks % SCAN_TICKS != 0 && !teleported) {
 			return;
 		}
+		if (teleported && DebugHooks.wants(SkyBlockDebug.HIGHLIGHTS) && Dungeon.in()) {
+			DebugHooks.log(SkyBlockDebug.HIGHLIGHTS, "Highlights: the player teleported; what he sees is looked at in this tick ({} outlined before)", marked.size());
+		}
 		marked.clear();
+		tagOfMarked.clear();
 		teammatesSeen.clear();
 		teammateIds.clear();
 		hiddenTags.clear();
 		teammateNamesSeen.clear();
 		if (!isEnabled() || !Dungeon.in() || client.level == null || client.player == null) {
+			tagBodies.clear();
 			return;
 		}
 		boolean clearing = Dungeon.inClear();
-		bodies.clear();
+		boolean starredOn = starred.get();
+		boolean hidePlain = hideUnstarred.get();
+		boolean tags = starredOn || hidePlain;
+		boolean batsOn = bats.get();
+		boolean minibossesOn = minibosses.get();
+		tagBodies.begin();
 		for (Entity entity : client.level.entitiesForRendering()) {
 			if (marked.size() >= MOST_MARKED) {
 				break;
@@ -139,37 +183,44 @@ public class DungeonHighlightsFeature extends AddonFeature {
 				DungeonPlayer teammate = Dungeon.player(player.getName().getString());
 				if (teammate != null) {
 					teammateIds.add(player.getId());
-					if (teammate.dungeonClass() != null && !player.isInvisible() && (teammates.get() || teammateNames.get()) && sees(client, player)) {
+					if (teammate.dungeonClass() != null && !player.isInvisible()) {
+						// the outline is drawn with the teammate wherever the game draws him, hidden by the world; his name (drawn over the world) only in sight
 						if (teammates.get()) {
 							marked.put(player.getId(), teammate.dungeonClass().rgb());
 						}
-						teammatesSeen.add(player);
-						teammateNamesSeen.add(teammate);
+						if (teammateNames.get() && sees(client, player)) {
+							teammatesSeen.add(player);
+							teammateNamesSeen.add(teammate);
+						}
 					}
 					continue;
 				}
 			}
-			// only the room the player is in and its doorways: a mob anywhere else is left before any outline or name work
-			if (!clearing || !CurrentRoom.inRoom(entity.getX(), entity.getZ(), DOORWAY_BLOCKS)) {
+			// only what a rule below asks about: name tags, bats, players; any other mob is left before its place is even read
+			if (!clearing || !(entity instanceof ArmorStand ? tags : entity instanceof Bat ? batsOn : entity instanceof Player && minibossesOn)) {
 				continue;
 			}
-			if (hideUnstarred.get() && entity instanceof ArmorStand tag && tag.hasCustomName()
-				&& MobNameTags.hides(TextColors.noColors(tag.getCustomName().getString()))) {
+			// a tag without the heart has none without its colors either, and is never hidden: its text is only put together for one with it; only the
+			// room the player is in and its doorways
+			if (hidePlain && entity instanceof ArmorStand tag && tag.hasCustomName() && NameChars.HEART.in(tag.getCustomName())
+				&& CurrentRoom.inRoom(entity.getX(), entity.getZ(), DOORWAY_BLOCKS) && MobNameTags.hides(TextColors.noColors(tag.getCustomName().getString()))) {
 				hiddenTags.add(tag.getId());
 				continue;
 			}
-			if (starred.get() && entity instanceof ArmorStand stand && stand.hasCustomName() && stand.getCustomName().getString().contains(STAR)) {
-				LivingEntity body = bodyUnder(client, stand);
-				if (body != null && bodies.add(body.getId()) && sees(client, body)) {
+			// the outlines: every such mob the client has, no sight check; drawn with the mob in each frame the game draws it, hidden by the world
+			if (starredOn && entity instanceof ArmorStand stand && stand.hasCustomName() && NameChars.STAR.in(stand.getCustomName())) {
+				Entity body = tagBodies.bodyOf(stand, MobOutlines.UNDER_TAG);
+				if (body != null) {
 					marked.put(body.getId(), starredColor.get() & 0xFFFFFF);
+					tagOfMarked.put(body.getId(), stand.getId());
 				}
-			} else if (bats.get() && entity instanceof Bat bat && !bat.isInvisible() && sees(client, bat)) {
+			} else if (batsOn && entity instanceof Bat bat && !bat.isInvisible()) {
 				marked.put(bat.getId(), batColor.get() & 0xFFFFFF);
-			} else if (minibosses.get() && entity instanceof Player player && player != client.player && miniboss(player.getName().getString())
-				&& sees(client, player)) {
+			} else if (minibossesOn && entity instanceof Player player && player != client.player && miniboss(player.getName().getString())) {
 				marked.put(player.getId(), minibossColor.get() & 0xFFFFFF);
 			}
 		}
+		tagBodies.end();
 	}
 
 	private static boolean sees(Minecraft client, Entity entity) {
@@ -185,23 +236,21 @@ public class DungeonHighlightsFeature extends AddonFeature {
 		return false;
 	}
 
-	/** @return the mob a nametag belongs to: the nearest living one right under it, not a stand and not a player */
-	private static LivingEntity bodyUnder(Minecraft client, ArmorStand tag) {
-		AABB below = new AABB(tag.getX() - TAG_ACROSS_BLOCKS, tag.getY() - TAG_BELOW_BLOCKS, tag.getZ() - TAG_ACROSS_BLOCKS, tag.getX() + TAG_ACROSS_BLOCKS,
-			tag.getY(), tag.getZ() + TAG_ACROSS_BLOCKS);
-		LivingEntity nearest = null;
-		double nearestSq = Double.MAX_VALUE;
-		for (Entity entity : client.level.getEntities(tag, below)) {
-			if (entity instanceof LivingEntity living && !(entity instanceof ArmorStand) && !(entity instanceof Player player && player == client.player)
-				&& living.isAlive()) {
-				double distanceSq = entity.distanceToSqr(tag);
-				if (distanceSq < nearestSq) {
-					nearestSq = distanceSq;
-					nearest = living;
-				}
-			}
+	/**
+	 * @return for the debug tools: one line per outlined starred mob, "mob &lt;id&gt; tag &lt;id&gt; shows &lt;0|1&gt;", where shows is what the frame draws now
+	 *         (0 from the frame the mob died or went)
+	 */
+	public List<String> debugLines() {
+		List<String> lines = new ArrayList<>();
+		Minecraft client = Minecraft.getInstance();
+		if (client.level == null) {
+			return lines;
 		}
-		return nearest;
+		for (Int2IntMap.Entry entry : tagOfMarked.int2IntEntrySet()) {
+			Entity body = client.level.getEntity(entry.getIntKey());
+			lines.add("mob " + entry.getIntKey() + " tag " + entry.getIntValue() + " shows " + (body != null && MobOutlines.shows(body) ? 1 : 0));
+		}
+		return lines;
 	}
 
 	/** @return whether the entity is outlined now; asked for every entity in every frame */
@@ -251,12 +300,17 @@ public class DungeonHighlightsFeature extends AddonFeature {
 
 	/** @return the outline width in screen pixels at GUI scale 2, scaled to look the same at every scale */
 	public float lineWidth() {
-		return lineWidth.get() * Minecraft.getInstance().getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
+		return LINE_PIXELS * Minecraft.getInstance().getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
 	}
 
 	/** @return the glow's reach in pixels, scaled like the line */
 	public float glowPixels() {
-		return glowSize.get().pixels * Minecraft.getInstance().getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
+		return glowPixels(Minecraft.getInstance().getWindow().getGuiScale());
+	}
+
+	/** @return how far the glow reaches at a GUI scale, in screen pixels; the rare mobs of Diana glow as far */
+	public static float glowPixels(double guiScale) {
+		return GLOW_PIXELS * (float) guiScale / REFERENCE_GUI_SCALE;
 	}
 
 	public Look starredLook() {

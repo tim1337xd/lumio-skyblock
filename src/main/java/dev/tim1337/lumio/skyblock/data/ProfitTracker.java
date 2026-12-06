@@ -7,13 +7,15 @@ import com.google.gson.JsonObject;
 
 import net.minecraft.network.chat.Component;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.LongSupplier;
+
+import static dev.tim1337.lumio.skyblock.data.SavedValue.read;
 
 /**
  * The gains of one activity (mining, farming, slayer, ...): items that went into the inventory and sacks during the activity, coins gained along with
@@ -32,7 +34,12 @@ public final class ProfitTracker {
 	public enum Range {
 		SESSION("Session", "Since the game was started"),
 		TODAY("Today", "Since midnight"),
-		LIFETIME("All time", "Everything since the tracker was first on");
+		LIFETIME("All time", "Everything since the tracker was first on"),
+		/** Since a start time the panel gives (the Diana profit panel: the event's start); offered only by a panel that has one. */
+		SINCE_START("Since the start", "Since the start the panel follows");
+
+		/** The ranges every panel offers: a panel with a start of its own offers {@link #SINCE_START} too. */
+		public static final List<Range> USUAL = List.of(SESSION, TODAY, LIFETIME);
 
 		private final String title;
 		private final String hint;
@@ -53,6 +60,29 @@ public final class ProfitTracker {
 		public String hint() {
 			return hint;
 		}
+
+		/** @return the range a click moves to among the ones offered, the next one or (step -1) the one before */
+		public static Range next(List<Range> offered, Range now, int step) {
+			int at = Math.max(0, offered.indexOf(now));
+			return offered.get(Math.floorMod(at + step, offered.size()));
+		}
+	}
+
+	private static final String ENCHANTED_BOOK_NAME = "Enchanted Book";
+	private static final String BOOK_PREFIX = "ENCHANTMENT_";
+
+	/**
+	 * Books counted while the item list named every book "Enchanted Book" were saved under that name: they are shown by the enchantment their key
+	 * names.
+	 *
+	 * @return the name a row shows for an item counted under a key with a name
+	 */
+	static String shownName(String id, String name) {
+		if (id == null || !id.startsWith(BOOK_PREFIX) || !(name == null || name.isBlank() || ENCHANTED_BOOK_NAME.equals(name))) {
+			return name;
+		}
+		String known = ItemRepo.bookName(id);
+		return known != null && !ENCHANTED_BOOK_NAME.equals(known) ? known : PriceKeys.bookName(id);
 	}
 
 	/** A gained item: its amount, name, and the last known price of one. */
@@ -83,10 +113,19 @@ public final class ProfitTracker {
 			if (label == null || !name.equals(labelOf) || labelFromChat != fromChat) {
 				labelOf = name;
 				labelFromChat = fromChat;
-				label = fromChat ? SkyBlockPrices.clean(name) + FROM_CHAT : SkyBlockPrices.clean(name);
+				shownName = ProfitTracker.shownName(id, SkyBlockPrices.clean(name));
+				label = fromChat ? shownName + FROM_CHAT : shownName;
 			}
 			return label;
 		}
+
+		/** @return its name as a row shows it, without "from chat": a book by its enchantment ("Flash I") */
+		public String shownName() {
+			label();
+			return shownName;
+		}
+
+		private String shownName;
 
 		/** @return the total value in coins at current prices, or at the last known price when there is none */
 		public double value() {
@@ -163,6 +202,11 @@ public final class ProfitTracker {
 			return total(mode) / (activeMillis / 3_600_000.0);
 		}
 
+		/** @return whether enough active time is stored for a rate: below it the trackers show none ("-"), as it would swing wildly */
+		public boolean rateKnown() {
+			return activeMillis >= MIN_ACTIVE_MILLIS;
+		}
+
 		public boolean isEmpty() {
 			return items.isEmpty() && coins == 0 && spent == 0;
 		}
@@ -235,66 +279,107 @@ public final class ProfitTracker {
 			return json;
 		}
 
+		/** Takes saved gains in place of its own. A broken entry is left out, and everything else is kept. */
 		void fromJson(JsonObject json) {
 			clear();
-			try {
-				coins = json.has("coins") ? json.get("coins").getAsDouble() : 0;
-				spent = json.has("spent") ? json.get("spent").getAsDouble() : 0;
-				activeMillis = json.has("active_ms") ? json.get("active_ms").getAsLong() : 0;
-				events = json.has("events") ? json.get("events").getAsLong() : 0;
-				day = json.has("day") ? json.get("day").getAsString() : "";
-				if (json.has("counters") && json.get("counters").isJsonObject()) {
-					for (Map.Entry<String, JsonElement> element : json.getAsJsonObject("counters").entrySet()) {
-						counters.put(element.getKey(), element.getValue().getAsLong());
+			coins = read(json, "coins", JsonElement::getAsDouble, 0.0);
+			spent = read(json, "spent", JsonElement::getAsDouble, 0.0);
+			activeMillis = read(json, "active_ms", JsonElement::getAsLong, 0L);
+			events = read(json, "events", JsonElement::getAsLong, 0L);
+			day = read(json, "day", JsonElement::getAsString, "");
+			if (json.get("counters") instanceof JsonObject counted) {
+				for (String name : counted.keySet()) {
+					Long count = read(counted, name, JsonElement::getAsLong, null);
+					if (count != null) {
+						counters.put(name, count);
 					}
 				}
-				if (json.has("items") && json.get("items").isJsonObject()) {
-					for (Map.Entry<String, JsonElement> element : json.getAsJsonObject("items").entrySet()) {
-						JsonObject item = element.getValue().getAsJsonObject();
-						Entry entry = new Entry(element.getKey(), SkyBlockPrices.clean(item.has("name") ? item.get("name").getAsString() : SkyBlockPrices.nameOf(element.getKey())));
-						entry.count = item.has("count") ? item.get("count").getAsLong() : 0;
-						entry.lastPrice = item.has("price") ? item.get("price").getAsDouble() : 0;
-						entry.announced = item.has("drop") && item.get("drop").getAsBoolean();
-						entry.fromChat = item.has("chat") && item.get("chat").getAsBoolean();
-						if (entry.count > 0) {
-							items.put(entry.id, entry);
-						}
+			}
+			if (json.get("items") instanceof JsonObject list) {
+				for (String id : list.keySet()) {
+					JsonObject item = read(list, id, JsonElement::getAsJsonObject, null);
+					long count = item == null ? 0 : read(item, "count", JsonElement::getAsLong, 0L);
+					if (count <= 0) {
+						continue;
 					}
+					String name = read(item, "name", JsonElement::getAsString, null);
+					Entry entry = new Entry(id, SkyBlockPrices.clean(name != null ? name : SkyBlockPrices.nameOf(id)));
+					entry.count = count;
+					entry.lastPrice = read(item, "price", JsonElement::getAsDouble, 0.0);
+					entry.announced = read(item, "drop", JsonElement::getAsBoolean, false);
+					entry.fromChat = read(item, "chat", JsonElement::getAsBoolean, false);
+					items.put(id, entry);
 				}
-			} catch (RuntimeException ignored) {
-				clear();
 			}
 		}
 	}
 
+	private final LongSupplier millis;
+	private final DayClock clock;
 	private final Bucket session = new Bucket();
 	private final Bucket today = new Bucket();
 	private final Bucket lifetime = new Bucket();
+	/** Since a start the panel gives ({@link Range#SINCE_START}); filled only while one is set, kept with its start. */
+	private final Bucket since = new Bucket();
+	private long sinceStart;
+	/** The buckets that count now: the three, and the one since the start while a start is set. */
+	private Bucket[] counting = {session, today, lifetime};
 	/** Incremented on every gain, for redrawing and saving. */
 	private int changes;
 	/** The session's profit over time, recorded here whatever the panel shows; and the gains it last saw. */
 	private final ProfitHistory history = new ProfitHistory();
 	private int historyChanges = -1;
 
+	public ProfitTracker() {
+		this(System::currentTimeMillis);
+	}
+
+	/** @param millis the time now in epoch milliseconds, which tells the day */
+	ProfitTracker(LongSupplier millis) {
+		this.millis = millis;
+		this.clock = new DayClock(millis);
+	}
+
+	/** @return a range's gains; "today" is that of now, also when nothing was counted since midnight */
 	public Bucket bucket(Range range) {
+		if (range == Range.TODAY && !today.day.isEmpty()) {
+			rollDay();
+		}
 		return switch (range) {
 			case SESSION -> session;
 			case TODAY -> today;
 			case LIFETIME -> lifetime;
+			case SINCE_START -> since;
 		};
+	}
+
+	/**
+	 * Counts from a start on, for {@link Range#SINCE_START}: a new start begins that range afresh, the same start goes on.
+	 *
+	 * @param startMillis the start (epoch milliseconds), or 0 for none
+	 */
+	public void since(long startMillis) {
+		if (startMillis == sinceStart) {
+			return;
+		}
+		sinceStart = startMillis;
+		since.clear();
+		counting = startMillis > 0 ? new Bucket[] {session, today, lifetime, since} : new Bucket[] {session, today, lifetime};
+		changes++;
+	}
+
+	/** @return the start the range since a start counts from, 0 for none */
+	public long sinceStart() {
+		return sinceStart;
 	}
 
 	public int changes() {
 		return changes;
 	}
 
-	private static String todayKey() {
-		return LocalDate.now().toString();
-	}
-
 	/** Resets the today bucket when the day changes. */
 	private void rollDay() {
-		String key = todayKey();
+		String key = clock.today();
 		if (!today.day.equals(key)) {
 			today.clear();
 			today.day = key;
@@ -308,7 +393,7 @@ public final class ProfitTracker {
 			return;
 		}
 		rollDay();
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			Entry entry = bucket.items.computeIfAbsent(id, key -> new Entry(key, name));
 			if (name != null && !name.isBlank()) {
 				entry.name = name;
@@ -330,7 +415,7 @@ public final class ProfitTracker {
 	 */
 	public void addDrop(String id, String name, long count, boolean fromChat) {
 		add(id, name, count);
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			Entry entry = bucket.items.get(id);
 			if (entry != null) {
 				entry.announced = true;
@@ -345,7 +430,7 @@ public final class ProfitTracker {
 			return;
 		}
 		rollDay();
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			Entry entry = bucket.items.get(id);
 			if (entry != null) {
 				entry.count -= Math.min(entry.count, count);
@@ -357,15 +442,69 @@ public final class ProfitTracker {
 		changes++;
 	}
 
+	/**
+	 * Records items turned into another form (crafted, compacted): in every time range, what was used leaves as far as the range holds it, never below
+	 * zero, and the product comes in for the part made of what it held, by value (by count where an ingredient has no price). So the profit moves only
+	 * by the price difference of that part, and items had before the range began are never counted as a gain.
+	 *
+	 * @param share what this tracker gives up at most, by item
+	 * @param used  all that the conversion used, by item
+	 * @param made  how many of the product the whole conversion made
+	 */
+	public void convert(Map<String, Long> share, Map<String, Long> used, String product, String name, long made) {
+		if (made <= 0 || product == null || product.isEmpty() || used.isEmpty()) {
+			return;
+		}
+		rollDay();
+		boolean priced = true;
+		for (String id : used.keySet()) {
+			priced &= SkyBlockPrices.price(id) > 0;
+		}
+		for (Bucket bucket : counting) {
+			double all = 0;
+			double given = 0;
+			for (Map.Entry<String, Long> item : used.entrySet()) {
+				double weight = priced ? SkyBlockPrices.price(item.getKey()) : 1.0;
+				all += weight * item.getValue();
+				Entry entry = bucket.items.get(item.getKey());
+				long out = entry == null ? 0 : Math.min(entry.count, Math.min(item.getValue(), share.getOrDefault(item.getKey(), 0L)));
+				if (out > 0) {
+					entry.count -= out;
+					if (entry.count == 0) {
+						bucket.items.remove(item.getKey());
+					}
+					given += weight * out;
+				}
+			}
+			// what the counted part made, rounded down: never more than the counted items can have made
+			long counted = all > 0 ? (long) Math.floor(made * given / all + ROUNDING) : 0;
+			if (counted > 0) {
+				Entry entry = bucket.items.computeIfAbsent(product, key -> new Entry(key, name));
+				if (name != null && !name.isBlank()) {
+					entry.name = name;
+				}
+				entry.count += Math.min(made, counted);
+				double price = SkyBlockPrices.price(product);
+				if (price > 0) {
+					entry.lastPrice = price;
+				}
+			}
+		}
+		changes++;
+	}
+
+	/** Leeway for a product count that is whole but computed in floating point. */
+	private static final double ROUNDING = 1e-9;
+
 	/** Records directly gained coins. */
 	public void addCoins(double coins) {
 		if (coins <= 0) {
 			return;
 		}
 		rollDay();
-		session.coins += coins;
-		today.coins += coins;
-		lifetime.coins += coins;
+		for (Bucket bucket : counting) {
+			bucket.coins += coins;
+		}
 		changes++;
 	}
 
@@ -375,25 +514,25 @@ public final class ProfitTracker {
 			return;
 		}
 		rollDay();
-		session.spent += coins;
-		today.spent += coins;
-		lifetime.spent += coins;
+		for (Bucket bucket : counting) {
+			bucket.spent += coins;
+		}
 		changes++;
 	}
 
 	/** Records one completed round: a catch, a boss. */
 	public void addEvent() {
 		rollDay();
-		session.events++;
-		today.events++;
-		lifetime.events++;
+		for (Bucket bucket : counting) {
+			bucket.events++;
+		}
 		changes++;
 	}
 
 	/** Adds to one of what an activity counts, in every time range. */
 	public void count(String key, long amount) {
 		rollDay();
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			bucket.counters.merge(key, amount, Long::sum);
 		}
 		changes++;
@@ -402,7 +541,7 @@ public final class ProfitTracker {
 	/** Keeps the lowest value of one of what an activity counts, in every time range: a best place. */
 	public void least(String key, long value) {
 		rollDay();
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			bucket.counters.merge(key, value, Math::min);
 		}
 		changes++;
@@ -411,7 +550,7 @@ public final class ProfitTracker {
 	/** Sets one of what an activity counts in every time range, as a streak that ends. */
 	public void setLifetimeCount(String key, long value) {
 		rollDay();
-		for (Bucket bucket : new Bucket[]{session, today, lifetime}) {
+		for (Bucket bucket : counting) {
 			bucket.counters.put(key, value);
 		}
 		changes++;
@@ -423,9 +562,16 @@ public final class ProfitTracker {
 			return;
 		}
 		rollDay();
-		session.activeMillis += millis;
-		today.activeMillis += millis;
-		lifetime.activeMillis += millis;
+		for (Bucket bucket : counting) {
+			bucket.activeMillis += millis;
+		}
+	}
+
+	/** Clears all time, and today and the session with it, which are part of it: none of them may show more than all time. */
+	public void clearAllTime() {
+		reset(Range.LIFETIME);
+		reset(Range.TODAY);
+		reset(Range.SESSION);
 	}
 
 	public void reset(Range range) {
@@ -434,7 +580,7 @@ public final class ProfitTracker {
 			history.clear();
 		}
 		if (range == Range.TODAY) {
-			today.day = todayKey();
+			today.day = clock.today();
 		}
 		changes++;
 	}
@@ -467,13 +613,15 @@ public final class ProfitTracker {
 		if (list.size() <= most) {
 			return list;
 		}
-		// announced drops are always listed, in place of the least valuable of the rest
+		// announced drops are listed in place of the least valuable of the rest, but never in place of the most valuable rows: many announced
+		// drops of little worth (a fishing session's) once pushed out the books that made most of the profit
 		List<Entry> shown = new ArrayList<>(list.subList(0, most));
+		int kept = most - most / 2;
 		for (Entry entry : list.subList(most, list.size())) {
 			if (!entry.announced) {
 				continue;
 			}
-			for (int i = shown.size() - 1; i >= 0; i--) {
+			for (int i = shown.size() - 1; i >= kept; i--) {
 				if (!shown.get(i).announced) {
 					shown.remove(i);
 					shown.add(entry);
@@ -490,6 +638,10 @@ public final class ProfitTracker {
 		JsonObject json = new JsonObject();
 		json.add("today", today.toJson());
 		json.add("lifetime", lifetime.toJson());
+		if (sinceStart > 0) {
+			json.add("since", since.toJson());
+			json.addProperty("since_start", sinceStart);
+		}
 		return json;
 	}
 
@@ -503,6 +655,11 @@ public final class ProfitTracker {
 		if (json.has("lifetime") && json.get("lifetime").isJsonObject()) {
 			lifetime.fromJson(json.getAsJsonObject("lifetime"));
 		}
+		Long start = read(json, "since_start", JsonElement::getAsLong, null);
+		if (start != null && json.has("since") && json.get("since").isJsonObject()) {
+			since(Math.max(0L, start));
+			since.fromJson(json.getAsJsonObject("since"));
+		}
 		rollDay();
 		changes++;
 	}
@@ -512,6 +669,7 @@ public final class ProfitTracker {
 		today.clear();
 		today.day = "";
 		lifetime.clear();
+		since(0L);
 		fromJson(json);
 		if (json == null) {
 			rollDay();
@@ -519,15 +677,24 @@ public final class ProfitTracker {
 		}
 	}
 
-	/** Adds saved values to its own: all time always, today only when it is the same day. */
+	/**
+	 * Adds saved values to its own: all time always, today only when it is the same day, and the range since a start: taken over with its start while
+	 * this has none (the game just started), added when it began no earlier than this one's (a moment before the profile was known).
+	 */
 	public void addSaved(JsonObject json) {
 		if (json == null) {
 			return;
 		}
-		ProfitTracker other = new ProfitTracker();
+		ProfitTracker other = new ProfitTracker(millis);
 		other.fromJson(json);
 		rollDay();
 		lifetime.add(other.lifetime);
+		if (other.sinceStart > 0 && sinceStart == 0) {
+			since(other.sinceStart);
+		}
+		if (other.sinceStart > 0 && other.sinceStart >= sinceStart) {
+			since.add(other.since);
+		}
 		if (other.today.day.equals(today.day)) {
 			today.add(other.today);
 		}
@@ -536,8 +703,18 @@ public final class ProfitTracker {
 
 	// ------------------------------------------------------------------------------------------------ formatting
 
+	/** The texts of the formatters below, kept by their numbers: panels write the same numbers every frame (see {@link NumberTexts}). */
+	private static final NumberTexts COINS = new NumberTexts(bits -> coinsNow(Double.longBitsToDouble(bits)));
+	private static final NumberTexts RATES = new NumberTexts(bits -> rateNow(Double.longBitsToDouble(bits)));
+	private static final NumberTexts COUNTS = new NumberTexts(ProfitTracker::countNow);
+	private static final NumberTexts TIMES = new NumberTexts(ProfitTracker::timeOfSeconds);
+
 	/** @return coins as short text: 1,234 below ten thousand, then 12.3k, 1.24M, 2.1B */
 	public static String coins(double value) {
+		return COINS.of(Double.doubleToRawLongBits(value));
+	}
+
+	private static String coinsNow(double value) {
 		double abs = Math.abs(value);
 		String sign = value < 0 ? "-" : "";
 		if (abs >= 1_000_000_000) {
@@ -558,6 +735,10 @@ public final class ProfitTracker {
 
 	/** @return coins per hour as short text: 840/h, 84.5k/h, 1.12m/h, 2.1b/h */
 	public static String rate(double value) {
+		return RATES.of(Double.doubleToRawLongBits(value));
+	}
+
+	private static String rateNow(double value) {
 		double abs = Math.abs(value);
 		String sign = value < 0 ? "-" : "";
 		if (abs >= 1_000_000_000) {
@@ -574,6 +755,10 @@ public final class ProfitTracker {
 
 	/** @return a count as short text: 1,240 or 12.5k */
 	public static String count(long value) {
+		return COUNTS.of(value);
+	}
+
+	private static String countNow(long value) {
 		if (value >= 100_000) {
 			return trim(value / 1_000.0, 1) + "k";
 		}
@@ -582,7 +767,11 @@ public final class ProfitTracker {
 
 	/** @return a duration as short text including seconds: 42s, 12m 05s, 1h 05m 09s, 3d 2h */
 	public static String time(long millis) {
-		long seconds = millis / 1000L;
+		// the text depends on the whole seconds alone, so a clock asked every frame is formatted once a second
+		return TIMES.of(millis / 1000L);
+	}
+
+	private static String timeOfSeconds(long seconds) {
 		long minutes = seconds / 60;
 		if (minutes < 1) {
 			return seconds + "s";

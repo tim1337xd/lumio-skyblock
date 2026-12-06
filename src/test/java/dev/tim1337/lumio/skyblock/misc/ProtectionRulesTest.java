@@ -28,6 +28,16 @@ class ProtectionRulesTest {
 		assertEquals(ProtectionRules.Menu.DUNGEON_CHEST, ProtectionRules.menuOf("Chest", true));
 		assertEquals(ProtectionRules.Menu.OTHER, ProtectionRules.menuOf("Chest", false), "a chest outside of a dungeon is the player's own");
 		assertEquals(ProtectionRules.Menu.OTHER, ProtectionRules.menuOf("Storage", false));
+		assertEquals(ProtectionRules.Menu.AUCTION, ProtectionRules.menuOf("Auction House", false));
+		assertEquals(ProtectionRules.Menu.OTHER, ProtectionRules.menuOf("Your Bids", false));
+	}
+
+	@Test
+	void aShopIsToldByItsSellPlace() {
+		assertTrue(ProtectionRules.isShopSellPlace(java.util.List.of("Click items in your inventory to sell", "them to this Shop!")));
+		assertTrue(ProtectionRules.isShopSellPlace(java.util.List.of("Enchanted Diamond x2", "", "Cost", "2,400 Coins", "", "Click to buyback!")));
+		assertFalse(ProtectionRules.isShopSellPlace(java.util.List.of()), "nothing there: no shop");
+		assertFalse(ProtectionRules.isShopSellPlace(java.util.List.of("them to this Shop!", "Click to close")), "only the last line counts");
 	}
 
 	@Test

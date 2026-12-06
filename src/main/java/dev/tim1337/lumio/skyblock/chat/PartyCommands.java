@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.chat;
 
+import dev.tim1337.lumio.skyblock.data.PartyList;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +16,7 @@ import java.util.regex.Pattern;
  * Party commands: a member writes "!warp" in party chat and Lumio does the one party command that stands for it, or answers with the info asked
  * for. Which line is a request, from whom and where, what it asks for and what it leads to is worked out here, so it is tested without the game.
  * Requests are only taken from lines the server shows as party (or, if the player wants, guild and private) messages; every request leads to at
- * most one command, and the leader's commands only while the player leads the party.
+ * most one command, and the leader's commands only while the server has shown that the player leads the party (also on the player's own line).
  */
 public final class PartyCommands {
 	/** Where a request was written. */
@@ -27,7 +29,7 @@ public final class PartyCommands {
 		WARP(true, "warp", "w"), TRANSFER(true, "pt", "ptme", "transfer"), ALL_INVITE(true, "allinvite", "ai"), KICK(true, "kick", "k"),
 		KICK_OFFLINE(true, "kickoffline", "ko"), PROMOTE(true, "promote"), DEMOTE(true, "demote"), REINVITE(true, "reinvite", "reinv"),
 		FLOOR(true, "f1", "f2", "f3", "f4", "f5", "f6", "f7", "m1", "m2", "m3", "m4", "m5", "m6", "m7"),
-		DOWNTIME(false, "dt", "downtime"), UNDOWNTIME(false, "undt"), COORDS(false, "coords", "co"), PING(false, "ping"), TPS(false, "tps"), FPS(false, "fps"), TIME(false, "time"),
+		COORDS(false, "coords", "co"), PING(false, "ping"), TPS(false, "tps"), FPS(false, "fps"), TIME(false, "time"),
 		HELP(false, "help", "h"), DICE(false, "dice", "cf");
 
 		final boolean leaderOnly;
@@ -60,7 +62,8 @@ public final class PartyCommands {
 	public interface Context {
 		String self();
 
-		boolean selfLeads();
+		/** @return who leads the party, as far as the server told */
+		PartyList.Lead lead();
 
 		String lastLeft();
 
@@ -147,9 +150,8 @@ public final class PartyCommands {
 	 * @return the one game command the request leads to (without its slash: "p warp", "pc Ping: 42 ms"), or null for none
 	 */
 	public static String answer(Request request, Context context, Predicate<Command> active) {
-		// the player's own lines never count as requests, but for the two numbers of the player's own game, which the player may ask for too
-		boolean own = request.sender().equalsIgnoreCase(context.self());
-		if (!active.test(request.command()) || own && !ownNumbers(request.command())) {
+		// the player's own lines count only for the leader's commands (under the same rule as a member's) and the two numbers of the player's own game
+		if (!active.test(request.command()) || own(request, context) && !ownNumbers(request.command()) && !request.command().leaderOnly) {
 			return null;
 		}
 		if (ownNumbers(request.command()) && request.source() != Source.PARTY) {
@@ -157,12 +159,10 @@ public final class PartyCommands {
 			return null;
 		}
 		if (request.command().leaderOnly) {
-			// the leader's commands only from party chat, and only while the player leads
-			return request.source() == Source.PARTY && context.selfLeads() ? leaderCommand(request, context) : null;
+			// the leader's commands only from party chat, and only while the server has shown that the player leads: unknown is not leading
+			return request.source() == Source.PARTY && context.lead() == PartyList.Lead.SELF ? leaderCommand(request, context) : null;
 		}
 		String reply = switch (request.command()) {
-			case DOWNTIME -> "Downtime noted for " + request.sender() + (request.argument().isEmpty() ? "" : ": " + request.argument()) + ".";
-			case UNDOWNTIME -> "Downtime cleared for " + request.sender() + ".";
 			case COORDS -> "Coords: " + context.coords();
 			case PING -> context.ping() < 0 ? null : pingReply(context.ping());
 			case TPS -> "TPS: " + context.tps();
@@ -188,23 +188,45 @@ public final class PartyCommands {
 		return "pc Ping: " + millis + " ms";
 	}
 
+	/** @return whether the request is the player's own line */
+	public static boolean own(Request request, Context context) {
+		return request.sender().equalsIgnoreCase(context.self());
+	}
+
+	/**
+	 * @return whether the request would be one of the leader's commands now, but who leads is not known yet (after a start, a restart or a
+	 *         reconnect): nothing is sent then, and the player may be told how the leader becomes known
+	 */
+	public static boolean waitsForLeader(Request request, Context context, Predicate<Command> active) {
+		return request.command().leaderOnly && active.test(request.command()) && request.source() == Source.PARTY
+			&& context.lead() == PartyList.Lead.UNKNOWN;
+	}
+
 	private static String leaderCommand(Request request, Context context) {
 		String target = request.argument().isEmpty() ? null : request.argument().split(" ")[0];
 		if (target != null && !PLAYER_NAME.matcher(target).matches()) {
 			return null;
 		}
+		String named = switch (request.command()) {
+			case TRANSFER -> target == null || request.name().equals("ptme") ? request.sender() : target;
+			case PROMOTE -> target == null ? request.sender() : target;
+			case KICK, DEMOTE -> target;
+			case REINVITE -> target != null ? target : context.lastLeft();
+			default -> "";
+		};
+		// a command about the player itself (the player's own !pt, a transfer to the leader who already leads) is none
+		if (named == null || request.command() == Command.REINVITE && named.isEmpty() || !named.isEmpty() && named.equalsIgnoreCase(context.self())) {
+			return null;
+		}
 		return switch (request.command()) {
 			case WARP -> "p warp";
-			case TRANSFER -> "p transfer " + (target == null || request.name().equals("ptme") ? request.sender() : target);
+			case TRANSFER -> "p transfer " + named;
 			case ALL_INVITE -> "p settings allinvite";
-			case KICK -> target == null ? null : "p kick " + target;
+			case KICK -> "p kick " + named;
 			case KICK_OFFLINE -> "p kickoffline";
-			case PROMOTE -> "p promote " + (target == null ? request.sender() : target);
-			case DEMOTE -> target == null ? null : "p demote " + target;
-			case REINVITE -> {
-				String who = target != null ? target : context.lastLeft();
-				yield who.isEmpty() ? null : "p invite " + who;
-			}
+			case PROMOTE -> "p promote " + named;
+			case DEMOTE -> "p demote " + named;
+			case REINVITE -> "p invite " + named;
 			case FLOOR -> "joininstance " + instanceOf(request.name());
 			default -> null;
 		};

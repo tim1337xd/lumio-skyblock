@@ -1,25 +1,29 @@
 package dev.tim1337.lumio.skyblock.dungeon;
 
 /**
- * The Fairy room on the route to the Blood room. The route runs through the Fairy room, but its doorways are open (no wither door), so the door
- * highlight had nothing to show there. From the dungeon map's data alone (the rooms, and the doors between them as the map draws them: wither,
- * blood, fairy, normal) this picks the one open doorway to outline for the room the player is in:
- * <ul>
- * <li>in the Fairy room: the doorway that leads on toward Blood, not the other exits;</li>
- * <li>in a room before it: the doorway into the Fairy room, when the Fairy room is next on the route.</li>
- * </ul>
- * "Toward Blood" is only said where the map shows it: beyond that doorway lies the Blood room, the blood door or a wither door, and the entrance
- * does not. Where that is not known yet, or more than one doorway fits, nothing is picked rather than guessed. Plain data, so it is unit tested.
+ * The dungeon's doorways as keys, and the Fairy room's entrance as the game's map and the world show it ({@link #unopenedEntrances}), for
+ * {@link FairyOutline}; the Fairy room's doors as the map draws them, for the debug log ({@link #allDoors}). Plain data, so it is unit tested.
  */
 final class FairyRoute {
 	private static final int GRID = DungeonMapData.GRID;
 	private static final int TILES = GRID * GRID;
+	/** How many doorways the grid has: one east and one south of each tile. */
+	static final int KEYS = TILES * 2;
 
-	/** An open doorway between two tiles: the tile it lies east or south of. */
+	/** A doorway between two tiles: the tile it lies east or south of. */
 	record Doorway(int tile, boolean east) {
 		/** @return the tile on its other side */
 		int other() {
 			return east ? tile + 1 : tile + GRID;
+		}
+
+		/** @return the doorway as one number, for arrays: see {@link #ofKey} */
+		int key() {
+			return tile * 2 + (east ? 0 : 1);
+		}
+
+		static Doorway ofKey(int key) {
+			return new Doorway(key / 2, key % 2 == 0);
 		}
 	}
 
@@ -27,176 +31,163 @@ final class FairyRoute {
 	}
 
 	/**
-	 * @param tile the tile the player stands on, or -1
-	 * @return the doorway of the player's room to outline, or null for none
-	 */
-	static Doorway doorway(DungeonMapData map, int tile) {
-		if (tile < 0 || tile >= TILES || !map.known()) {
-			return null;
-		}
-		int room = map.roomOf[tile];
-		if (room < 0) {
-			return null;
-		}
-		if (map.kinds[room] == DungeonMapData.Kind.FAIRY) {
-			Doorway onward = onward(map, room);
-			// a wither or blood door there is the door highlight's own to show; any open doorway counts, whatever color the map draws it in
-			return onward != null && open(doorOf(map, onward)) ? onward : null;
-		}
-		// in a room before the Fairy room: its doorway into it, when the route goes on from there
-		for (int t = 0; t < TILES; t++) {
-			for (int side = 0; side < 2; side++) {
-				Doorway door = new Doorway(t, side == 0);
-				if (!open(doorOf(map, door))) {
-					continue;
-				}
-				int a = map.roomOf[t];
-				int b = map.roomOf[door.other()];
-				int fairy = a == room ? b : b == room ? a : -1;
-				if (fairy < 0 || map.kinds[fairy] != DungeonMapData.Kind.FAIRY) {
-					continue;
-				}
-				Doorway onward = onward(map, fairy);
-				// the player comes from the entrance's side, and the route leaves the Fairy room through another doorway
-				if (onward != null && !onward.equals(door) && beyond(map, fairy, room)[ENTRANCE]) {
-					return door;
-				}
-			}
-		}
-		return null;
-	}
-
-	/** @return whether a door of the map is an open doorway: there is one, and it is no wither or blood door */
-	private static boolean open(DungeonMapData.Door kind) {
-		return kind != DungeonMapData.Door.NONE && kind != DungeonMapData.Door.WITHER && kind != DungeonMapData.Door.BLOOD;
-	}
-
-	/**
-	 * Why no doorway is picked, in words for the debug log; "" when one is.
+	 * The Fairy room's entrance before anyone opened the room: the game's map draws it as a wither door (black) next to a grey room, while in the
+	 * world it is an open doorway without any door blocks (the run of 2026-12-05: "-153 -137 (wither)" on the map until the player walked in,
+	 * then the Fairy room's color). So a wither door of the map that stands open in the world, and that was never seen closed this run (a wither
+	 * door just opened with a key, before the map turns it plain), into a grey room (or one the map does not show yet), is the Fairy room's
+	 * entrance. Only the doors of the player's room on the map.
 	 *
-	 * @param tile the tile the player stands on, or -1
+	 * @param tile       the tile the player stands on, or -1
+	 * @param open       whether each doorway (by key) is open in the world: air where a door's blocks would be
+	 * @param seenClosed whether each doorway was seen with a door's blocks since the run started
+	 * @param out        filled with the doorways' keys
+	 * @return how many were found
 	 */
-	static String why(DungeonMapData map, int tile) {
-		if (doorway(map, tile) != null) {
-			return "";
+	static int unopenedEntrances(DungeonMapData map, int tile, boolean[] open, boolean[] seenClosed, int[] out) {
+		int room = roomAt(map, tile);
+		if (!map.known() || room < 0) {
+			return 0;
 		}
-		if (!map.known()) {
-			return "the dungeon map is not read yet";
-		}
-		if (tile < 0 || tile >= TILES || map.roomOf[tile] < 0) {
-			return "the player's tile is no room of the map";
-		}
-		int fairy = -1;
-		for (int room = 0; room < map.kinds.length; room++) {
-			if (map.kinds[room] == DungeonMapData.Kind.FAIRY) {
-				fairy = room;
+		int found = 0;
+		for (int key = 0; key < KEYS && found < out.length; key++) {
+			if (!open[key] || seenClosed[key] || !mapsWitherDoor(map, key)) {
+				continue;
 			}
-		}
-		if (fairy < 0) {
-			return "the map shows no Fairy room yet";
-		}
-		Doorway onward = onward(map, fairy);
-		if (onward == null) {
-			return "no doorway of the Fairy room is known to lead toward Blood (the Blood room, the blood door or a wither door is not on the map beyond exactly one of its doorways)";
-		}
-		if (map.roomOf[tile] == fairy) {
-			return "the Fairy room's way on is a wither or blood door, which the door highlight shows itself";
-		}
-		return "the player's room has no open doorway into the Fairy room on the entrance's side of it";
-	}
-
-	/** @return the doorway of the Fairy room that leads on toward Blood: the only one with the route's marks beyond it and no entrance; else null */
-	static Doorway onward(DungeonMapData map, int fairy) {
-		Doorway found = null;
-		for (int t = 0; t < TILES; t++) {
-			for (int side = 0; side < 2; side++) {
-				Doorway door = new Doorway(t, side == 0);
-				DungeonMapData.Door kind = doorOf(map, door);
-				if (kind == DungeonMapData.Door.NONE) {
-					continue;
-				}
-				int a = map.roomOf[t];
-				int b = map.roomOf[door.other()];
-				int next = a == fairy ? b : b == fairy ? a : -1;
-				if (next < 0 || next == fairy) {
-					continue;
-				}
-				boolean[] seen = beyond(map, fairy, next);
-				boolean route = kind == DungeonMapData.Door.BLOOD || seen[BLOOD] || seen[ROUTE_DOOR];
-				if (!route || seen[ENTRANCE]) {
-					continue;
-				}
-				if (found != null) {
-					// two doorways fit: not known which, so none
-					return null;
-				}
-				found = door;
+			int other = otherTile(key);
+			int beyond = map.roomOf[key / 2] == room ? other : other < TILES && map.roomOf[other] == room ? key / 2 : -1;
+			if (beyond >= 0 && beyond < TILES && grey(map, beyond)) {
+				out[found++] = key;
 			}
 		}
 		return found;
 	}
 
-	private static final int ENTRANCE = 0;
-	private static final int BLOOD = 1;
-	private static final int ROUTE_DOOR = 2;
+	/** @return whether the map shows a tile as an unopened (grey) room, or no room yet */
+	private static boolean grey(DungeonMapData map, int tile) {
+		int room = map.roomOf[tile];
+		return room < 0 || map.kinds[room] == null || map.kinds[room] == DungeonMapData.Kind.UNEXPLORED;
+	}
+
+	/** @return whether the map draws a wither door at a doorway, whatever lies beyond it (the room behind an unopened door may not show yet) */
+	private static boolean mapsWitherDoor(DungeonMapData map, int key) {
+		int tile = key / 2;
+		boolean east = key % 2 == 0;
+		if (east ? tile % GRID >= GRID - 1 : tile / GRID >= GRID - 1) {
+			return false;
+		}
+		return (east ? map.doorEast[tile] : map.doorSouth[tile]) == DungeonMapData.Door.WITHER;
+	}
+
+	/** @return the doorway whose middle column is at a place (see {@link #doorX}, {@link #doorZ}), or -1 where there is none */
+	static int keyAt(int x, int z) {
+		boolean east = Math.floorMod(x - CurrentRoom.TILE_ORIGIN, CurrentRoom.TILE) == CurrentRoom.TILE / 2;
+		boolean south = Math.floorMod(z - CurrentRoom.TILE_ORIGIN, CurrentRoom.TILE) == CurrentRoom.TILE / 2;
+		if (east == south) {
+			return -1;
+		}
+		int tileX = CurrentRoom.tileOf(east ? x - CurrentRoom.TILE / 2 : x);
+		int tileZ = CurrentRoom.tileOf(south ? z - CurrentRoom.TILE / 2 : z);
+		if (tileX < 0 || tileZ < 0 || tileX >= GRID || tileZ >= GRID) {
+			return -1;
+		}
+		return (tileX + tileZ * GRID) * 2 + (east ? 0 : 1);
+	}
 
 	/**
-	 * What lies beyond a doorway of a room: every room reached from the room on its other side without going back through the room itself.
+	 * Every door of the Fairy room the map draws, wither and blood doors too, for the debug log: when the panel first draws one.
 	 *
-	 * @return whether the entrance is among them, the Blood room, and a wither or blood door between them
+	 * @return how many were found
 	 */
-	private static boolean[] beyond(DungeonMapData map, int without, int from) {
-		boolean[] result = new boolean[3];
-		boolean[] reached = new boolean[TILES];
-		int[] queue = new int[TILES];
-		int head = 0;
-		int tail = 0;
-		queue[tail++] = from;
-		reached[from] = true;
-		while (head < tail) {
-			int room = queue[head++];
-			if (map.kinds[room] == DungeonMapData.Kind.ENTRANCE) {
-				result[ENTRANCE] = true;
-			}
-			if (map.kinds[room] == DungeonMapData.Kind.BLOOD) {
-				result[BLOOD] = true;
-			}
-			for (int t = 0; t < TILES; t++) {
-				for (int side = 0; side < 2; side++) {
-					Doorway door = new Doorway(t, side == 0);
-					DungeonMapData.Door kind = doorOf(map, door);
-					if (kind == DungeonMapData.Door.NONE) {
-						continue;
-					}
-					int a = map.roomOf[t];
-					int b = map.roomOf[door.other()];
-					int next = a == room ? b : b == room ? a : -1;
-					if (next < 0 || next == without) {
-						continue;
-					}
-					if (kind == DungeonMapData.Door.WITHER || kind == DungeonMapData.Door.BLOOD) {
-						result[ROUTE_DOOR] = true;
-					}
-					if (!reached[next]) {
-						reached[next] = true;
-						queue[tail++] = next;
-					}
-				}
+	static int allDoors(DungeonMapData map, int[] out) {
+		if (!map.known()) {
+			return 0;
+		}
+		int found = 0;
+		for (int key = 0; key < KEYS && found < out.length; key++) {
+			if (fairyDoor(map, key, doorOf(map, key))) {
+				out[found++] = key;
 			}
 		}
-		return result;
+		return found;
+	}
+
+	/** @return whether a door the map draws belongs to the Fairy room: the Fairy room on one of its sides, or drawn in the Fairy room's color */
+	private static boolean fairyDoor(DungeonMapData map, int key, DungeonMapData.Door kind) {
+		if (kind == DungeonMapData.Door.NONE) {
+			return false;
+		}
+		return kind == DungeonMapData.Door.FAIRY || map.kinds[map.roomOf[key / 2]] == DungeonMapData.Kind.FAIRY
+			|| map.kinds[map.roomOf[otherTile(key)]] == DungeonMapData.Kind.FAIRY;
+	}
+
+	private static int roomAt(DungeonMapData map, int tile) {
+		return tile < 0 || tile >= TILES ? -1 : map.roomOf[tile];
+	}
+
+	private static int otherTile(int key) {
+		return key % 2 == 0 ? key / 2 + 1 : key / 2 + GRID;
 	}
 
 	/** @return the door the map draws at a doorway; none at the grid's edge or where a side is no room */
 	static DungeonMapData.Door doorOf(DungeonMapData map, Doorway door) {
-		int tile = door.tile();
-		if (door.east() ? tile % GRID >= GRID - 1 : tile / GRID >= GRID - 1) {
+		return doorOf(map, door.key());
+	}
+
+	private static DungeonMapData.Door doorOf(DungeonMapData map, int key) {
+		int tile = key / 2;
+		boolean east = key % 2 == 0;
+		if (east ? tile % GRID >= GRID - 1 : tile / GRID >= GRID - 1) {
 			return DungeonMapData.Door.NONE;
 		}
-		if (map.roomOf[tile] < 0 || map.roomOf[door.other()] < 0) {
+		if (map.roomOf[tile] < 0 || map.roomOf[otherTile(key)] < 0) {
 			return DungeonMapData.Door.NONE;
 		}
-		DungeonMapData.Door kind = door.east() ? map.doorEast[tile] : map.doorSouth[tile];
+		DungeonMapData.Door kind = east ? map.doorEast[tile] : map.doorSouth[tile];
 		return kind == null ? DungeonMapData.Door.NONE : kind;
+	}
+
+	/** @return the middle column of a doorway, across (x) */
+	static int doorX(int key) {
+		int middle = CurrentRoom.middleOf(key / 2 % GRID);
+		return key % 2 == 0 ? middle + CurrentRoom.TILE / 2 : middle;
+	}
+
+	/** @return the middle column of a doorway, down (z) */
+	static int doorZ(int key) {
+		int middle = CurrentRoom.middleOf(key / 2 / GRID);
+		return key % 2 == 0 ? middle : middle + CurrentRoom.TILE / 2;
+	}
+
+	/** @return the tile at a place in the world, or -1 outside the grid */
+	static int tileAt(double x, double z) {
+		int tileX = CurrentRoom.tileOf((int) Math.floor(x));
+		int tileZ = CurrentRoom.tileOf((int) Math.floor(z));
+		return tileX < 0 || tileZ < 0 || tileX >= GRID || tileZ >= GRID ? -1 : tileX + tileZ * GRID;
+	}
+
+	/** @return the tile on a doorway's other side from a tile, or -1 when the doorway is not one of that tile's */
+	static int across(int key, int tile) {
+		int a = key / 2;
+		int b = otherTile(key);
+		return tile == a ? b : tile == b ? a : -1;
+	}
+
+	/** The four sides of a tile. */
+	static final int NORTH = 0;
+	static final int EAST = 1;
+	static final int SOUTH = 2;
+	static final int WEST = 3;
+
+	/** @return the doorway on one side of a tile, or -1 at the grid's edge */
+	static int sideDoorway(int tileX, int tileZ, int side) {
+		if (tileX < 0 || tileZ < 0 || tileX >= GRID || tileZ >= GRID) {
+			return -1;
+		}
+		return switch (side) {
+			case NORTH -> tileZ > 0 ? (tileX + (tileZ - 1) * GRID) * 2 + 1 : -1;
+			case EAST -> tileX < GRID - 1 ? (tileX + tileZ * GRID) * 2 : -1;
+			case SOUTH -> tileZ < GRID - 1 ? (tileX + tileZ * GRID) * 2 + 1 : -1;
+			default -> tileX > 0 ? (tileX - 1 + tileZ * GRID) * 2 : -1;
+		};
 	}
 }

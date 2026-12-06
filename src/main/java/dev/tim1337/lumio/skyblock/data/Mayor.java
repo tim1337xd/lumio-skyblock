@@ -19,8 +19,15 @@ public final class Mayor {
 	private static volatile String line = "";
 	private static volatile Set<String> perks = Set.of();
 	private static volatile long askedAt;
+	/** The year of the election that made this mayor, or -1 while unknown: one mayor's term, so it tells one term's events from the next. */
+	private static volatile int year = -1;
 
 	private Mayor() {
+	}
+
+	/** @return the perks and the year as the election data gave them, for the debug tools */
+	public static String describe() {
+		return "perks " + perks + ", year " + year + ", asked " + (askedAt == 0 ? "never" : (System.currentTimeMillis() - askedAt) / 1000 + " s ago");
 	}
 
 	/** @return the scoreboard line "Mayor: Aatrox · Diana", or empty while unknown */
@@ -35,6 +42,12 @@ public final class Mayor {
 		return perks.contains(name.toLowerCase(Locale.ROOT));
 	}
 
+	/** @return the year of the election the current mayor won, or -1 while unknown */
+	public static int year() {
+		askIfOld();
+		return year;
+	}
+
 	private static void askIfOld() {
 		long now = System.currentTimeMillis();
 		if (now - askedAt > 20 * 60_000L) {
@@ -47,10 +60,12 @@ public final class Mayor {
 
 	private static void fetch() {
 		try {
-			var connection = (HttpURLConnection) URI.create("https://api.hypixel.net/v2/resources/skyblock/election").toURL().openConnection();
-			connection.setConnectTimeout(8000);
-			connection.setReadTimeout(15000);
-			connection.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
+			URI address = URI.create("https://api.hypixel.net/v2/resources/skyblock/election");
+			HttpURLConnection connection = HostRedirects.get(address, Set.of(address.getHost()), open -> {
+				open.setConnectTimeout(8000);
+				open.setReadTimeout(15000);
+				open.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
+			});
 			try (var reader = new InputStreamReader(HttpLimits.limited(connection.getInputStream(), HttpLimits.DATA_BYTES), StandardCharsets.UTF_8)) {
 				var root = JsonParser.parseReader(reader).getAsJsonObject();
 				var mayor = root.getAsJsonObject("mayor");
@@ -73,6 +88,9 @@ public final class Mayor {
 					}
 				}
 				perks = Set.copyOf(found);
+				if (mayor.has("election") && mayor.get("election").isJsonObject() && mayor.getAsJsonObject("election").has("year")) {
+					year = mayor.getAsJsonObject("election").get("year").getAsInt();
+				}
 				line = "§fMayor: §d" + name + (minister.isEmpty() ? "" : " §8· §7" + minister);
 			} finally {
 				connection.disconnect();

@@ -1,15 +1,14 @@
 package dev.tim1337.lumio.skyblock.mining;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.api.LumioApi;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlockIsland;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.api.draw.Canvas;
-import dev.tim1337.lumio.api.experimental.draw.BlockStyle;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
-import dev.tim1337.lumio.api.experimental.draw.WorldDraw;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.setting.Choice;
@@ -22,11 +21,11 @@ import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.skyblock.hud.PanelMoment;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
 import dev.tim1337.lumio.api.experimental.ui.Toasts;
 import dev.tim1337.lumio.skyblock.SkyBlockSimulation;
 import dev.tim1337.lumio.skyblock.data.Activity;
-import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.ProfitActivity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
@@ -34,37 +33,20 @@ import dev.tim1337.lumio.skyblock.hud.PanelLooks;
 
 import com.google.gson.JsonObject;
 
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.StainedGlassBlock;
-import net.minecraft.world.level.block.StainedGlassPaneBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
-import java.util.ArrayList;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -76,18 +58,17 @@ import java.util.regex.Pattern;
 public class MiningAbilityHudFeature extends AddonPanel {
 	private static final Pattern USED = Pattern.compile("You used your (.+?) Pickaxe Ability!");
 	private static final Pattern READY = Pattern.compile("^(.+?) is now available!");
-	/** "This ability is on cooldown for 12s.", when it is used too early. */
-	private static final Pattern ON_COOLDOWN = Pattern.compile("This ability is on cooldown for (\\d+)s");
+	/**
+	 * When it is used too early: "Your Pickaxe ability is on cooldown for 28s." (recorded 2026-12-06), which names the pickaxe, or "This ability is on
+	 * cooldown for 12s.", the older form, which every item's cooldown uses.
+	 */
+	private static final Pattern ON_COOLDOWN = Pattern.compile("(This|Your Pickaxe) ability is on cooldown for (\\d{1,9})s");
 	/** Sky Mall's buff of the day, announced when it changes. */
 	private static final String SKY_MALL_COOLDOWN = "-20% Pickaxe Ability cooldowns";
 	private static final String SKY_MALL_NEW_BUFF = "New buff:";
 	private static final Pattern EXPIRED = Pattern.compile("Your (.+?) has expired!");
 	/** A widget line: the ability name and "Available", or the remaining time as "1m 5s", "65s" or "1:05". */
 	private static final Pattern WIDGET_LINE = Pattern.compile("^(.+?):\\s*(Available|AVAILABLE|READY|Ready|(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?|(\\d+):(\\d{2}))\\b.*$");
-	private static final Pattern LORE_COOLDOWN = Pattern.compile("Cooldown:\\s*(\\d+)s");
-	private static final Pattern LORE_ABILITY = Pattern.compile("^Ability:\\s*(.+?)\\s+(?:RIGHT CLICK|Right Click)", Pattern.CASE_INSENSITIVE);
-	/** The ability's active phase in the lore: "... for 20s". */
-	private static final Pattern LORE_DURATION = Pattern.compile("\\bfor\\s+(\\d+)s\\b");
 	/** A share of white in the bar's color while the ability is active, so draining and filling look apart. */
 	private static final float ACTIVE_LIGHTER = 0.4f;
 
@@ -107,28 +88,13 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		readyVolume.under(readySound);
 	}
 
-	private final Toggle pickobulus = add(make().toggle("pickobulus", Component.literal("Pickobulus preview"), false), "Pickobulus",
-		"The blocks its blast breaks");
-	private final Toggle pickobulusReady = add(make().toggle("pickobulus_ready", Component.literal("Only when ready"), false), "Pickobulus");
-	private final ColorChoice pickobulusColor = add(make().color("pickobulus_color", Component.literal("Color"), SystemColors.BLUE_RGB).followsMenu(), "Pickobulus");
-	private final Toggle pickobulusFull = add(make().toggle("pickobulus_full", Component.literal("Full blocks"), false), "Pickobulus",
-		"Off: the real shape (slabs, snow)");
-	{
-		pickobulusFull.under(pickobulus);
-		pickobulusReady.under(pickobulus);
-		pickobulusColor.under(pickobulus);
-	}
-
-	/** How far Pickobulus is thrown before it lands. */
-	private static final double THROW_RANGE = 20.0;
-	/** Height above the eyes at which the pickaxe leaves the hand, as measured by the Skyblocker developers. */
-	private static final double THROW_HEIGHT = 0.53625;
-
 	private final Spring shownAmount = Spring.bouncy(Spring.GENTLE);
 	private final Spring fill = Spring.smooth(Spring.DEFAULT);
 	private String ability = "";
-	/** Whether this use's ready notice was shown. */
-	private boolean noticed;
+	/** Where and with what in hand the ability is shown, and when its end is announced. */
+	private final AbilityRule rule = new AbilityRule();
+	/** The connection of the last frame: the same one across warps, another one after leaving the server. */
+	private WeakReference<Connection> session = new WeakReference<>(null);
 	/** The cooldown's clock: when it is ready, how long this use's is, its base, and what the server said. */
 	private final AbilityClock clock = new AbilityClock(text -> DebugHooks.log(SkyBlockDebug.MINING, "Pickaxe ability: {}", text));
 	/** Whether Sky Mall's "-20% Pickaxe Ability cooldowns" is the buff now, from the chat when it changes. */
@@ -145,12 +111,12 @@ public class MiningAbilityHudFeature extends AddonPanel {
 	/** Whether the ability is currently active (between use and expiry). */
 	private boolean active;
 	private long activeSince;
-	private boolean wasReady = true;
 	private boolean knownFromWidget;
 
 	public MiningAbilityHudFeature() {
 		super("mining_ability", "Abilities", "Your pickaxe ability's cooldown.", true,
 			Anchor.RIGHT, true, 12f, 60f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, false, 130f, 46f, 0.6f);
 		pageGroup("Panels");
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("pickaxe");
@@ -176,14 +142,10 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		return SkyBlock.allowed();
 	}
 
-	private static boolean holdingPickaxe(Minecraft client) {
-		if (client.player == null) {
-			return false;
-		}
-		ItemStack held = client.player.getMainHandItem();
-		String id = ItemGains.idOf(held);
-		String text = (id != null ? id : held.getHoverName().getString()).toUpperCase(Locale.ROOT);
-		return text.contains("PICKAXE") || text.contains("DRILL") || text.contains("GAUNTLET") || text.contains("PICKONIMBUS");
+	/** @return whether the ability may be shown now: a pickaxe, drill or gauntlet in hand, on a mining island */
+	private boolean showsNow(Minecraft client) {
+		readHeld(client);
+		return AbilityRule.shows(held, SkyBlockArea.onMiningIsland());
 	}
 
 	/** Handles a chat message: the ability was used, expired, or is ready. */
@@ -198,14 +160,21 @@ public class MiningAbilityHudFeature extends AddonPanel {
 			active = true;
 			activeSince = now;
 			clock.used(now, skyMallHere());
-			wasReady = false;
-			noticed = false;
+			rule.used();
 			ProfitActivity.pickaxeAbilityUsed();
 			return;
 		}
 		matcher = ON_COOLDOWN.matcher(text);
-		if (matcher.find() && matcher.group(1).length() <= 4) {
-			clock.onCooldownFor(now, Long.parseLong(matcher.group(1)));
+		if (matcher.find() && matcher.group(2).length() <= 4) {
+			// the older form words every item's cooldown like this: the Diana spade's "Echo" says it in the Hub (recorded 2026-12-02), so it counts
+			// only with a tool in hand; the newer form names the pickaxe ability itself
+			if (matcher.group(1).equals("This")) {
+				readHeld(Minecraft.getInstance());
+				if (!held.usesAbility()) {
+					return;
+				}
+			}
+			clock.onCooldownFor(now, Long.parseLong(matcher.group(2)));
 			return;
 		}
 		if (text.contains(SKY_MALL_COOLDOWN)) {
@@ -237,46 +206,31 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		}
 	}
 
-	/** The lore {@link #readHeld} parsed last. */
+	/** The lore {@link #readHeld} parsed last, and what it says. */
 	private ItemLore heldLoreRead;
+	private PickaxeTool held = PickaxeTool.NONE;
 
-	/** Reads the cooldown and ability name from the held pickaxe's lore. */
+	/** Reads the held item, and from a tool whose lore names its pickaxe ability that name and cooldown. */
 	private void readHeld(Minecraft client) {
-		if (client.player == null) {
+		if (client == null || client.player == null) {
 			return;
 		}
 		ItemLore lore = client.player.getMainHandItem().get(DataComponents.LORE);
 		// same lore, same result: only parse when the held item changes (this runs every frame, and a lore has dozens of lines)
-		if (lore == null || lore == heldLoreRead) {
+		if (lore == heldLoreRead) {
 			return;
 		}
 		heldLoreRead = lore;
-		boolean inAbility = false;
-		long duration = 0L;
-		for (Component line : lore.lines()) {
-			String text = line.getString().strip();
-			Matcher name = LORE_ABILITY.matcher(text);
-			if (name.find()) {
-				inAbility = true;
-				if (ability.isEmpty()) {
-					ability = name.group(1).strip();
-				}
-				continue;
-			}
-			if (!inAbility) {
-				continue;
-			}
-			Matcher lasts = LORE_DURATION.matcher(text);
-			if (duration == 0L && lasts.find() && lasts.group(1).length() <= 3) {
-				duration = Long.parseLong(lasts.group(1)) * 1000L;
-			}
-			Matcher cooldown = LORE_COOLDOWN.matcher(text);
-			if (cooldown.find() && cooldown.group(1).length() <= 4) {
-				long base = Long.parseLong(cooldown.group(1)) * 1000L;
-				clock.lore(base);
-				activeMillis = duration < base ? duration : 0L;
-				return;
-			}
+		held = lore == null ? PickaxeTool.NONE : PickaxeTool.of(lore.lines().stream().map(Component::getString).toList());
+		if (held.ability().isEmpty()) {
+			return;
+		}
+		if (ability.isEmpty()) {
+			ability = held.ability();
+		}
+		if (held.cooldownMillis() > 0L) {
+			clock.lore(held.cooldownMillis());
+			activeMillis = held.activeMillis();
 		}
 	}
 
@@ -320,24 +274,12 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		}
 	}
 
+	/**
+	 * @return whether the panel shows: with the mining tracker, while mining and its stay time after, and only while {@link AbilityRule} allows it; a
+	 *         pickaxe in hand alone never shows it (2026-11-28)
+	 */
 	private boolean wanted(Minecraft client) {
-		// while changing worlds (entering a mineshaft, warping) the location is briefly unknown: keep the previous visibility
-		if (ProfitActivity.changingWorld()) {
-			return wasWanted;
-		}
-		return wasWanted = wantedNow(client);
-	}
-
-	/** The last visibility, kept while changing worlds. */
-	private boolean wasWanted;
-
-	private boolean wantedNow(Minecraft client) {
-		if (!allowedHere()) {
-			return false;
-		}
-		// auto-detected: while mining and briefly after; a held pickaxe only counts in mining areas, never in the Garden
-		return !SkyBlockArea.inGarden() && (ProfitActivity.MINING.within(10_000L)
-			|| holdingPickaxe(client) && (SkyBlockArea.inMines() || SkyBlockArea.inDwarvenMines()));
+		return allowedHere() && ProfitActivity.MINING.engaged() && showsNow(client);
 	}
 
 	/** @return an ARGB color with a share of white in it, its alpha kept */
@@ -376,12 +318,18 @@ public class MiningAbilityHudFeature extends AddonPanel {
 	public void prepare(Minecraft client) {
 		if (allowedHere() && client.level != null) {
 			// the cooldown belongs to a profile: another one starts without it. A server switch keeps it.
-			String profile = StorageTracker.profile();
+			String profile = PlayedProfile.id();
 			if (profile != null && !profile.equals(cooldownProfile)) {
 				if (cooldownProfile != null) {
 					clock.reset("another profile");
+					rule.forget();
 				}
 				cooldownProfile = profile;
+			}
+			Connection connection = client.getConnection() == null ? null : client.getConnection().getConnection();
+			if (connection != null && connection != session.get()) {
+				session = new WeakReference<>(connection);
+				rule.forget();
 			}
 			readWidget();
 			readHeld(client);
@@ -391,11 +339,12 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		// in the editor it only counts as shown while it is simulated; asked for in the list, the main mod draws it anyway
 		shownAmount.follow(simulated() || wanted(client) ? 1f : 0f);
 		boolean ready = clock.readyAt == 0 || now >= clock.readyAt;
-		if (ready && !wasReady) {
+		if (rule.step(ready, allowedHere() && showsNow(client))) {
 			readyMoment.start();
-			// once per use: the counted cooldown and the server's message can both bring it back to ready, a moment apart
-			if (readyNotice.get() && allowedHere() && !noticed) {
-				noticed = true;
+			if (DebugHooks.ACTIVE) {
+				DebugHooks.log(SkyBlockDebug.MINING, "Pickaxe ability: {} is ready, announced {}", ability, readyNotice.get());
+			}
+			if (readyNotice.get()) {
 				Toasts.info("Pickaxe ability", (ability.isEmpty() ? "Your pickaxe ability" : ability) + " is ready");
 				if (readySound.get()) {
 					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, readyVolume.get()));
@@ -403,7 +352,6 @@ public class MiningAbilityHudFeature extends AddonPanel {
 				}
 			}
 		}
-		wasReady = ready;
 		// the ability lasts at most 20 seconds: an expiry message may have been missed
 		if (active && now - activeSince > 25_000L) {
 			active = false;
@@ -499,6 +447,17 @@ public class MiningAbilityHudFeature extends AddonPanel {
 			float nameX = PanelKit.PAD + RING + BESIDE;
 			int needed = (int) Math.ceil(nameX + nameWidth + PanelKit.PAD);
 			contentWidth = setWidth() > 0 || !showName.get() ? cardWidth() : Math.max(cardWidth(), needed);
+			if (!hasBackground()) {
+				// a Plain card (2026-11-29) is only as wide as its header, its name and its state need; the header's "Active" and both states are
+				// always measured, so the width does not jump when the ability starts or ends
+				float state = Math.max(ui.boldWidthScaled("Ready", STATE), ui.widthScaled("Cooldown", PanelKit.META));
+				float plain = Math.max(nameX + state, PanelKit.PAD + ui.boldWidthScaled("Abilities", PanelKit.TITLE) + PlainFit.NAME_GAP + PlainFit.HEADER_DOT
+					+ ui.widthScaled("Active", PanelKit.META));
+				if (showName.get()) {
+					plain = Math.max(plain, nameX + nameWidth);
+				}
+				contentWidth = Math.min(contentWidth, (int) Math.ceil(plain + PanelKit.PAD));
+			}
 			int width = contentWidth;
 			drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 			familyHeader(ui, width, "pickaxe", PanelKit.TILE_ABILITY, "Abilities", active ? "Active" : null, PanelKit.GREEN_TEXT, active);
@@ -511,7 +470,7 @@ public class MiningAbilityHudFeature extends AddonPanel {
 				Draw.setAlpha(before * HudEditor.partAlpha(showName.get()));
 				float room = width - PanelKit.PAD - x;
 				float scale = nameWidth > room ? Math.max(AbilityRow.LEAST_SCALE, room / nameWidth) : 1f;
-				ui.textAtScaledBold(ui.fit(name, Math.round(room / scale)), x, middle - 9f + (1f - scale) * NAME_MIDDLE, TextScale.BODY * scale, HudTheme.text());
+				ui.textAtScaledBold(BoldText.fit(ui, name, room, TextScale.BODY * scale, HudTheme.text()), x, middle - 9f + (1f - scale) * NAME_MIDDLE, TextScale.BODY * scale, HudTheme.text());
 				Draw.setAlpha(before);
 				part("Ability name", showName, x, middle - 10f, width - PanelKit.PAD - x, 10f);
 			}
@@ -544,7 +503,7 @@ public class MiningAbilityHudFeature extends AddonPanel {
 		}
 		if (named) {
 			float scale = PanelKit.META * row.nameScale();
-			String shown = row.cut() ? ui.fit(name, Math.round(row.nameRoom() / scale)) : name;
+			String shown = row.cut() ? BoldText.fit(ui, name, row.nameRoom(), scale, HudTheme.text()) : name;
 			ui.textAtScaledBold(shown, row.nameX(), textY + (1f - row.nameScale()) * TEXT_MIDDLE, scale, HudTheme.text());
 		}
 		if (row.barWidth() > LEAST_BAR_DRAWN) {
@@ -639,245 +598,6 @@ public class MiningAbilityHudFeature extends AddonPanel {
 				clock.baseMillis = Math.max(1000L, json.get("learned_cooldown_ms").getAsLong());
 				clock.learned = true;
 			} catch (RuntimeException ignored) {
-			}
-		}
-	}
-
-	// ------------------------------------------------------------------------------------------------ Pickobulus
-
-	public void registerPickobulus() {
-		LevelRenderEvents.COLLECT_SUBMITS.register(this::drawPickobulus);
-	}
-
-	/** @return whether Pickobulus is the held pickaxe's ability and should be shown now */
-	private boolean pickobulusHeld(Minecraft client) {
-		if (!holdingPickaxe(client)) {
-			return false;
-		}
-		// the selected ability: from the widget or chat, otherwise from the pickaxe
-		boolean chosen = ability.toLowerCase(Locale.ROOT).contains("pickobulus");
-		if (!chosen) {
-			// the pickaxe lore, re-parsed only when the held item changes, since this runs every frame
-			ItemLore lore = client.player.getMainHandItem().get(DataComponents.LORE);
-			if (lore != loreRead) {
-				loreRead = lore;
-				loreSaysPickobulus = false;
-				if (lore != null) {
-					for (Component line : lore.lines()) {
-						if (line.getString().contains("Pickobulus")) {
-							loreSaysPickobulus = true;
-							break;
-						}
-					}
-				}
-			}
-			chosen = loreSaysPickobulus;
-		}
-		return chosen && (!pickobulusReady.get() || abilityReady());
-	}
-
-	/** The held item lore parsed last, and whether it names Pickobulus. */
-	private ItemLore loreRead;
-	private boolean loreSaysPickobulus;
-
-	/** Which blocks the blast breaks depends on the area. */
-	private enum BlastArea {
-		/** Dwarven Mines, Gold Mine and Deep Caverns: their ores, stone and glass, which turn into bedrock. */
-		ORES,
-		/** Crystal Hollows: every block in range. */
-		HOLLOWS,
-		/** Glacite Tunnels and Great Glacite Lake: ice, gemstones and the tunnel ores. */
-		TUNNELS,
-		/** A Glacite Mineshaft: every block in range. */
-		MINESHAFT
-	}
-
-	private static BlastArea blastArea() {
-		String island = SkyBlockArea.island().toLowerCase(Locale.ROOT);
-		String zone = SkyBlockArea.zone().toLowerCase(Locale.ROOT);
-		if (island.contains("mineshaft")) {
-			return BlastArea.MINESHAFT;
-		}
-		if (zone.contains("glacite") || zone.contains("base camp") || zone.contains("fossil") || zone.contains("tunnels")) {
-			return BlastArea.TUNNELS;
-		}
-		if (island.contains("crystal hollows")) {
-			return BlastArea.HOLLOWS;
-		}
-		if (island.contains("dwarven mines") || island.contains("gold mine") || island.contains("deep caverns")) {
-			return BlastArea.ORES;
-		}
-		return null;
-	}
-
-	/** Blocks the blast breaks in the Dwarven Mines, Gold Mine and Deep Caverns, besides stained glass. */
-	private static final Set<Block> ORE_BLOCKS = Set.of(
-		Blocks.STONE, Blocks.COBBLESTONE, Blocks.POLISHED_DIORITE, Blocks.PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE, Blocks.DYED_TERRACOTTA.pick(DyeColor.CYAN),
-		Blocks.WOOL.pick(DyeColor.LIGHT_BLUE), Blocks.WOOL.pick(DyeColor.GRAY), Blocks.LAPIS_BLOCK, Blocks.GOLD_BLOCK, Blocks.IRON_BLOCK, Blocks.DIAMOND_BLOCK, Blocks.EMERALD_BLOCK,
-		Blocks.REDSTONE_BLOCK, Blocks.COAL_BLOCK, Blocks.QUARTZ_BLOCK, Blocks.GOLD_ORE, Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.LAPIS_ORE, Blocks.REDSTONE_ORE,
-		Blocks.DIAMOND_ORE, Blocks.EMERALD_ORE, Blocks.NETHER_QUARTZ_ORE, Blocks.NETHERRACK, Blocks.GLOWSTONE, Blocks.OBSIDIAN, Blocks.END_STONE);
-	/** Blocks the blast breaks in the Glacite Tunnels besides ice and stained glass: the tunnel ores. */
-	private static final Set<Block> TUNNEL_BLOCKS = Set.of(
-		Blocks.POLISHED_DIORITE, Blocks.INFESTED_STONE, Blocks.CARPET.pick(DyeColor.LIGHT_GRAY), Blocks.PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE,
-		Blocks.WOOL.pick(DyeColor.LIGHT_BLUE), Blocks.WOOL.pick(DyeColor.GRAY), Blocks.DYED_TERRACOTTA.pick(DyeColor.CYAN), Blocks.DYED_TERRACOTTA.pick(DyeColor.BROWN), Blocks.TERRACOTTA, Blocks.SMOOTH_RED_SANDSTONE,
-		Blocks.INFESTED_COBBLESTONE, Blocks.COBBLESTONE, Blocks.CLAY);
-
-	private static boolean stainedGlass(BlockState state) {
-		return state.getBlock() instanceof StainedGlassBlock
-			|| state.getBlock() instanceof StainedGlassPaneBlock;
-	}
-
-	/** Cached landing position of the thrown pickaxe and its surroundings. */
-	private BlockPos lastCentre;
-	private BlastArea lastArea;
-	private long lastAt;
-	private List<BlockPos> lastBlocks = List.of();
-	/** The shape and boxes of each of those blocks, computed together with them. */
-	private List<VoxelShape> lastShapes = List.of();
-	private List<List<AABB>> lastBoxes = List.of();
-	private boolean lastFull;
-
-	/**
-	 * @return the blocks the blast mines, as measured by the Skyblocker developers: within three blocks before and two after the landing position on
-	 *         every axis (the server's blast range), only those exposed to air and of the types mined in the area. A mined block counts as air for the
-	 *         following ones, since the blast processes them in this order, where it turns them into air rather than bedrock.
-	 */
-	private static List<BlockPos> blast(Level level, BlockPos centre, BlastArea area) {
-		BlockState[][][] grid = new BlockState[8][8][8];
-		var pos = new BlockPos.MutableBlockPos();
-		for (int i = 0; i < 8; i++) {
-			for (int j = 0; j < 8; j++) {
-				for (int k = 0; k < 8; k++) {
-					grid[i][j][k] = level.getBlockState(pos.setWithOffset(centre, i - 4, j - 4, k - 4));
-				}
-			}
-		}
-		BlockState air = Blocks.AIR.defaultBlockState();
-		List<BlockPos> blocks = new ArrayList<>();
-		for (int i = 1; i <= 6; i++) {
-			for (int j = 1; j <= 6; j++) {
-				for (int k = 1; k <= 6; k++) {
-					BlockState state = grid[i][j][k];
-					if (state.isAir() || state.is(Blocks.BEDROCK)) {
-						continue;
-					}
-					boolean exposed = grid[i - 1][j][k].isAir() || grid[i + 1][j][k].isAir() || grid[i][j - 1][k].isAir() || grid[i][j + 1][k].isAir()
-						|| grid[i][j][k - 1].isAir() || grid[i][j][k + 1].isAir();
-					if (!exposed) {
-						continue;
-					}
-					boolean mined;
-					boolean becomesAir;
-					switch (area) {
-						case ORES -> {
-							// The tunnels are part of the Dwarven Mines, and where the scoreboard does not name the sub-area (or names it differently), tunnel
-							// ice and ores (Glacite, Umber, Tungsten) are mined as there and turn into air.
-							becomesAir = state.is(Blocks.PACKED_ICE);
-							mined = becomesAir || ORE_BLOCKS.contains(state.getBlock()) || stainedGlass(state) || TUNNEL_BLOCKS.contains(state.getBlock());
-						}
-						case TUNNELS -> {
-							becomesAir = state.is(Blocks.PACKED_ICE) || stainedGlass(state);
-							mined = becomesAir || TUNNEL_BLOCKS.contains(state.getBlock());
-						}
-						default -> {
-							mined = true;
-							becomesAir = true;
-						}
-					}
-					if (!mined) {
-						continue;
-					}
-					if (becomesAir) {
-						grid[i][j][k] = air;
-					}
-					blocks.add(centre.offset(i - 4, j - 4, k - 4));
-				}
-			}
-		}
-		return blocks;
-	}
-
-	private void drawPickobulus(LevelRenderContext context) {
-		Minecraft client = Minecraft.getInstance();
-		if (!pickobulus.get() || client.player == null || client.level == null || !SkyBlock.inSkyBlock() || !pickobulusHeld(client)) {
-			return;
-		}
-		BlastArea area = blastArea();
-		if (area == null) {
-			return;
-		}
-		// the pickaxe is thrown from slightly above the eyes, straight along the view, and lands on the first block it hits
-		var start = client.player.position().add(0, client.player.getEyeHeight() + THROW_HEIGHT, 0);
-		var end = start.add(client.player.getForward().scale(THROW_RANGE));
-		var hit = client.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
-			ClipContext.Fluid.NONE, client.player));
-		if (hit.getType() != HitResult.Type.BLOCK) {
-			return;
-		}
-		BlockPos centre = hit.getBlockPos();
-		long now = System.currentTimeMillis();
-		boolean full = pickobulusFull.get();
-		// The surrounding blocks with their shapes and boxes are recomputed when the aim or area changed or a block was mined, at most four times per
-		// second: not every frame, since there are some hundred blocks.
-		if (!centre.equals(lastCentre) || area != lastArea || full != lastFull || now - lastAt > 250L) {
-			lastCentre = centre;
-			lastArea = area;
-			lastFull = full;
-			lastAt = now;
-			lastBlocks = blast(client.level, centre, area);
-			lastShapes = new ArrayList<>(lastBlocks.size());
-			lastBoxes = new ArrayList<>(lastBlocks.size());
-			for (var at : lastBlocks) {
-				// every block's shape (slab, snow layer), or a full block for each
-				var shape = full ? null : client.level.getBlockState(at).getShape(client.level, at);
-				shape = shape == null || shape.isEmpty() ? Shapes.block() : shape;
-				lastShapes.add(shape);
-				lastBoxes.add(shape.toAabbs());
-			}
-		}
-		if (lastBlocks.isEmpty()) {
-			return;
-		}
-		var cam = client.gameRenderer.mainCamera().position();
-		var pose = context.poseStack();
-		// Every blast block alike, including the aimed one, in the block overlay style (fill while the overlay is off): outlined, filled, both for the
-		// glow, or in its animated gradient, whose colors flow through all blocks as one piece.
-		int base = pickobulusColor.get() & 0xFFFFFF;
-		var blocks = lastBlocks;
-		var shapes = lastShapes;
-		var boxes = lastBoxes;
-		BlockStyle look = WorldDraw.blockOverlayStyle();
-		boolean moving = look == BlockStyle.SHADER;
-		boolean filled = look != BlockStyle.OUTLINE;
-		boolean outlined = look == BlockStyle.OUTLINE || look == BlockStyle.GLOW;
-		float camPlace = (float) ((cam.x + cam.y + cam.z) / 3.0);
-		if (filled) {
-			float alpha = look == BlockStyle.GLOW ? 0.16f : 0.22f;
-			int argb = (Math.round(alpha * 255f) << 24) | base;
-			context.submitNodeCollector().submitCustomGeometry(pose, RenderTypes.debugQuads(), (last, consumer) -> {
-				for (int i = 0; i < blocks.size(); i++) {
-					var at = blocks.get(i);
-					for (var part : boxes.get(i)) {
-						var box = part.move(at.getX() - cam.x, at.getY() - cam.y, at.getZ() - cam.z).inflate(0.004);
-						// the corner's world position, so the colors stay attached to the blocks while the camera moves
-						WorldDraw.quads(last, consumer, box, argb, moving ? place -> WorldDraw.blockOverlayShade((place + camPlace) * 0.3f, alpha * 1.4f) : null);
-					}
-				}
-			});
-		}
-		if (outlined) {
-			float width = Math.min(WorldDraw.blockOverlayLineWidth(), 3f);
-			int line = (look == BlockStyle.GLOW ? 0xB0000000 : 0xE0000000) | base;
-			for (int i = 0; i < blocks.size(); i++) {
-				var at = blocks.get(i);
-				pose.pushPose();
-				pose.translate(at.getX() - cam.x, at.getY() - cam.y, at.getZ() - cam.z);
-				try {
-					context.submitNodeCollector().submitShapeOutline(pose, shapes.get(i), RenderTypes.lines(),
-						line, width, false);
-				} finally {
-					pose.popPose();
-				}
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 import dev.tim1337.lumio.api.MainSettings;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerParticles;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.Choice;
@@ -85,8 +86,7 @@ public final class PrecisionMiningFeature extends AddonFeature {
 	private final Toggle accent = add(make().toggle("use_accent", Component.literal("Accent color"), true), "General");
 	private final ColorChoice color = add(make().color("color", Component.literal("Color"), SystemColors.BLUE_RGB), "General");
 	private final Slider size = add(make().slider("size", Component.literal("Size"), 1f, 0.5f, 2f, 1), "General");
-	private final Toggle feedback = add(make().toggle("feedback", Component.literal("Green while aimed at"), true), "General",
-		"Green while you aim at the target");
+	private final Toggle feedback = add(make().toggle("feedback", Component.literal("Green while aimed at"), true), "General");
 	private final Toggle crosshair = add(make().toggle("crosshair", Component.literal("Green crosshair too"), false), "General");
 
 	private final PrecisionTarget target = new PrecisionTarget();
@@ -114,10 +114,10 @@ public final class PrecisionMiningFeature extends AddonFeature {
 	/** Starts listening and drawing; once, while the add-on starts. */
 	public void register() {
 		ServerParticles.listen(this::particle);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(this::draw);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
+		LevelRenderEvents.COLLECT_SUBMITS.register(FeatureGuard.of(id()).world(this::draw));
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.fromNamespaceAndPath(SkyBlockAddon.ID, "precision_crosshair"),
-			this::drawCrosshair);
+			FeatureGuard.of(id()).hud(this::drawCrosshair));
 	}
 
 	private void tick(Minecraft client) {

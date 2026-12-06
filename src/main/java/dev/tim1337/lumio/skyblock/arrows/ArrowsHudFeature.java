@@ -121,6 +121,7 @@ public class ArrowsHudFeature extends AddonPanel {
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("sword");
 		summary("Your quiver, with a low warning");
+		lookIn("Look");
 		// the bar and this panel are the arrows in their two styles: one entry in the HUD editor
 		ExtraStatusBar.standsFor(this, () -> style.get() == Style.BAR);
 	}

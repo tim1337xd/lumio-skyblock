@@ -218,6 +218,6 @@ public final class RepoRecipes {
 
 	/** @return a mob's or NPC's name without colors and without the word that says what it is */
 	static String shownName(String name) {
-		return WHAT_IT_IS.matcher(plain(name)).replaceFirst("");
+		return WHAT_IT_IS.matcher(plain(OutsideText.cut(name, OutsideText.MOST_NAME))).replaceFirst("");
 	}
 }

@@ -71,9 +71,6 @@
     "skip_front_view" : true,
     "underwater" : "NORMAL"
   },
-  "celebrations" : {
-    "enabled" : true
-  },
   "cocoons" : {
     "enabled" : true,
     "height" : 2.2,
@@ -147,17 +144,11 @@
     "look_mode" : "CUSTOM",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 0.75,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 18,
     "y" : 121
   },
@@ -273,18 +264,12 @@
     "look_mode" : "THEME",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 1,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
     "show_last" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 12,
     "y" : 220
   },
@@ -368,17 +353,11 @@
     "look_mode" : "THEME",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 1,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 12,
     "y" : 220
   },
@@ -440,17 +419,11 @@
     "look_mode" : "THEME",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 1,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 12,
     "y" : 220
   },
@@ -471,17 +444,11 @@
     "look_mode" : "THEME",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 1,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 12,
     "y" : 220
   },
@@ -530,7 +497,6 @@
     "keep_search" : true,
     "only_while_searching" : true,
     "prices_on_hover" : true,
-    "right_clear" : true,
     "search_glow" : false,
     "search_lore" : true,
     "shown" : true,
@@ -683,13 +649,6 @@
     "look_mode" : "CUSTOM",
     "panel_depth" : "MENU",
     "panel_theme" : "DARK",
-    "pickobulus" : false,
-    "pickobulus_color" : {
-      "color" : "#0A84FF",
-      "menu" : false
-    },
-    "pickobulus_full" : false,
-    "pickobulus_ready" : false,
     "ready_color" : {
       "color" : "#30D158",
       "opacity" : 1
@@ -724,17 +683,11 @@
     "look_mode" : "CUSTOM",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 0.75,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
-    "top_drops" : "THREE",
     "x" : 14,
     "y" : 13
   },
@@ -828,6 +781,14 @@
     "x" : 8,
     "y" : 8
   },
+  "profit_panels" : {
+    "price_mode" : "BUY_ORDER",
+    "show_chart" : true,
+    "show_counts" : true,
+    "show_drops" : true,
+    "show_per_hour" : true,
+    "top_drops" : "THREE"
+  },
   "sea_creatures" : {
     "accent" : {
       "color" : "#0A84FF",
@@ -869,9 +830,14 @@
     "keep_out_of_all" : false
   },
   "slayer_helpers" : {
+    "beacon_alert" : true,
+    "beacon_color" : "#FF453A",
+    "beacon_highlight" : true,
+    "egg_color" : "#FF453A",
     "enabled" : false,
     "gummy_reminder" : true,
-    "gummy_style" : "TRACKER"
+    "gummy_style" : "TRACKER",
+    "highlight_eggs" : true
   },
   "slayer_phase" : {
     "accent" : {
@@ -923,18 +889,12 @@
     "look_mode" : "THEME",
     "panel_depth" : "MENU",
     "panel_theme" : "HUD",
-    "price_mode" : "BUY_ORDER",
     "range" : "SESSION",
     "scale" : 1,
     "see_through" : 0,
-    "show_chart" : true,
-    "show_counts" : true,
-    "show_drops" : true,
     "show_header_status" : true,
     "show_header_title" : true,
-    "show_per_hour" : true,
     "slayer" : "VOIDGLOOM",
-    "top_drops" : "THREE",
     "x" : 12,
     "y" : 220
   },
@@ -946,11 +906,6 @@
     "height" : 80,
     "show_unseen" : true,
     "tiles_open" : true
-  },
-  "tarantula_helper" : {
-    "egg_color" : "#FF453A",
-    "enabled" : false,
-    "highlight_eggs" : true
   },
   "tick_glide" : {
     "count_size" : 1.15,
@@ -989,12 +944,6 @@
     "show_next" : true,
     "x" : 200,
     "y" : 230
-  },
-  "voidgloom_helper" : {
-    "beacon_alert" : true,
-    "beacon_color" : "#FF453A",
-    "beacon_highlight" : true,
-    "enabled" : false
   },
   "wardrobe_overlay" : {
     "background" : "BLUR_AND_DIM",

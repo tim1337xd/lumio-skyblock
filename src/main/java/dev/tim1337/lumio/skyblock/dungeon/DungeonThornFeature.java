@@ -1,3 +1,30 @@
+/*
+ * The F4 and M4 lantern lists, in their order, and the bear's 68-tick rule are adapted from Odin (https://github.com/odtheking/Odin),
+ * src/main/kotlin/com/odtheking/odin/: features/impl/boss/SpiritBear.kt.
+ *
+ * Copyright (c) 2025, odtheking
+ *
+ * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+ * conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * (The BSD 3-Clause License, also in this jar as assets/lumio-skyblock/skyblock/dungeon/LICENSE-odin.txt.) The rest of this file is
+ * Lumio: Hypixel SkyBlock's own, under the GNU General Public License, version 3.
+ */
 package dev.tim1337.lumio.skyblock.dungeon;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
@@ -7,11 +34,12 @@ import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerTicks;
-import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -26,8 +54,8 @@ import net.minecraft.world.level.block.Blocks;
 
 /**
  * Thorn (F4, M4): how many spirit mobs are left until the Spirit Bear comes (the lanterns of the arena light up one by one), then the time until it
- * spawns, in server ticks, and the bear outlined while in sight. It keeps the id of the old "Boss helpers" module, so its switch, color and place
- * carry over; the old module's Livid part moved to {@link DungeonLividFeature}.
+ * spawns, in server ticks, and the bear outlined (hidden by the world, never through walls). It keeps the id of the old "Boss helpers" module, so
+ * its switch, color and place carry over; the old module's Livid part moved to {@link DungeonLividFeature}.
  */
 public class DungeonThornFeature extends AddonPanel {
 	/** The lanterns of Thorn's arena that light up as spirit mobs die; the last one starts the bear. */
@@ -43,6 +71,11 @@ public class DungeonThornFeature extends AddonPanel {
 	private static final int FLOOR = 4;
 	private static final int WIDTH = 140;
 	private static final int PAD = PanelKit.PAD;
+	/**
+	 * The widest values the row can show, measured for the width of a Plain panel (2026-11-29), so it does not change as the bear's countdown
+	 * runs or the panel goes from the lanterns to the bear.
+	 */
+	private static final String[] WIDEST_VALUES = {"0.00 s", "Alive!", "00 / 00"};
 
 	private final ColorChoice bearColor = add(make().color("bear_color", Component.literal("Spirit Bear color"), SystemColors.ORANGE_RGB), "General");
 
@@ -53,13 +86,18 @@ public class DungeonThornFeature extends AddonPanel {
 	private int bearIn = -1;
 	private int ticks;
 	private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+	/** What the row needs, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	public DungeonThornFeature() {
 		super("dungeon_boss", "Thorn", "F4: spirit mobs and the Spirit Bear.", false,
 			Anchor.CENTER, false, 0f, 60f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.CENTER, false, 0f, 134f);
+		defaultPlaceOn(Screen.SMALL, Anchor.CENTER, false, -34f, 60f, 0.8f);
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("paw");
 		summary("Spirit mobs and the bear");
+		lookIn("Look");
 		badge("F4");
 		offerNoBackground();
 		ServerTicks.listen(() -> {
@@ -94,6 +132,11 @@ public class DungeonThornFeature extends AddonPanel {
 		}
 	}
 
+	/** Nothing stays marked once the tick is off ({@link FeatureGuard}). */
+	public void clear() {
+		bearId = -1;
+	}
+
 	/** Watches the arena a few times a second, only in the boss room of F4 and M4. */
 	public void tick(Minecraft client) {
 		if (++ticks % CHECK_TICKS != 0 || !isEnabled() || !Dungeon.inBoss() || client.level == null || client.player == null || Dungeon.floor() == null
@@ -121,13 +164,13 @@ public class DungeonThornFeature extends AddonPanel {
 		lastLit = lastNow;
 		bearId = -1;
 		for (Entity entity : client.level.entitiesForRendering()) {
-			if (entity instanceof Player player && player.getName().getString().equals("Spirit Bear") && Sight.visible(client, player)) {
+			if (entity instanceof Player player && player.getName().getString().equals("Spirit Bear")) {
 				bearId = player.getId();
 			}
 		}
 	}
 
-	/** @return whether the entity is outlined now: the Spirit Bear, while in sight */
+	/** @return whether the entity is outlined now: the Spirit Bear (Lumio's own outline, drawn with it and hidden by the world, never through walls) */
 	public boolean glows(Entity entity) {
 		return bearId >= 0 && entity.getId() == bearId;
 	}
@@ -152,7 +195,7 @@ public class DungeonThornFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -162,7 +205,8 @@ public class DungeonThornFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		int most = Dungeon.floor() != null && Dungeon.floor().master() ? M4_LANTERNS.length : F4_LANTERNS.length;
 		String value;
 		int color;
@@ -180,6 +224,13 @@ public class DungeonThornFeature extends AddonPanel {
 			color = 0xFFFF6EC7;
 		}
 		ui.textAtScaled("Bear", PAD, PAD + 2, TextScale.BODY, HudTheme.secondary());
-		TabularText.drawRight(ui, value, WIDTH - PAD, PAD + 2, TextScale.BODY, true, color);
+		TabularText.drawRight(ui, value, width - PAD, PAD + 2, TextScale.BODY, true, color);
+		fit.begin();
+		float nameRight = PAD + ui.widthScaled("Bear", TextScale.BODY);
+		fit.row(nameRight, TabularText.width(ui, value, TextScale.BODY, true));
+		for (String widest : WIDEST_VALUES) {
+			fit.row(nameRight, TabularText.width(ui, widest, TextScale.BODY, true));
+		}
+		fit.end();
 	}
 }

@@ -20,6 +20,7 @@ import dev.tim1337.lumio.skyblock.data.ProfitActivity;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockTime;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -50,8 +51,10 @@ public class FarmingHudFeature extends AddonPanel {
 	private static final Pattern VINYL = Pattern.compile("(?:Selected )?Vinyl:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SPRAY = Pattern.compile("Spray(?:ed)?(?: with [^:]+)?:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PHILLIP = Pattern.compile("(?:Pesthunter|Phillip)[^:]*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
-	/** Fortune in a text: "+60☘" or "60 Farming Fortune". */
-	private static final Pattern FORTUNE = Pattern.compile("\\+?(\\d+)\\s*(?:☘|Farming Fortune)", Pattern.CASE_INSENSITIVE);
+	/** Phillip's bonus as the Pests widget of the player list shows it (recorded 2026-12-06): "Bonus: +400\uE051 57m", the fortune sign and the time left. */
+	private static final Pattern PESTS_BONUS = Pattern.compile("^Bonus:\\s*(\\+\\d{1,9}\\s*[☘\\uE051].*)$");
+	/** Fortune in a text: "+60☘", since late 2026 "+400\uE051" (the game's own fortune sign), or "60 Farming Fortune". */
+	private static final Pattern FORTUNE = Pattern.compile("\\+?(?<!\\d)(\\d{1,9})\\s*(?:☘|\\uE051|Farming Fortune)", Pattern.CASE_INSENSITIVE);
 
 	private static final int PAD = PanelKit.PAD;
 	/** How far the header reaches above the content, which starts 6 below it. */
@@ -87,7 +90,7 @@ public class FarmingHudFeature extends AddonPanel {
 	private long phillipEnd;
 	/** Bonus Pest Chance from the player list stats: "Bonus Pest Chance: 120". */
 	private static final Pattern BONUS_PEST_CHANCE = Pattern.compile("Bonus Pest Chance:\\s*\\D{0,3}?\\s*([\\d,.]+)", Pattern.CASE_INSENSITIVE);
-	private static final Pattern ALIVE = Pattern.compile("^Alive:\\s*(\\d+)");
+	private static final Pattern ALIVE = Pattern.compile("^Alive:\\s*(\\d{1,9})");
 	/** Mantid reforge: a little Bonus Pest Chance per pest killed in the last 10 minutes, per armor piece, up to a cap. */
 	private static final float MANTID_PER_KILL = 0.25f;
 	private static final float MANTID_MOST = 5f;
@@ -105,10 +108,13 @@ public class FarmingHudFeature extends AddonPanel {
 
 	public FarmingHudFeature() {
 		super("farming_hud", "Farming", "Vinyl, spray, Phillip's fortune and bonuses.", false, Anchor.LEFT, false, 200f, 340f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 184f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
 		offerCardSize();
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("wheat");
 		summary("Vinyl, spray and farming bonuses in one panel");
+		lookIn("Look");
 		offerHeader();
 		offerNoBackground();
 	}
@@ -143,14 +149,30 @@ public class FarmingHudFeature extends AddonPanel {
 		if (!text.contains("Phillip") && !text.contains("Pesthunter")) {
 			return;
 		}
-		Matcher fortuneMatch = FORTUNE.matcher(text);
+		String found = fortuneOf(text);
 		long time = SkyBlockTime.parse(text);
-		if (fortuneMatch.find()) {
-			fortune = "+" + fortuneMatch.group(1) + " FF";
+		if (!found.isEmpty()) {
+			fortune = found;
 		}
 		if (time > 0) {
 			phillipEnd = System.currentTimeMillis() + time;
 		}
+	}
+
+	/** @return the value of a player list line about Phillip's bonus ("Bonus: +400\uE051 57m" in the Pests widget), or null when it is none */
+	static String phillipValue(String plain) {
+		Matcher bonus = PESTS_BONUS.matcher(plain);
+		if (bonus.find()) {
+			return bonus.group(1).strip();
+		}
+		Matcher phillip = PHILLIP.matcher(plain);
+		return phillip.find() ? phillip.group(1).strip() : null;
+	}
+
+	/** @return the fortune a text names, as shown ("+400 FF"), or "" when it names none */
+	static String fortuneOf(String text) {
+		Matcher fortuneMatch = FORTUNE.matcher(text);
+		return fortuneMatch.find() ? "+" + fortuneMatch.group(1) + " FF" : "";
 	}
 
 	private void read(Minecraft client) {
@@ -193,12 +215,11 @@ public class FarmingHudFeature extends AddonPanel {
 				}
 				continue;
 			}
-			Matcher phillip = PHILLIP.matcher(plain);
-			if (phillip.find()) {
-				String value = phillip.group(1).strip();
-				Matcher fortuneMatch = FORTUNE.matcher(value);
-				if (fortuneMatch.find()) {
-					fortune = "+" + fortuneMatch.group(1) + " FF";
+			String value = phillipValue(plain);
+			if (value != null) {
+				String found = fortuneOf(value);
+				if (!found.isEmpty()) {
+					fortune = found;
 				}
 				long left = SkyBlockTime.parse(value);
 				if (left >= 0 && (phillipEnd == 0 || Math.abs(now + left - phillipEnd) > TIMER_TOLERANCE_MILLIS)) {
@@ -336,8 +357,13 @@ public class FarmingHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		return fit.width(cardWidth(), !hasBackground());
 	}
+
+	/** What the rows need, for the width of a Plain panel and in the Minecraft font. */
+	private final PlainFit fit = new PlainFit();
+	/** The least gap between a label and its value where the value is cut. */
+	private static final float VALUE_GAP = 6f;
 
 	/** @return where the header row ends: 6 above the content, which starts under the header or at the top when it is hidden */
 	private int header() {
@@ -402,24 +428,38 @@ public class FarmingHudFeature extends AddonPanel {
 		Draw.setAlpha(alphaBefore * amount);
 		try {
 			int h = panelHeight();
-			drawGlass(ui, cardWidth(), h, PanelKit.RADIUS);
-			graphics.enableScissor(0, 0, cardWidth(), h);
+			int width = panelWidth();
+			boolean plain = !hasBackground();
+			drawGlass(ui, width, h, PanelKit.RADIUS);
+			graphics.enableScissor(0, 0, width, h);
+			fit.begin();
 			int text = HudTheme.text();
-			familyHeader(ui, cardWidth(), "wheat", PanelKit.TILE_GARDEN, "Farming", null, 0, false);
+			familyHeader(ui, width, "wheat", PanelKit.TILE_GARDEN, "Farming", null, 0, false);
+			fit.header(ui, "Farming", 0f);
 			int y = header() + 6;
 			List<Row> rows = rows();
 			if (rows.isEmpty()) {
 				ui.textAtScaled("Nothing chosen to show", PAD + 1, y + 1f, TextScale.SMALL, HudTheme.secondary());
+				fit.row(PAD + 1 + ui.widthScaled("Nothing chosen to show", TextScale.SMALL), 0f);
 			}
 			for (Row row : rows) {
 				ui.textAtScaled(row.label(), PAD + 1, y + 1f, TextScale.SMALL, HudTheme.secondary());
-				String fitted = ui.fit(row.value(), cardWidth() - PAD * 2 - 70);
+				float labelRight = PAD + 1 + ui.widthScaled(row.label(), TextScale.SMALL);
+				fit.row(labelRight, ui.widthScaled(row.value(), TextScale.SMALL));
+				// the glass keeps its 70 for the labels; a Plain panel hugs its rows, so a value has the room right of its own label (2026-11-29)
+				int room = cardWidth() - PAD * 2 - 70;
+				if (plain) {
+					room = Math.max(room, Math.round((width - PAD - labelRight - PlainFit.NAME_GAP) / TextScale.SMALL));
+				}
+				// in the Minecraft font the panel grows for its values: each has all the room right of its label, measured at the size it is drawn at
+				String fitted = Draw.pixelFont() ? ui.fitScaled(row.value(), width - PAD - labelRight - VALUE_GAP, TextScale.SMALL) : ui.fit(row.value(), room);
 				float vw = ui.widthScaled(fitted, TextScale.SMALL);
-				ui.textAtScaled(fitted, cardWidth() - PAD - vw, y + 1f, TextScale.SMALL, row.color());
+				ui.textAtScaled(fitted, width - PAD - vw, y + 1f, TextScale.SMALL, row.color());
 				y += line(LINE_BASE);
 			}
 			graphics.disableScissor();
 		} finally {
+			fit.end();
 			Draw.setAlpha(alphaBefore);
 		}
 	}

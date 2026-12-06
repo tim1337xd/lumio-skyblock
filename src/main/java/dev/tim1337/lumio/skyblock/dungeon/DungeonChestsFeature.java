@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.dungeon;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
+import dev.tim1337.lumio.skyblock.hud.RarityText;
 import dev.tim1337.lumio.skyblock.hud.ScreenRoom;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
@@ -19,8 +21,8 @@ import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 
 import com.google.gson.JsonObject;
@@ -44,8 +46,8 @@ import java.util.regex.Matcher;
 
 /**
  * Chest profit for the dungeon reward chests: inside a chest, its card (its items, books by their enchantment, Contents, Chest cost, Kismet / key and
- * the Profit); in the list of a run's chests, all chests by profit (green when they gain, red when they lose), each chest not opened yet
- * boxed in green behind its item, with ✓ and the Kismet Feather on the slots. Opened and Kismet come from the game's own lines and from the player's clicks, kept
+ * the Profit); in the list of a run's chests, all chests by profit (green when they gain, red when they lose), the best and the second best chest
+ * still to open framed in green behind their items ({@link ChestRanking}), with ✓ and the Kismet Feather on the slots. Opened and Kismet come from the game's own lines and from the player's clicks, kept
  * per run. Only reads the menus; every click stays the player's.
  */
 public class DungeonChestsFeature extends AddonFeature {
@@ -106,34 +108,45 @@ public class DungeonChestsFeature extends AddonFeature {
 	private static final int LOSS = 0xFFFF453A;
 	/** A chest whose price is not known: grey. */
 	private static final int UNKNOWN = 0xFF8E8E93;
-	/** How dark an opened chest's slot is, and the legend under the list: its row, its squares and the room it needs under the panel. */
+	/** How dark an opened chest's slot is, and the legend under the list: its row, its squares, the gap after a square and between two entries. */
 	private static final float OPENED_DIM = 0.5f;
 	private static final int LEGEND_ROW = 11;
-	private static final int LEGEND_SQUARE = 5;
+	private static final int LEGEND_SQUARE = 7;
+	private static final int LEGEND_SQUARE_GAP = 3;
 	private static final int LEGEND_GAP = 8;
-	private static final String[] LEGEND = {"profit", "loss", "no price"};
+	/** The legend's frames, each with its word. */
+	private static final ChestRanking.Rank[] LEGEND_RANKS = {ChestRanking.Rank.BEST, ChestRanking.Rank.SECOND, ChestRanking.Rank.LOSS,
+		ChestRanking.Rank.NO_PRICE};
+	private static final String[] LEGEND = {"best", "second", "loss", "no price"};
 	private static final int MOST_COLORS = 256;
 	private static final java.util.regex.Pattern COUNTED_LINE = java.util.regex.Pattern.compile("^(.+?) x[\\d,]{1,6}$");
 	private static final int GAIN = 0xFF34C759;
 	/** The switch of the best-chest line that was in Croesus' tooltip; dropped from configs from before. */
 	static final String BEST_IN_TOOLTIP_KEY = "best_in_tooltip";
-	/** A run or a chest not opened yet: how strong its green fill and border are (the same in Croesus' list and in a run's chests). */
-	private static final float UNOPENED_FILL = 0.22f;
-	private static final float UNOPENED_BORDER = 0.9f;
+	/** The strong frame (a run not opened yet in Croesus' list; the best chest, a loss, no price in a run's chests): how strong its fill and border are. */
+	private static final float STRONG_FILL = 0.22f;
+	private static final float STRONG_BORDER = 0.9f;
+	/** The second best chest's weaker green frame, so the order reads at a glance. */
+	private static final float SECOND_FILL = 0f;
+	private static final float SECOND_BORDER = 0.3f;
 	private static final java.util.regex.Pattern COUNTED = java.util.regex.Pattern.compile(".* x\\d+$");
 
 	private final Choice<Prices> prices = add(make().choice("prices", Component.literal("Prices"), Prices.BUY_ORDER, value -> Component.literal(value.label)),
-		"General", "Which bazaar price the items are valued at");
-	private final Choice<Side> side = add(make().choice("breakdown", Component.literal("Breakdown"), Side.RIGHT, value -> Component.literal(value.label)),
-		"General", "Where the item list shows");
+		"General");
+	private final Choice<Side> side = add(make().choice("breakdown", Component.literal("Item list"), Side.RIGHT, value -> Component.literal(value.label)),
+		"General");
 
 	/** The chests seen this run, by kind, in their order. */
 	private final Map<String, ChestValue.Chest> seen = new LinkedHashMap<>();
 	/** Croesus' chests of the open menu, by slot, read when it changes. */
 	private final Map<Integer, ChestValue.Chest> listed = new LinkedHashMap<>();
 	private int listedFor = -1;
+	/** The frames of the listed chests, by slot, ranked again when the list or the opened chests change. */
+	private final Map<Integer, ChestRanking.Rank> ranks = new java.util.HashMap<>();
+	private int rankedFor = -1;
+	private final java.util.Set<String> rankedOpened = new java.util.HashSet<>();
 	/** The runs of Croesus' list per profile, with the best profit seen and the marks of each; saved with the settings. */
-	private final CroesusRuns croesus = new CroesusRuns(StorageTracker::profile, LumioApi::saveSoon);
+	private final CroesusRuns croesus = new CroesusRuns(PlayedProfile::id, LumioApi::saveSoon);
 	/** The run items of the open list page: slot, floor and whether unopened, read when the menu changes. */
 	private final List<int[]> runSlots = new ArrayList<>();
 	private final List<String> runFloors = new ArrayList<>();
@@ -289,7 +302,8 @@ public class DungeonChestsFeature extends AddonFeature {
 		float valueRight = x + width - PANEL_PAD;
 		for (ChestValue.Item item : chest.items()) {
 			String name = ChestMarks.shownName(item.name());
-			ui.textAtScaled(name, x + PANEL_PAD, row, TextScale.SMALL, 0xFF000000 | (ChestBooks.isBook(item.id()) ? ChestBooks.color(item.id()) : itemColors.getOrDefault(item.name(), 0xE5E5EA)));
+			ui.textAtScaled(name, x + PANEL_PAD, row, TextScale.SMALL,
+				RarityText.color(0xFF000000 | (ChestBooks.isBook(item.id()) ? ChestBooks.color(item.id()) : itemColors.getOrDefault(item.name(), 0xE5E5EA))));
 			if (item.count() > 1) {
 				ui.textAtScaled(" ×" + item.count(), x + PANEL_PAD + ui.widthScaled(name, TextScale.SMALL), row, TextScale.SMALL, dim);
 			}
@@ -314,14 +328,20 @@ public class DungeonChestsFeature extends AddonFeature {
 		TabularText.drawRight(ui, value, right, y, TextScale.SMALL, true, valueColor);
 	}
 
-	/** All chests of the run by profit: each with its color, its profit, ✓ when opened (dimmed) and the feather where the Kismet Feather was used. */
+	/**
+	 * All chests of the run by profit: each with its color, its profit, ✓ when opened (dimmed) and the feather where the Kismet Feather was used; the
+	 * best chest's name bold.
+	 */
 	private void drawList(Canvas ui, GuiGraphicsExtractor graphics, int x, int y, int width, int screenHeight) {
 		List<Map.Entry<Integer, ChestValue.Chest>> rows = new ArrayList<>(listed.entrySet());
+		// a stable sort: on equal profit the menu's order stays, as in the ranking
 		rows.sort((a, b) -> Double.compare(b.getValue().profit(), a.getValue().profit()));
+		Map<Integer, ChestRanking.Rank> ranked = ranks();
 		int listHeight = PANEL_PAD + HEAD_ROW + rows.size() * ITEM_ROW + PANEL_PAD;
-		// the legend of the borders' colors: only where it has room on the screen and in the panel's width
-		boolean legend = y + listHeight + LEGEND_ROW <= screenHeight - PANEL_PAD && legendWidth(ui) <= width - 2 * PANEL_PAD;
-		int height = listHeight + (legend ? LEGEND_ROW : 0);
+		// the legend of the frames, wrapped to the panel's width: only where it has room on the screen
+		int legendRows = legend(ui, x + PANEL_PAD, 0, width - 2 * PANEL_PAD, false);
+		boolean legend = y + listHeight + legendRows * LEGEND_ROW <= screenHeight - PANEL_PAD;
+		int height = listHeight + (legend ? legendRows * LEGEND_ROW : 0);
 		ScreenRoom.take(x, y, width, height);
 		HudTheme.panel(ui, x, y, width, height, Radius.SM, HudTheme.opacity());
 		int dim = HudTheme.secondary();
@@ -336,8 +356,15 @@ public class DungeonChestsFeature extends AddonFeature {
 			boolean isOpened = opened.contains(chest.kind());
 			float shade = isOpened ? OPENED_SHADE : 1f;
 			ui.roundedSmooth(x + PANEL_PAD, row + 1.5f, 5, 5, Radius.XXS, Draw.withOpacity(0xFF000000 | kindColor(chest.kind()), shade));
-			ui.textAtScaled(chest.kind(), x + PANEL_PAD + 9, row, TextScale.SMALL, Draw.withOpacity(HudTheme.text(), shade));
-			float markX = x + PANEL_PAD + 9 + ui.widthScaled(chest.kind() + " ", TextScale.SMALL);
+			int nameColor = Draw.withOpacity(HudTheme.text(), shade);
+			float markX = x + PANEL_PAD + 9;
+			if (ranked.get(entry.getKey()) == ChestRanking.Rank.BEST) {
+				ui.textAtScaledBold(chest.kind(), markX, row, TextScale.SMALL, nameColor);
+				markX += ui.boldWidthScaled(chest.kind(), TextScale.SMALL) + ui.widthScaled(" ", TextScale.SMALL);
+			} else {
+				ui.textAtScaled(chest.kind(), markX, row, TextScale.SMALL, nameColor);
+				markX += ui.widthScaled(chest.kind() + " ", TextScale.SMALL);
+			}
 			if (isOpened) {
 				ui.textAtScaled("✓", markX, row, TextScale.SMALL, dim);
 				markX += ui.widthScaled("✓ ", TextScale.SMALL);
@@ -350,34 +377,71 @@ public class DungeonChestsFeature extends AddonFeature {
 			row += ITEM_ROW;
 		}
 		if (legend) {
-			float at = x + PANEL_PAD;
-			int[] colors = {GAIN, LOSS, UNKNOWN};
-			for (int i = 0; i < LEGEND.length; i++) {
-				ui.ring(Math.round(at), Math.round(row) + 3, LEGEND_SQUARE, LEGEND_SQUARE, Radius.XXS, 1, colors[i]);
-				at += LEGEND_SQUARE + 3;
-				ui.textAtScaled(LEGEND[i], at, row + 1.5f, TextScale.SMALL, dim);
-				at += ui.widthScaled(LEGEND[i], TextScale.SMALL) + LEGEND_GAP;
+			legend(ui, x + PANEL_PAD, row, width - 2 * PANEL_PAD, true);
+		}
+	}
+
+	/**
+	 * Lays out the legend of the frames (best, second, loss, no price), each word after its frame, a new row where the next one does not fit.
+	 *
+	 * @param draw whether to draw it, or only measure it
+	 * @return how many rows it takes
+	 */
+	private static int legend(Canvas ui, float left, float top, float width, boolean draw) {
+		float at = 0;
+		int rows = 1;
+		for (int i = 0; i < LEGEND.length; i++) {
+			float entry = LEGEND_SQUARE + LEGEND_SQUARE_GAP + ui.widthScaled(LEGEND[i], TextScale.SMALL);
+			if (at > 0 && at + entry > width) {
+				rows++;
+				at = 0;
 			}
+			if (draw) {
+				float row = top + (rows - 1) * LEGEND_ROW;
+				frame(ui, Math.round(left + at), Math.round(row) + (LEGEND_ROW - LEGEND_SQUARE) / 2, LEGEND_SQUARE, LEGEND_RANKS[i]);
+				ui.textAtScaled(LEGEND[i], left + at + LEGEND_SQUARE + LEGEND_SQUARE_GAP, row + 1.5f, TextScale.SMALL, HudTheme.secondary());
+			}
+			at += entry + LEGEND_GAP;
 		}
+		return rows;
 	}
 
-	private static float legendWidth(Canvas ui) {
-		float width = 0;
-		for (String word : LEGEND) {
-			width += LEGEND_SQUARE + 3 + ui.widthScaled(word, TextScale.SMALL) + LEGEND_GAP;
-		}
-		return width - LEGEND_GAP;
-	}
-
-	/** @return what a chest's border and its number say: profit, loss, unknown, or opened */
+	/** @return what a chest's number says: profit, loss, unknown, or opened */
 	private ChestMarks.Verdict verdict(ChestValue.Chest chest) {
+		return verdict(chest, opened.contains(chest.kind()));
+	}
+
+	private static ChestMarks.Verdict verdict(ChestValue.Chest chest, boolean isOpened) {
 		int unpriced = 0;
 		for (ChestValue.Item item : chest.items()) {
 			if (!item.priced()) {
 				unpriced++;
 			}
 		}
-		return ChestMarks.verdict(opened.contains(chest.kind()), chest.profit(), chest.items().size(), unpriced);
+		return ChestMarks.verdict(isOpened, chest.profit(), chest.items().size(), unpriced);
+	}
+
+	/** @return the frames of the listed chests by slot, ranked again only when the list or the opened chests changed */
+	private Map<Integer, ChestRanking.Rank> ranks() {
+		if (rankedFor == listedFor && rankedOpened.equals(opened)) {
+			return ranks;
+		}
+		rankedFor = listedFor;
+		rankedOpened.clear();
+		rankedOpened.addAll(opened);
+		List<ChestRanking.Entry> entries = new ArrayList<>(listed.size());
+		for (ChestValue.Chest chest : listed.values()) {
+			// where the price is not known well enough to call it a gain or a loss, the chest has none for the ranking
+			boolean known = verdict(chest, false) != ChestMarks.Verdict.UNKNOWN;
+			entries.add(new ChestRanking.Entry(known ? chest.profit() : null, opened.contains(chest.kind())));
+		}
+		ChestRanking.Rank[] ranked = ChestRanking.rank(entries);
+		ranks.clear();
+		int i = 0;
+		for (Integer slot : listed.keySet()) {
+			ranks.put(slot, ranked[i++]);
+		}
+		return ranks;
 	}
 
 	private static int colorOf(ChestMarks.Verdict verdict) {
@@ -404,8 +468,9 @@ public class DungeonChestsFeature extends AddonFeature {
 
 	/**
 	 * Behind the items, so the item stays on top: in Croesus' run list a run whose chests the player has not opened yet gets a soft green fill and a
-	 * thin green border (green means "not opened yet" there). In a run's list of chests the border follows the profit instead, as all of them are
-	 * unopened at first: green for a profit, red for a loss, grey where the price is not known; an opened chest gets none.
+	 * thin green border (green means "not opened yet" there). In a run's list of chests the frame follows the ranking instead, as all of them are
+	 * unopened at first: the strong green on the best chest still to open, a weaker green on the second, red for a loss, grey where the price is not
+	 * known; other gains and opened chests get none.
 	 */
 	public void drawBehind(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics) {
 		if (!isEnabled()) {
@@ -418,7 +483,7 @@ public class DungeonChestsFeature extends AddonFeature {
 			readRuns(screen);
 			for (int[] run : runSlots) {
 				if (run[1] != 0) {
-					ui = box(ui, graphics, screen, access, run[0], GAIN);
+					ui = box(ui, graphics, screen, access, run[0], GAIN, STRONG_FILL, STRONG_BORDER);
 				}
 			}
 			return;
@@ -427,25 +492,49 @@ public class DungeonChestsFeature extends AddonFeature {
 			return;
 		}
 		readList(screen);
-		for (Map.Entry<Integer, ChestValue.Chest> entry : listed.entrySet()) {
-			// a run's chests: the border follows the profit (green, red, grey without a price); an opened one has none
-			ChestMarks.Verdict verdict = verdict(entry.getValue());
-			if (verdict != ChestMarks.Verdict.OPENED) {
-				ui = box(ui, graphics, screen, access, entry.getKey(), colorOf(verdict));
+		for (Map.Entry<Integer, ChestRanking.Rank> entry : ranks().entrySet()) {
+			// a run's chests: the frame follows the ranking (best, second, loss, no price); other gains and opened chests have none
+			ChestRanking.Rank rank = entry.getValue();
+			if (rank != ChestRanking.Rank.NONE) {
+				ui = box(ui, graphics, screen, access, entry.getKey(), frameColor(rank), frameFill(rank), frameBorder(rank));
 			}
 		}
 	}
 
-	/** Boxes a slot in a color, a soft fill and a thin border; @return the canvas, made on the first box */
+	/** Boxes a slot in a frame; @return the canvas, made on the first box */
 	private static Canvas box(Canvas canvas, GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen, ContainerScreenAccess access,
-		int slotIndex, int color) {
+		int slotIndex, int color, float fill, float border) {
 		Canvas ui = canvas != null ? canvas : Draw.hudCanvas(graphics, 0xFF000000 | MainSettings.accentRgb(), 0f, false);
 		Slot slot = screen.getMenu().slots.get(slotIndex);
-		int x = access.evskyblock$left() + slot.x - 1;
-		int y = access.evskyblock$top() + slot.y - 1;
-		ui.roundedSmooth(x, y, SLOT_BOX, SLOT_BOX, Radius.XXS, Draw.withOpacity(color, UNOPENED_FILL));
-		ui.ring(x, y, SLOT_BOX, SLOT_BOX, Radius.XXS, 1, Draw.withOpacity(color, UNOPENED_BORDER));
+		frame(ui, access.evskyblock$left() + slot.x - 1, access.evskyblock$top() + slot.y - 1, SLOT_BOX, color, fill, border);
 		return ui;
+	}
+
+	/** Draws a frame: a soft fill and a thin border in a color, each as strong as given. */
+	private static void frame(Canvas ui, int x, int y, int size, int color, float fill, float border) {
+		ui.roundedSmooth(x, y, size, size, Radius.XXS, Draw.withOpacity(color, fill));
+		ui.ring(x, y, size, size, Radius.XXS, 1, Draw.withOpacity(color, border));
+	}
+
+	/** Draws the frame of a rank, as on the chests' slots. */
+	private static void frame(Canvas ui, int x, int y, int size, ChestRanking.Rank rank) {
+		frame(ui, x, y, size, frameColor(rank), frameFill(rank), frameBorder(rank));
+	}
+
+	private static int frameColor(ChestRanking.Rank rank) {
+		return switch (rank) {
+			case BEST, SECOND -> GAIN;
+			case LOSS -> LOSS;
+			default -> UNKNOWN;
+		};
+	}
+
+	private static float frameFill(ChestRanking.Rank rank) {
+		return rank == ChestRanking.Rank.SECOND ? SECOND_FILL : STRONG_FILL;
+	}
+
+	private static float frameBorder(ChestRanking.Rank rank) {
+		return rank == ChestRanking.Rank.SECOND ? SECOND_BORDER : STRONG_BORDER;
 	}
 	/** The run items of the open page of Croesus' list, read again only when the menu changes. */
 	private void readRuns(AbstractContainerScreen<?> screen) {
@@ -542,7 +631,7 @@ public class DungeonChestsFeature extends AddonFeature {
 			if (id != null) {
 				SkyBlockPrices.learnName(id, name);
 			}
-			contents.add(stack.getCount() > 1 && !COUNTED.matcher(name).matches() ? name + " x" + stack.getCount() : name);
+			contents.add(stack.getCount() > 1 && !COUNTED.matcher(OutsideText.cut(name, OutsideText.MOST_NAME)).matches() ? name + " x" + stack.getCount() : name);
 		}
 		String title = TextColors.noColors(screen.getTitle().getString()).strip();
 		if (contents.isEmpty()) {

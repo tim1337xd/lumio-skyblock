@@ -1,0 +1,1207 @@
+{
+   "from" : "SkyHanni-REPO constants/FrozenCorpses.json (MIT), y one less (the armor stand's block)",
+   "shafts" : {
+      "AMBE_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -123,
+            "y" : 23,
+            "z" : -160
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -192,
+            "y" : 25,
+            "z" : -161
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -172,
+            "y" : 16,
+            "z" : -186
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -116,
+            "y" : 9,
+            "z" : -167
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -113,
+            "y" : 17,
+            "z" : -170
+         }
+      ],
+      "AMET_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -113,
+            "y" : 16,
+            "z" : -173
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -158,
+            "y" : 20,
+            "z" : -165
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -178,
+            "y" : 3,
+            "z" : -163
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -184,
+            "y" : 9,
+            "z" : -178
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -141,
+            "y" : 17,
+            "z" : -181
+         }
+      ],
+      "AQUA_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -154,
+            "y" : 20,
+            "z" : -174
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -128,
+            "y" : 3,
+            "z" : -182
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -111,
+            "y" : 11,
+            "z" : -166
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -149,
+            "y" : 3,
+            "z" : -188
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -193,
+            "y" : 6,
+            "z" : -189
+         }
+      ],
+      "AQUA_2" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -154,
+            "y" : 18,
+            "z" : -167
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -123,
+            "y" : 28,
+            "z" : -190
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -174,
+            "y" : 21,
+            "z" : -163
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -183,
+            "y" : 15,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -119,
+            "y" : 6,
+            "z" : -174
+         }
+      ],
+      "AQUA_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "CITR_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -122,
+            "y" : 4,
+            "z" : -188
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -146,
+            "y" : 11,
+            "z" : -185
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -172,
+            "y" : 21,
+            "z" : -197
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -159,
+            "y" : 22,
+            "z" : -187
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -144,
+            "y" : 21,
+            "z" : -193
+         }
+      ],
+      "CITR_2" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -143,
+            "y" : 11,
+            "z" : -181
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -132,
+            "y" : 27,
+            "z" : -166
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -118,
+            "y" : 3,
+            "z" : -169
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -163,
+            "y" : 11,
+            "z" : -178
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -142,
+            "y" : 10,
+            "z" : -187
+         }
+      ],
+      "CITR_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "FAIR_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -139,
+            "y" : 3,
+            "z" : -171
+         }
+      ],
+      "JADE_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -155,
+            "y" : 12,
+            "z" : -174
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -137,
+            "y" : 20,
+            "z" : -192
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -152,
+            "y" : 27,
+            "z" : -175
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -144,
+            "y" : 12,
+            "z" : -186
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -107,
+            "y" : 17,
+            "z" : -181
+         }
+      ],
+      "JASP_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 20,
+            "z" : -154
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -153,
+            "y" : 20,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -177,
+            "y" : 0,
+            "z" : -172
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -108,
+            "y" : 3,
+            "z" : -162
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -107,
+            "y" : 7,
+            "z" : -186
+         }
+      ],
+      "JASP_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "LITT_L" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -134,
+            "y" : 4,
+            "z" : -198
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -106,
+            "y" : 3,
+            "z" : -194
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -163,
+            "y" : 4,
+            "z" : -166
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -154,
+            "y" : 1,
+            "z" : -192
+         }
+      ],
+      "ONYX_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -131,
+            "y" : 23,
+            "z" : -172
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -176,
+            "y" : 4,
+            "z" : -178
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 5,
+            "z" : -157
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -196,
+            "y" : 14,
+            "z" : -195
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -119,
+            "y" : 0,
+            "z" : -193
+         }
+      ],
+      "ONYX_2" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -163,
+            "y" : 7,
+            "z" : -162
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -106,
+            "y" : 10,
+            "z" : -181
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -137,
+            "y" : 20,
+            "z" : -179
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -192,
+            "y" : 10,
+            "z" : -198
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -134,
+            "y" : 0,
+            "z" : -170
+         }
+      ],
+      "ONYX_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "OPAL_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -136,
+            "y" : 2,
+            "z" : -167
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -192,
+            "y" : 7,
+            "z" : -161
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -128,
+            "y" : 8,
+            "z" : -188
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -185,
+            "y" : 4,
+            "z" : -174
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -117,
+            "y" : 10,
+            "z" : -155
+         }
+      ],
+      "OPAL_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "PERI_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -156,
+            "y" : 13,
+            "z" : -157
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -137,
+            "y" : 14,
+            "z" : -186
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -118,
+            "y" : 25,
+            "z" : -156
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -188,
+            "y" : 7,
+            "z" : -173
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -169,
+            "y" : 19,
+            "z" : -183
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -131,
+            "y" : 15,
+            "z" : -166
+         }
+      ],
+      "PERI_2" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -190,
+            "y" : 22,
+            "z" : -191
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -155,
+            "y" : 1,
+            "z" : -166
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -117,
+            "y" : 21,
+            "z" : -162
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -112,
+            "y" : 3,
+            "z" : -177
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -169,
+            "y" : 4,
+            "z" : -197
+         }
+      ],
+      "PERI_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "RUBY_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -165,
+            "y" : 8,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -184,
+            "y" : 4,
+            "z" : -184
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -161,
+            "y" : 19,
+            "z" : -162
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -136,
+            "y" : 8,
+            "z" : -156
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -173,
+            "y" : 3,
+            "z" : -174
+         }
+      ],
+      "RUBY_2" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -108,
+            "y" : 4,
+            "z" : -183
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -175,
+            "y" : 19,
+            "z" : -161
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -130,
+            "y" : 6,
+            "z" : -194
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -182,
+            "y" : 16,
+            "z" : -172
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -160,
+            "y" : 5,
+            "z" : -194
+         }
+      ],
+      "RUBY_C" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -181,
+            "y" : 14,
+            "z" : -189
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -162,
+            "y" : 10,
+            "z" : -155
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -109,
+            "y" : 7,
+            "z" : -159
+         }
+      ],
+      "SAPP_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -144,
+            "y" : 19,
+            "z" : -160
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -155,
+            "y" : 3,
+            "z" : -172
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -126,
+            "y" : 1,
+            "z" : -176
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -156,
+            "y" : 7,
+            "z" : -198
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -189,
+            "y" : 5,
+            "z" : -164
+         }
+      ],
+      "TITA_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -186,
+            "y" : 9,
+            "z" : -183
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -150,
+            "y" : 19,
+            "z" : -179
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -160,
+            "y" : 7,
+            "z" : -175
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -171,
+            "y" : 24,
+            "z" : -192
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -143,
+            "y" : 11,
+            "z" : -158
+         }
+      ],
+      "TOPA_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -196,
+            "y" : 21,
+            "z" : -159
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -123,
+            "y" : 7,
+            "z" : -171
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -131,
+            "y" : 26,
+            "z" : -192
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -160,
+            "y" : 4,
+            "z" : -157
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -190,
+            "y" : 5,
+            "z" : -178
+         }
+      ],
+      "TUNG_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -177,
+            "y" : 10,
+            "z" : -170
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -127,
+            "y" : 7,
+            "z" : -170
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -113,
+            "y" : 13,
+            "z" : -187
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -186,
+            "y" : 1,
+            "z" : -196
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -114,
+            "y" : 19,
+            "z" : -166
+         }
+      ],
+      "UMBE_1" : [
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -175,
+            "y" : 3,
+            "z" : -184
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -141,
+            "y" : 26,
+            "z" : -164
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -140,
+            "y" : 7,
+            "z" : -188
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -126,
+            "y" : 20,
+            "z" : -191
+         },
+         {
+            "empty" : 0,
+            "kinds" : {},
+            "seen" : 0,
+            "source" : "bundled",
+            "x" : -164,
+            "y" : 21,
+            "z" : -181
+         }
+      ]
+   },
+   "version" : 1
+}

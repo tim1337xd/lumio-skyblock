@@ -4,12 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.tim1337.lumio.api.MainSettings;
 import dev.tim1337.lumio.api.draw.Canvas;
+import dev.tim1337.lumio.api.experimental.draw.BoldText;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.hud.SecondClick;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -27,7 +29,7 @@ import java.util.function.UnaryOperator;
 
 /**
  * The editor of the inventory buttons: an inventory in the middle with the 28 spots around it (free ones dashed), Quick add on the left, the
- * selected button on the right, and a bar with Undo and Done. Ready-made buttons are dragged onto a spot or clicked onto the next free one; buttons
+ * selected button on the right, and a bar with Remove all, Undo and Done. Ready-made buttons are dragged onto a spot or clicked onto the next free one; buttons
  * are dragged between spots and dragged out (or ×) to remove them. Every change is saved at once and Undo takes the last steps back. Nothing is
  * sent from here.
  */
@@ -49,6 +51,10 @@ final class ButtonEditorScreen extends Screen {
 	private static final int HOTBAR_TOP = 142;
 	private static final float DIM = 0.3f;
 	private static final int MOST_RECENT_ICONS = 16;
+	private static final String REMOVE_ALL = "Remove all";
+	private static final String CLICK_AGAIN = "Click again";
+	/** How far the bar stands out over the inventory at each side: as far as the spots do. */
+	private static final int BAR_OUT = 24;
 
 	private final InventoryButtonsFeature feature;
 	private final Screen back;
@@ -57,6 +63,8 @@ final class ButtonEditorScreen extends Screen {
 	private final IconPicker picker = new IconPicker();
 	private final int[] window = new int[4];
 	private final int[] place = new int[2];
+	private final int[] removeBox = new int[4];
+	private final SecondClick removeAll = new SecondClick();
 	private final int[] undoBox = new int[4];
 	private final int[] doneBox = new int[4];
 	private int selected;
@@ -176,22 +184,32 @@ final class ButtonEditorScreen extends Screen {
 
 	private void drawBar(Canvas ui, int mouseX, int mouseY) {
 		int y = window[1] - ButtonSpots.GAP - size() - 8 - BAR_HEIGHT;
-		int x = window[0] - 12;
-		int barWidth = window[2] + 24;
+		int x = window[0] - BAR_OUT;
+		int barWidth = window[2] + 2 * BAR_OUT;
 		HudTheme.panel(ui, x, y, barWidth, BAR_HEIGHT, Radius.SM, HudTheme.opacity());
 		ui.ring(x, y, barWidth, BAR_HEIGHT, Radius.SM, 1, Draw.withOpacity(HudTheme.text(), 0.1f));
 		ui.icon("pencil", x + 6, y + 5, 10, HudTheme.text());
-		ui.textAtScaledBold("Editing buttons", x + 20, y + 6, TextScale.SMALL, HudTheme.text());
 		String used = layout().used() + " of " + ButtonSpots.COUNT + " spots used";
 		float usedX = x + 22 + ui.boldWidthScaled("Editing buttons", TextScale.SMALL) + 6;
 		int doneWidth = EditorWidgets.buttonWidth(ui, "Done");
 		int undoWidth = EditorWidgets.buttonWidth(ui, "Undo");
 		EditorWidgets.set(doneBox, x + barWidth - 4 - doneWidth, y + 3, doneWidth, BAR_HEIGHT - 6);
 		EditorWidgets.set(undoBox, doneBox[0] - 4 - undoWidth, y + 3, undoWidth, BAR_HEIGHT - 6);
-		if (usedX + ui.widthScaled(used, TextScale.SMALL) < undoBox[0] - 4) {
+		// as wide as its longer text, so nothing moves when it asks
+		int removeWidth = Math.max(EditorWidgets.buttonWidth(ui, REMOVE_ALL), EditorWidgets.buttonWidth(ui, CLICK_AGAIN));
+		EditorWidgets.set(removeBox, undoBox[0] - 4 - removeWidth, y + 3, removeWidth, BAR_HEIGHT - 6);
+		if (usedX + ui.widthScaled(used, TextScale.SMALL) < removeBox[0] - 4) {
 			ui.textAtScaled(used, usedX, y + 6, TextScale.SMALL, HudTheme.secondary());
 		}
+		ui.textAtScaledBold(BoldText.fit(ui, "Editing buttons", removeBox[0] - 4 - x - 20, TextScale.SMALL, HudTheme.text()), x + 20, y + 6, TextScale.SMALL,
+			HudTheme.text());
 		float before = Draw.alpha();
+		boolean asking = removeAll.asking(System.currentTimeMillis());
+		if (layout().isEmpty()) {
+			Draw.setAlpha(before * 0.4f);
+		}
+		EditorWidgets.dangerButton(ui, removeBox, asking ? CLICK_AGAIN : REMOVE_ALL, asking, mouseX, mouseY);
+		Draw.setAlpha(before);
 		if (!layout().canUndo()) {
 			Draw.setAlpha(before * 0.4f);
 		}
@@ -431,6 +449,11 @@ final class ButtonEditorScreen extends Screen {
 		if (button != ScreenInput.LEFT) {
 			return true;
 		}
+		if (EditorWidgets.inside(removeBox, mouseX, mouseY)) {
+			clickRemoveAll();
+			return true;
+		}
+		removeAll.forget();
 		if (EditorWidgets.inside(doneBox, mouseX, mouseY)) {
 			onClose();
 			return true;
@@ -670,6 +693,19 @@ final class ButtonEditorScreen extends Screen {
 			return true;
 		}
 		return super.charTyped(event);
+	}
+
+	/** "Remove all": the first click asks, the second takes every button off, as one step that Undo brings back. */
+	private void clickRemoveAll() {
+		commitFields();
+		if (layout().isEmpty()) {
+			removeAll.forget();
+		} else if (removeAll.click(System.currentTimeMillis())) {
+			layout().clear();
+			feature.changed();
+			selected = -1;
+			loadFields();
+		}
 	}
 
 	private void undo() {

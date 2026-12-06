@@ -3,8 +3,11 @@ package dev.tim1337.lumio.skyblock;
 import dev.tim1337.lumio.api.AddonContext;
 import dev.tim1337.lumio.api.LumioAddon;
 import dev.tim1337.lumio.api.LumioApi;
+import dev.tim1337.lumio.api.experimental.debug.DebugNames;
 import dev.tim1337.lumio.api.experimental.util.HudCover;
 import dev.tim1337.lumio.api.setting.SettingFactory;
+import dev.tim1337.lumio.skyblock.data.PartyList;
+import dev.tim1337.lumio.skyblock.data.RecentChatNames;
 import dev.tim1337.lumio.skyblock.hud.StorageOverlay;
 import dev.tim1337.lumio.skyblock.hud.WardrobeOverlay;
 
@@ -37,6 +40,14 @@ public final class SkyBlockAddon implements LumioAddon {
 		HudCover.addReplaced(WardrobeOverlay::active);
 		// where the add-on's smaller overlays lie on a menu: HUD elements behind the menu fade there
 		HudCover.addAreas(dev.tim1337.lumio.skyblock.hud.ScreenRoom::lastTaken);
+		// the names the debug tools leave out of what they write: the party, and who wrote in chat lately
+		DebugNames.source("skyblock party", PartyList.INSTANCE::members);
+		DebugNames.source("skyblock chat", () -> RecentChatNames.INSTANCE.newestFirst(""));
+		// a public line with nothing before the name is a player's when the name is one of the lobby's players
+		dev.tim1337.lumio.skyblock.data.ChatGuard.knowPlayersBy(name -> {
+			var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+			return connection != null && connection.getPlayerInfo(name) != null;
+		});
 		// last: while the add-on did not start, its mixins do nothing
 		active = true;
 	}

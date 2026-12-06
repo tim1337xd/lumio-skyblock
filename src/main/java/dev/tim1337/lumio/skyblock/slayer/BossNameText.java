@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.slayer;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import java.util.Locale;
@@ -35,7 +36,7 @@ final class BossNameText {
 
 	/** @return the current health in a name tag ("3.6M/10M❤" gives 3.6M), or -1 */
 	static double health(String text) {
-		Matcher matcher = HEALTH.matcher(plain(text));
+		Matcher matcher = HEALTH.matcher(plain(OutsideText.cut(text, OutsideText.MOST_NAME)));
 		return matcher.find() ? number(matcher.group(1), matcher.group(2)) : -1;
 	}
 

@@ -67,6 +67,7 @@ public class EquipmentHudFeature extends AddonPanel {
 		iconRgb(SystemColors.YELLOW_RGB);
 		iconName("amulet");
 		summary("Your necklace, cloak, belt and gloves");
+		lookIn("Look");
 		withoutHeader();
 		offerHeader();
 		offerNoBackground();
@@ -197,7 +198,7 @@ public class EquipmentHudFeature extends AddonPanel {
 	}
 
 	/**
-	 * Handles a click in the inventory: on the equipment it runs /equipment, opening the equipment and stats menu, like Skyblocker.
+	 * Handles a click in the inventory: on the equipment it runs /equipment, opening the equipment and stats menu.
 	 * @return whether the click was on the equipment
 	 */
 	public boolean clickInInventory(double mouseX, double mouseY, int button) {

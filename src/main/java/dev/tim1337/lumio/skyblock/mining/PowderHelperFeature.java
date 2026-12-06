@@ -1,25 +1,28 @@
 package dev.tim1337.lumio.skyblock.mining;
 
+import dev.tim1337.lumio.api.experimental.ui.ResetNumbers;
 import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerTicks;
 import dev.tim1337.lumio.api.experimental.util.ShortNumber;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.LumioApi;
-import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
-import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.ProfitData;
 import dev.tim1337.lumio.skyblock.data.ProfitStore;
 import dev.tim1337.lumio.skyblock.data.ProfitTracker;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonAlert;
+import dev.tim1337.lumio.skyblock.hud.SavedChips;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -58,6 +61,7 @@ public class PowderHelperFeature extends AddonPanel {
 	}
 
 	private static final String UNCOVERED = "You uncovered a treasure chest!";
+	/** The start of the line that names the profile, sent after every warp. */
 	private static final String PICKED = "You have successfully picked the lock on this chest!";
 	/** A chest block counts this close to the player, in blocks (squared): the chests appear near the block mined, which can be some way off. */
 	private static final double CHEST_RANGE_SQ = 16.0 * 16.0;
@@ -67,6 +71,10 @@ public class PowderHelperFeature extends AddonPanel {
 	private static final int READ_TICKS = 10;
 	private static final int PAD = 4;
 	private static final int LINE = 10;
+	/** A row in the Plain style (2026-11-29): as roomy as in the other panels, where the outlined letters need the room. */
+	private static final int PLAIN_LINE = 12;
+	/** How far the title's powder color is lifted toward white in the Plain style: the game's dark green Mithril was hard to read with its outline. */
+	private static final float PLAIN_TITLE_LIFT = 0.5f;
 	private static final int NAME_GAP = 6;
 	/** The widest amounts the element makes room for, so it keeps its width while the digits change. */
 	private static final String WIDEST_FULL = "88,888,888";
@@ -99,24 +107,24 @@ public class PowderHelperFeature extends AddonPanel {
 
 	private final Toggle tracker = add(make().toggle("tracker", Component.literal("What you made"), true), "Tracker", "Gained, per hour and the time farmed");
 	private final Choice<ProfitTracker.Range> range = add(make().choice("range", Component.literal("Time range"), ProfitTracker.Range.SESSION, ProfitTracker.Range::displayName,
-		Choice.Style.SEGMENTED), "Tracker", "Stops after a minute without powder");
+		Choice.Style.SEGMENTED, ProfitTracker.Range.USUAL), "Tracker", "Stops after a minute without powder");
 	private final Toggle showChests = add(make().toggle("chests_opened", Component.literal("Chests opened"), false), "Tracker");
 	private final Toggle showChestRate = add(make().toggle("chests_per_hour", Component.literal("Chests per hour"), false), "Tracker");
-	private final Toggle showPerChest = add(make().toggle("powder_per_chest", Component.literal("Powder per chest"), false), "Tracker", "The average of the chests you opened");
-	private final Toggle showDouble = add(make().toggle("double_powder", Component.literal("2\u00D7 Powder"), false), "Tracker", "Marked while the event is on");
-	private final Action resetSession = add(make().action("reset_session", Component.literal("This session"), Component.literal("Start over"), true, () -> reset(ProfitTracker.Range.SESSION)), "Reset");
-	private final Action resetToday = add(make().action("reset_today", Component.literal("Today"), Component.literal("Start over"), true, () -> reset(ProfitTracker.Range.TODAY)), "Reset");
-	private final Action resetAll = add(make().action("reset_lifetime", Component.literal("All time"), Component.literal("Start over"), true, () -> reset(ProfitTracker.Range.LIFETIME)), "Reset");
+	private final Toggle showPerChest = add(make().toggle("powder_per_chest", Component.literal("Powder per chest"), false), "Tracker");
+	private final Toggle showDouble = add(make().toggle("double_powder", Component.literal("2\u00D7 Powder"), false), "Tracker");
 
 	private final Toggle highlight = add(make().toggle("chest_highlight", Component.literal("Highlight"), true), "Chests");
 	private final ColorChoice chestColor = add(make().color("chest_color", Component.literal("Color"), 0xFFD60A), "Chests");
-	private final Slider lineWidth = add(make().slider("line_width", Component.literal("Line width"), 2f, 1f, 5f, 0), "Chests");
 	private final Choice<Fill> fill = add(make().choice("chest_fill", Component.literal("Box"), Fill.OUTLINE, f -> Component.literal(f.label)), "Chests");
 	private final Toggle timer = add(make().toggle("despawn_timer", Component.literal("Despawn timer"), true), "Chests");
 	private final Toggle alert = add(make().toggle("chest_alert", Component.literal("Alert"), false), "Chests", "A title and sound on each one");
 
 	private final Toggle tracer = add(make().toggle("tracer", Component.literal("Tracer"), false), "Tracer", "A line to the chest you uncovered last");
 	private final ColorChoice tracerColor = add(make().color("tracer_color", Component.literal("Color"), 0x5EE0D0), "Tracer");
+
+	{
+		add(ResetNumbers.link("Counted numbers"), "");
+	}
 
 	private final PowderTab tab = new PowderTab();
 	private final PowderChests chests = new PowderChests();
@@ -139,6 +147,10 @@ public class PowderHelperFeature extends AddonPanel {
 	/** The 2x Powder event: said in chat until this time, or shown in the tab list at the last read. */
 	private long doubleUntil;
 	private boolean doubleInTab;
+	/** The player list the powders and the 2x Powder line were last read from. */
+	private java.util.List<String> readLines;
+	/** The numbers' format, made once (a DecimalFormat with its symbols is costly to make); the game's thread only. */
+	private final NumberFormat format = NumberFormat.getIntegerInstance(Locale.US);
 	private static final long DOUBLE_LONGEST_MS = 30 * 60_000L;
 	private static final String DOUBLE_ENDED = "2X POWDER ENDED!";
 	private static final String DOUBLE_RUNNING = "2X POWDER";
@@ -169,6 +181,8 @@ public class PowderHelperFeature extends AddonPanel {
 	public PowderHelperFeature() {
 		super("powder_helper", "Powder Helper", "Your powders and Hollows treasure chests.",
 			false, Anchor.LEFT, false, 200f, 330f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.LEFT, false, 4f, 140f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, false, 4f, 111f, 0.6f);
 		pageGroup("Mineshafts and Hollows");
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("gem");
@@ -177,13 +191,10 @@ public class PowderHelperFeature extends AddonPanel {
 		for (Toggle old : new Toggle[] {showMithril, showGemstone, showGlacite, powderChosen}) {
 			old.visibleWhen(() -> false);
 		}
-		for (Toggle row : new Toggle[] {showChests, showChestRate, showPerChest, showDouble}) {
-			row.visibleWhen(tracker::get);
-		}
+		add(SavedChips.of("tracker_shows", "Shows", java.util.List.of(showChests, showChestRate, showPerChest, showDouble)), "Tracker").visibleWhen(tracker::get);
 		range.visibleWhen(tracker::get);
-		// the alert's title has the chests' color, and the tracer the boxes' line width
+		// the alert's title has the chests' color
 		chestColor.visibleWhen(() -> highlight.get() || alert.get());
-		lineWidth.visibleWhen(() -> highlight.get() || tracer.get());
 		fill.visibleWhen(highlight::get);
 		tracerColor.visibleWhen(tracer::get);
 	}
@@ -193,28 +204,53 @@ public class PowderHelperFeature extends AddonPanel {
 		return stored;
 	}
 
-	private void reset(ProfitTracker.Range which) {
+	/** @return the powder gained in a range, all three together: the number {@link #startOver} clears */
+	public long gained(ProfitTracker.Range which) {
+		long sum = 0;
+		for (PowderTab.Powder powder : PowderTab.Powder.values()) {
+			sum += gains.gained(powder, which);
+		}
+		return sum;
+	}
+
+	/** Starts a range of the three powders' trackers over, from the window "Reset numbers". */
+	public void startOver(ProfitTracker.Range which) {
 		gains.reset(which);
-		ProfitData.changed();
+		ProfitData.startedOver();
+		LumioApi.saveSoon();
+	}
+
+	/** "Reset all" of the window "Reset numbers": the three powders' all time, with today and the session, written at once. */
+	public void clearAllTime() {
+		gains.clearAllTime();
+		ProfitData.startedOver();
 		LumioApi.saveSoon();
 	}
 
 	public void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(drawing::draw);
-		dev.tim1337.lumio.api.experimental.util.WorldLabels.add((graphics, tracker) -> drawing.drawTimers(graphics));
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(() -> watching = false).tick(this::tick));
+		LevelRenderEvents.COLLECT_SUBMITS.register(FeatureGuard.of(id()).world(drawing::draw));
+		dev.tim1337.lumio.api.experimental.util.WorldLabels.add(FeatureGuard.of(id()).hud((graphics, tracker) -> drawing.drawTimers(graphics)));
 	}
 
 	// ------------------------------------------------------------------------------------------------------------ state
 
-	private void tick(Minecraft client) {
+	/** Notices a world change, from the tick or from a chat line of the new world that comes before it. */
+	private void followWorld(Minecraft client) {
 		if (client.level != level) {
 			level = client.level;
+			tab.worldChanged();
+			gains.worldChanged(System.currentTimeMillis());
+			readLines = null;
 			if (!chests.isEmpty() && DebugHooks.ACTIVE) {
 				DebugHooks.log(SkyBlockDebug.MINING, "Powder chests: {} cleared on world change", chests.size());
 			}
 			chests.clear();
 		}
+	}
+
+	private void tick(Minecraft client) {
+		followWorld(client);
 		if (!isEnabled() || client.level == null || !SkyBlock.inSkyBlock()) {
 			watching = false;
 			return;
@@ -231,14 +267,18 @@ public class PowderHelperFeature extends AddonPanel {
 		if (++tickCount % READ_TICKS == 0) {
 			inHollows = "Crystal Hollows".equals(SkyBlockArea.island());
 			java.util.List<String> lines = SkyBlockArea.tab();
-			tab.read(lines);
-			long nowMs = System.currentTimeMillis();
-			doubleInTab = false;
-			for (String line : lines) {
-				doubleInTab |= line.toUpperCase(Locale.ROOT).contains(DOUBLE_RUNNING);
+			// the list is new only when SkyBlockArea read it anew (at most once a second) and never changes: the same list reads the same
+			if (lines != readLines) {
+				readLines = lines;
+				tab.read(lines);
+				doubleInTab = false;
+				for (String line : lines) {
+					doubleInTab |= line.toUpperCase(Locale.ROOT).contains(DOUBLE_RUNNING);
+				}
 			}
+			long nowMs = System.currentTimeMillis();
 			for (PowderTab.Powder powder : PowderTab.Powder.values()) {
-				long counted = gains.fromTab(powder, tab.amount(powder), nowMs);
+				long counted = gains.fromTab(powder, tab.amountHere(powder), nowMs);
 				if (counted > 0 && DebugHooks.ACTIVE) {
 					DebugHooks.log(SkyBlockDebug.MINING, "Powder tracker: +{} {} from the tab list", counted, powder.label);
 				}
@@ -308,6 +348,12 @@ public class PowderHelperFeature extends AddonPanel {
 
 	/** A line of the server's (never a player's): a chest uncovered or opened. */
 	public void onServerLine(String line) {
+		String playing = PlayedProfile.namedBy(line);
+		if (playing != null) {
+			followWorld(Minecraft.getInstance());
+			gains.named(playing, System.currentTimeMillis());
+			return;
+		}
 		if (!isEnabled() || !SkyBlock.inSkyBlock()) {
 			return;
 		}
@@ -393,10 +439,6 @@ public class PowderHelperFeature extends AddonPanel {
 		return chestColor.get() & 0xFFFFFF;
 	}
 
-	float lineWidthPixels() {
-		return lineWidth.get();
-	}
-
 	boolean timerOn() {
 		return isEnabled() && timer.get();
 	}
@@ -432,7 +474,6 @@ public class PowderHelperFeature extends AddonPanel {
 
 	/** Makes the rows of every powder: its amount, then what was made of it in the chosen time range, then the rows switched on. */
 	private void makeRows() {
-		NumberFormat format = NumberFormat.getIntegerInstance(Locale.US);
 		boolean sample = simulated() && !tab.anyKnown();
 		ProfitTracker.Range of = range.get();
 		long nowMs = System.currentTimeMillis();
@@ -524,12 +565,21 @@ public class PowderHelperFeature extends AddonPanel {
 			names = Math.max(names, client.font.width(showDouble.get() ? "2\u00D7 Powder" : "Per chest"));
 		}
 		int amounts = client.font.width((compact.get() ? WIDEST_COMPACT : WIDEST_FULL) + (tracker.get() ? "/h" : ""));
-		return 2 * PAD + names + NAME_GAP + amounts;
+		// measured in the game's own pixels; a font pixel is wider than that where the Minecraft font is drawn larger than the panel's size asks
+		return 2 * PAD + NAME_GAP + (int) Math.ceil((names + amounts) * (Draw.pixelFont() ? Math.max(1f, fontPixel) : 1f));
 	}
+
+	/** One pixel of the Minecraft font in panel pixels, as last drawn: 1.25 at the size 0.8. */
+	private float fontPixel = 1f;
 
 	@Override
 	public int panelHeight() {
-		return 2 * PAD + rows() * LINE - 1;
+		return 2 * PAD + rows() * line() - 1;
+	}
+
+	/** @return the height of a row: roomier in the Plain style */
+	private int line() {
+		return hasBackground() ? LINE : PLAIN_LINE;
 	}
 
 	@Override
@@ -539,6 +589,7 @@ public class PowderHelperFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
+		fontPixel = Draw.pixelFont() ? Draw.pixelFontPixel(1f) : 1f;
 		int width = panelWidth();
 		if (background.get()) {
 			drawGlass(ui, width, panelHeight(), Radius.SM);
@@ -553,6 +604,17 @@ public class PowderHelperFeature extends AddonPanel {
 		drawRows(ui, shown, width, in);
 	}
 
+	/** @return the title's color: the powder's own, lifted toward white in the Plain style */
+	private int title(int rgb) {
+		if (hasBackground()) {
+			return rgb;
+		}
+		int r = rgb >> 16 & 0xFF;
+		int g = rgb >> 8 & 0xFF;
+		int b = rgb & 0xFF;
+		return Math.round(r + (255 - r) * PLAIN_TITLE_LIFT) << 16 | Math.round(g + (255 - g) * PLAIN_TITLE_LIFT) << 8 | Math.round(b + (255 - b) * PLAIN_TITLE_LIFT);
+	}
+
 	private void drawRows(Canvas ui, PowderTab.Powder powder, int width, float alpha) {
 		int a = Math.round(alpha * 255f);
 		// the game draws text below a few percent of opacity fully opaque: left out
@@ -562,12 +624,12 @@ public class PowderHelperFeature extends AddonPanel {
 		int i = powder.ordinal();
 		int y = PAD;
 		for (int n = 0; n < rowCounts[i]; n++) {
-			int labelColor = n == 0 ? powder.rgb : 0xC8C8D0;
+			int labelColor = n == 0 ? title(powder.rgb) : 0xC8C8D0;
 			// through the panel's own text drawing: in the chosen font, on whole screen pixels at every HUD size
 			ui.textAt(labels[i][n], PAD, y, a << 24 | labelColor & 0xFFFFFF);
 			String value = values[i][n];
 			ui.textAt(value, width - PAD - ui.width(value), y, a << 24 | colors[i][n] & 0xFFFFFF);
-			y += LINE;
+			y += line();
 		}
 	}
 }

@@ -17,6 +17,7 @@ import dev.tim1337.lumio.api.experimental.ui.Toasts;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockTime;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -35,7 +36,7 @@ import java.util.regex.Pattern;
  */
 public class VisitorHudFeature extends AddonPanel {
 	/** The widget title with the count: "Visitors: (3)". */
-	private static final Pattern TITLE = Pattern.compile("^Visitors:?\\s*\\((\\d+)\\)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TITLE = Pattern.compile("^Visitors:?\\s*\\((\\d{1,9})\\)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern NEXT = Pattern.compile("Next Visitor:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 	private static final int MOST = 5;
 
@@ -43,6 +44,8 @@ public class VisitorHudFeature extends AddonPanel {
 	/** How far the header reaches above the content, which starts 6 below it. */
 	private static final int HEADER_ABOVE = 6;
 	private static final int LINE_BASE = 13;
+	/** The widest countdown the next visitor usually shows, measured so a Plain panel keeps its width while it counts down. */
+	private static final String CLOCK_SAMPLE = "00:00";
 
 	private final Toggle showNames = add(make().toggle("show_names", Component.literal("Visitor names"), true), "General");
 	private final Toggle showNext = add(make().toggle("show_next", Component.literal("Next visitor timer"), true), "General");
@@ -58,10 +61,13 @@ public class VisitorHudFeature extends AddonPanel {
 
 	public VisitorHudFeature() {
 		super("visitor_hud", "Visitors", "Garden visitors: who, how many, next one.", false, Anchor.LEFT, false, 200f, 230f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 93f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 110f, 0.6f);
 		offerCardSize();
 		iconRgb(SystemColors.GREEN_RGB);
 		iconName("person");
 		summary("Garden visitors and the next one");
+		lookIn("Look");
 		offerHeader();
 		offerNoBackground();
 	}
@@ -149,8 +155,11 @@ public class VisitorHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		return fit.width(cardWidth(), !hasBackground());
 	}
+
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	private List<String> shownNames() {
 		if (HudEditor.isOpen() && !seen) {
@@ -181,22 +190,31 @@ public class VisitorHudFeature extends AddonPanel {
 		Draw.setAlpha(alphaBefore * amount);
 		try {
 			int h = panelHeight();
-			drawGlass(ui, cardWidth(), h, PanelKit.RADIUS);
-			graphics.enableScissor(0, 0, cardWidth(), h);
+			int width = panelWidth();
+			drawGlass(ui, width, h, PanelKit.RADIUS);
+			graphics.enableScissor(0, 0, width, h);
+			fit.begin();
 			int text = HudTheme.text();
 			int secondary = HudTheme.secondary();
 			int shownCount = HudEditor.isOpen() && !seen ? 3 : Math.max(0, count);
-			familyHeader(ui, cardWidth(), "people", PanelKit.TILE_GARDEN, "Visitors", shownCount + " / " + MOST, shownCount >= MOST ? SystemColors.ORANGE : 0, false);
+			String meta = shownCount + " / " + MOST;
+			familyHeader(ui, width, "people", PanelKit.TILE_GARDEN, "Visitors", meta, shownCount >= MOST ? SystemColors.ORANGE : 0, false);
+			fit.header(ui, "Visitors", ui.widthScaled(meta, PanelKit.META));
 			int y = header() + 6;
 			if (showNames.get()) {
 				List<String> names = shownNames();
 				if (names.isEmpty()) {
-					ui.textAtScaled(seen ? "No visitors" : "Visitors widget missing: /widgets", PAD + 1, y + 1f, TextScale.SMALL, secondary);
+					String empty = seen ? "No visitors" : "Visitors widget missing: /widgets";
+					ui.textAtScaled(empty, PAD + 1, y + 1f, TextScale.SMALL, secondary);
+					fit.row(PAD + 1 + ui.widthScaled(empty, TextScale.SMALL), 0f);
 					y += line(LINE_BASE);
 				}
 				for (String name : names) {
 					ui.roundedSmooth(PAD + 1, y + 4f, 4f, 4f, Radius.pill(4f), accentArgb());
-					ui.textAtScaled(ui.fit(name, cardWidth() - PAD * 2 - 12), PAD + 10, y + 1f, TextScale.SMALL, text);
+					fit.nameRow(PAD + 10 + ui.widthScaled(name, TextScale.SMALL), 0f);
+					// a Plain panel hugs its names, so its room is its own width (2026-11-29)
+					float room = hasBackground() ? width - PAD * 2 - 12 : width - PAD * 2 - 10;
+					ui.textAtScaled(ui.fitScaled(name, room, TextScale.SMALL), PAD + 10, y + 1f, TextScale.SMALL, text);
 					y += line(LINE_BASE);
 				}
 			}
@@ -205,10 +223,13 @@ public class VisitorHudFeature extends AddonPanel {
 				String value = shownCount >= MOST ? "full" : left < 0 ? "not known" : left == 0 ? "now" : SkyBlockTime.clock(left);
 				ui.textAtScaled("Next visitor", PAD + 1, y + 1f, TextScale.SMALL, secondary);
 				float vw = ui.widthScaled(value, TextScale.SMALL);
-				ui.textAtScaled(value, cardWidth() - PAD - vw, y + 1f, TextScale.SMALL, text);
+				// the countdown measured as at least "00:00", so the Plain width does not change with every second
+				fit.row(PAD + 1 + ui.widthScaled("Next visitor", TextScale.SMALL), Math.max(vw, ui.widthScaled(CLOCK_SAMPLE, TextScale.SMALL)));
+				ui.textAtScaled(value, width - PAD - vw, y + 1f, TextScale.SMALL, text);
 			}
 			graphics.disableScissor();
 		} finally {
+			fit.end();
 			Draw.setAlpha(alphaBefore);
 		}
 	}

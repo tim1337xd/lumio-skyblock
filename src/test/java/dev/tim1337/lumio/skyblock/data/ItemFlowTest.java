@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.data;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Only what comes in from outside is a gain: crafting, compacting and moving the player's own items change nothing. */
+/**
+ * Only what comes in from outside is a gain: moving the player's own items changes nothing, and crafting or compacting them turns what was used into
+ * the product, as far as it was counted (2026-12-06).
+ */
 class ItemFlowTest {
 	private static final String ROUGH = "ROUGH_JADE_GEM";
 	private static final String FLAWED = "FLAWED_JADE_GEM";
@@ -37,6 +41,11 @@ class ItemFlowTest {
 		@Override
 		public void taken(String id, long count) {
 			profit.merge(id, -count, Long::sum);
+		}
+
+		@Override
+		public void converted(Map<String, Long> used, String product, long made) {
+			Conversions.apply(profit, used, product, made);
 		}
 	});
 
@@ -68,19 +77,20 @@ class ItemFlowTest {
 	}
 
 	@Test
-	void minedThenCompactedCountsTheMinedGemsOnly() {
+	void minedThenCompactedTurnsTheMinedGemsIntoTheFlawedOne() {
 		flow.landed(ROUGH, 80, NOW);
 		flow.left(ROUGH, 80, NOW + 500);
 		flow.landed(FLAWED, 1, NOW + 500);
-		assertEquals(80, of(ROUGH));
-		assertEquals(0, of(FLAWED));
+		assertEquals(0, of(ROUGH));
+		assertEquals(1, of(FLAWED));
 	}
 
 	@Test
-	void theCompactorsLastGemWasTheOneReallyMined() {
+	void theCompactorsLastGemWasTheOneReallyMinedAndMadeTooLittleOfAFlawedOne() {
+		// 79 Rough the player had before, and the one mined: counted, then used; 1/80 of the Flawed one is the counted part, which rounds down
 		flow.left(ROUGH, 79, NOW);
 		flow.landed(FLAWED, 1, NOW);
-		assertEquals(1, of(ROUGH));
+		assertEquals(0, of(ROUGH));
 		assertEquals(0, of(FLAWED));
 	}
 
@@ -150,5 +160,48 @@ class ItemFlowTest {
 		flow.left(ROUGH, 80, NOW);
 		flow.landed(FLAWED, 1, NOW + ItemFlow.WINDOW_MILLIS + 1);
 		assertEquals(1, of(FLAWED));
+	}
+
+	/**
+	 * Whale Bait counted as 43 M of 52 M fishing profit (2026-11-28): the Fishing Bag refills the inventory's bait by itself and sends no summary.
+	 * A session with bait used up and refilled several times shows no bait in the profit; the fish caught meanwhile still count.
+	 */
+	/** A slot of the inventory: its item's id (null when empty) and count. */
+	private record Slot(String id, int count) {
+	}
+
+	@Test
+	void whatTheMenuSlotShowsIsNoGain() {
+		String bait = "WHALE_BAIT";
+		List<Slot> slots = new java.util.ArrayList<>(java.util.Collections.nCopies(36, new Slot(null, 0)));
+		Map<String, Long> before = MenuSlot.tally(slots, Slot::id, Slot::count);
+		long at = NOW;
+		int fish = 0;
+		for (int cast = 0; cast < 40; cast++) {
+			// while fishing the 9th slot shows the bait in use, between casts the menu item; the bait's count there is what is left of it
+			slots.set(MenuSlot.SLOT, cast % 2 == 0 ? new Slot(bait, 64 - cast) : new Slot("SKYBLOCK_MENU", 1));
+			fish += 2;
+			slots.set(0, new Slot(FISH, fish));
+			Map<String, Long> counts = MenuSlot.tally(slots, Slot::id, Slot::count);
+			for (Map.Entry<String, Long> entry : before.entrySet()) {
+				long lost = entry.getValue() - counts.getOrDefault(entry.getKey(), 0L);
+				if (lost > 0) {
+					flow.left(entry.getKey(), lost, at);
+				}
+			}
+			for (Map.Entry<String, Long> entry : counts.entrySet()) {
+				long gained = entry.getValue() - before.getOrDefault(entry.getKey(), 0L);
+				if (gained > 0) {
+					flow.landed(entry.getKey(), gained, at);
+				}
+			}
+			before = counts;
+			at += 5_000;
+		}
+		assertEquals(0, of(bait));
+		assertEquals(0, of("SKYBLOCK_MENU"));
+		assertEquals(80, of(FISH));
+		assertFalse(MenuSlot.counts(MenuSlot.SLOT));
+		assertTrue(MenuSlot.counts(0));
 	}
 }

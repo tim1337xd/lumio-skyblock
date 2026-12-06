@@ -98,6 +98,52 @@ class SlotBindsTest {
 		assertFalse(binds.delete(0), "the last set stays");
 	}
 
+	private static SlotBinds withMiningSet() {
+		SlotBinds binds = new SlotBinds();
+		binds.setArea(binds.add("Mining"), SlotBinds.Area.MINING);
+		binds.areaNow(SlotBinds.Area.MINING, "Dwarven Mines");
+		binds.choose(0);
+		return binds;
+	}
+
+	@Test
+	void theChosenSetStaysOverAServerChangeWithinTheArea() {
+		SlotBinds binds = withMiningSet();
+		assertFalse(binds.areaNow(SlotBinds.Area.EVERYWHERE, ""), "the new server has not said where it is");
+		assertFalse(binds.areaNow(SlotBinds.Area.MINING, "Crystal Hollows"));
+		assertEquals(0, binds.active(), "the player never left the mines");
+	}
+
+	@Test
+	void leavingTheAreaStillEndsTheChoice() {
+		SlotBinds binds = withMiningSet();
+		binds.areaNow(SlotBinds.Area.EVERYWHERE, "");
+		binds.areaNow(SlotBinds.Area.EVERYWHERE, "Hub");
+		binds.areaNow(SlotBinds.Area.MINING, "Dwarven Mines");
+		assertEquals(1, binds.active());
+	}
+
+	@Test
+	void aPlaceWithoutAnIslandIsEverywhereElseAfterAWhile() {
+		SlotBinds binds = withMiningSet();
+		binds.areaNow(SlotBinds.Area.DUNGEONS, "");
+		binds.areaNow(SlotBinds.Area.MINING, "");
+		assertEquals(1, binds.active(), "an area told without the island counts at once");
+		for (int tick = 0; tick < 100; tick++) {
+			assertFalse(binds.areaNow(SlotBinds.Area.EVERYWHERE, ""));
+		}
+		assertTrue(binds.areaNow(SlotBinds.Area.EVERYWHERE, ""), "no SkyBlock here: the set for everywhere else");
+		assertEquals(0, binds.active());
+	}
+
+	@Test
+	void theFirstPlaceCountsAtOnce() {
+		SlotBinds binds = new SlotBinds();
+		binds.setArea(0, SlotBinds.Area.MINING);
+		binds.setArea(binds.add("Else"), SlotBinds.Area.EVERYWHERE);
+		assertTrue(binds.areaNow(SlotBinds.Area.EVERYWHERE, ""), "nothing was known that could be kept");
+	}
+
 	@Test
 	void savedAndLoaded() {
 		SlotBinds binds = new SlotBinds();

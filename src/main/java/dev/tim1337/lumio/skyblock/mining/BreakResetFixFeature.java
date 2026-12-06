@@ -17,9 +17,6 @@ import net.minecraft.world.item.ItemStack;
  * player's own item switches reset as usual. The idea and how it is done are NoFrills'; the code is this mod's own.
  */
 public class BreakResetFixFeature extends AddonFeature {
-	private static final String ABOUT = "Updates keep your break progress.";
-	private final dev.tim1337.lumio.api.setting.InfoLine about = add(dev.tim1337.lumio.skyblock.SkyBlockAddon.make().info("about", net.minecraft.network.chat.Component.literal(""), () -> ABOUT), "General");
-
 	/** The hotbar's first slot in the player's own menu, and that menu's id. */
 	static final int FIRST_HOTBAR_SLOT = 36;
 	static final int HOTBAR_SLOTS = 9;

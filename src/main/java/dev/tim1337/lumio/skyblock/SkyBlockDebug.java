@@ -17,6 +17,12 @@ public final class SkyBlockDebug {
 	public static final String FISHING = "fishing";
 	/** Farming: when the Mouse lock and the Farming Keys count the player as farming, and from which lines. */
 	public static final String FARMING = "farming";
+	/** Diana: each burrow guess and each burrow dug, as JSON lines the debug tools pair (the guess's error against the burrow dug next). */
+	public static final String DIANA = "diana";
+	/** Party commands: each request with what became of it (refused by what, queued) and each answer sent; never who asked. */
+	public static final String PARTY = "party";
+	/** Cocoons: each stand with the larva's head and what was decided about it, and each change of a cocoon's label being in sight. */
+	public static final String COCOONS = "cocoons";
 	/** The Experimentation Table. */
 	public static final String EXPERIMENTS = "experiments";
 	/** Slayer quests, bosses and minibosses. */
@@ -33,6 +39,8 @@ public final class SkyBlockDebug {
 	public static final String DROPS = "drops";
 	/** Asked for by a debug tool: a dungeon item's data in its tooltip and in the log. */
 	public static final String ITEM_DATA = "item_data";
+	/** Asked for by a debug tool: the outlines of mobs, each name tag paired with its mob, each mob gone, each teleport of the player. */
+	public static final String HIGHLIGHTS = "highlights";
 
 	private SkyBlockDebug() {
 	}

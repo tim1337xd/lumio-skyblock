@@ -9,6 +9,7 @@ import dev.tim1337.lumio.api.experimental.util.ServerTicks;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonTime;
 import dev.tim1337.lumio.skyblock.dungeon.TabularText;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
 
 import com.google.gson.JsonObject;
 
@@ -29,6 +30,17 @@ public class TerminalStatusFeature extends AddonPanel {
 	private static final String HEADER_TEXT = "TERMINALS";
 	private static final String TIME_LABEL = "Section time";
 	private static final int DEVICES = 4;
+	/** The gap between the count and its details. */
+	private static final int DETAILS_GAP = 6;
+	/**
+	 * The widest texts of the rows, measured for the width of a Plain panel so it does not change as the counts go up and the section's time
+	 * runs (2026-11-29).
+	 */
+	private static final String WIDEST_COUNT = "0 / 0";
+	private static final String WIDEST_DETAILS = "devices 0/4 · gate ✗";
+	private static final String WIDEST_TIME = "000.00 s";
+	/** About how much wider a section label's spaced capitals are than the same word in bold, for the width of a Plain panel. */
+	private static final float LABEL_TRACKING = 1.2f;
 
 	/** The panel's texts, made once per server tick. */
 	private long textTick = Long.MIN_VALUE;
@@ -36,13 +48,18 @@ public class TerminalStatusFeature extends AddonPanel {
 	private String countText = "";
 	private String detailsText = "";
 	private String timeText = "";
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	public TerminalStatusFeature() {
 		super("dungeon_terminal_status", "Terminal status", "Goldor's sections: terminals, devices, gate.", false,
 			Anchor.LEFT, false, 8f, 96f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.LEFT, false, 8f, 109f);
+		defaultPlaceOn(Screen.SMALL, Anchor.LEFT, false, 4f, 182f, 0.6f);
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("grid");
 		summary("The section's terminals, devices and gate");
+		lookIn("Look");
 		badge("P3");
 		offerNoBackground();
 	}
@@ -63,7 +80,7 @@ public class TerminalStatusFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return WIDTH;
+		return fit.width(WIDTH, !hasBackground());
 	}
 
 	@Override
@@ -73,7 +90,8 @@ public class TerminalStatusFeature extends AddonPanel {
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		drawGlass(ui, WIDTH, panelHeight(), PanelKit.RADIUS);
+		int width = panelWidth();
+		drawGlass(ui, width, panelHeight(), PanelKit.RADIUS);
 		boolean sample = !shownNow();
 		if (!sample) {
 			refreshTexts(ServerTicks.count());
@@ -83,13 +101,23 @@ public class TerminalStatusFeature extends AddonPanel {
 		String details = sample ? "devices 2/4 · gate ✓" : detailsText;
 		String time = sample ? "21.40 s" : timeText;
 		PanelKit.sectionLabel(ui, HEADER_TEXT, PAD, PAD);
-		ui.textAtScaledBold(section, WIDTH - PAD - ui.boldWidthScaled(section, TextScale.BODY), PAD, TextScale.BODY, SystemColors.YELLOW);
+		ui.textAtScaledBold(section, width - PAD - ui.boldWidthScaled(section, TextScale.BODY), PAD, TextScale.BODY, SystemColors.YELLOW);
 		int y = PAD + HEADER;
+		float countWidth = ui.boldWidthScaled(count, TextScale.HEADING);
 		ui.textAtScaledBold(count, PAD, y, TextScale.HEADING, HudTheme.text());
-		ui.textAtScaled(details, PAD + ui.boldWidthScaled(count, TextScale.HEADING) + 6, y + 3, TextScale.SMALL, HudTheme.secondary());
+		ui.textAtScaled(details, PAD + countWidth + DETAILS_GAP, y + 3, TextScale.SMALL, HudTheme.secondary());
 		y += COUNT;
 		ui.textAtScaled(TIME_LABEL, PAD, y, TextScale.SMALL, HudTheme.secondary());
-		TabularText.drawRight(ui, time, WIDTH - PAD, y, TextScale.SMALL, true, HudTheme.text());
+		TabularText.drawRight(ui, time, width - PAD, y, TextScale.SMALL, true, HudTheme.text());
+		fit.begin();
+		fit.row(PAD + ui.boldWidthScaled(HEADER_TEXT, TextScale.SMALL) * LABEL_TRACKING, ui.boldWidthScaled(section, TextScale.BODY));
+		// the count and its details are one line of text, without a gap to the numbers
+		float widestCount = Math.max(countWidth, TabularText.width(ui, WIDEST_COUNT, TextScale.HEADING, true));
+		float widestDetails = Math.max(ui.widthScaled(details, TextScale.SMALL), TabularText.width(ui, WIDEST_DETAILS, TextScale.SMALL, false));
+		fit.need(PAD + widestCount + DETAILS_GAP + widestDetails + PAD);
+		fit.row(PAD + ui.widthScaled(TIME_LABEL, TextScale.SMALL),
+			Math.max(TabularText.width(ui, time, TextScale.SMALL, true), TabularText.width(ui, WIDEST_TIME, TextScale.SMALL, true)));
+		fit.end();
 	}
 
 	private void refreshTexts(long tick) {

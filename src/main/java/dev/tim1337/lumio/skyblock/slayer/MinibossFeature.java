@@ -1,10 +1,9 @@
 package dev.tim1337.lumio.skyblock.slayer;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
-import dev.tim1337.lumio.api.experimental.util.Sight;
 import dev.tim1337.lumio.api.feature.AddonFeature;
-import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.Slider;
@@ -16,6 +15,9 @@ import dev.tim1337.lumio.api.experimental.ui.Toasts;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
+import dev.tim1337.lumio.skyblock.world.TeleportWatch;
+
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -43,12 +45,14 @@ import java.util.Set;
 
 /**
  * The highlights of the slayer page, for the player's own quest (or the carried player's): its minibosses, with a short alert and a sound when one spawns, its boss,
- * and the boss's drops, each with a soft outline only while it can be seen (never through walls). New entities are checked when they load and for a few seconds after (their name tag arrives a moment later),
- * never every frame; the outlined ones are checked for sight a few times a second.
+ * and the boss's drops, each with a thin outline drawn with it in each frame the game draws it, hidden by the world pixel by pixel (never through
+ * walls; no sight check, rule of 2026-11-30). New entities are checked when they load and for a few seconds after (their name tag arrives a moment
+ * later), never every frame; the outlined ones are checked a few times a second for having gone.
  */
 public class MinibossFeature extends AddonFeature {
-	/** The game sounds the alert can play. */
+	/** The game sounds the alert can play, or none. */
 	public enum Sound {
+		OFF("Off"),
 		PLING("Pling"),
 		BELL("Bell"),
 		CHIME("Chime"),
@@ -67,6 +71,7 @@ public class MinibossFeature extends AddonFeature {
 
 		SoundEvent event() {
 			return switch (this) {
+				case OFF -> null;
 				case PLING -> SoundEvents.NOTE_BLOCK_PLING.value();
 				case BELL -> SoundEvents.NOTE_BLOCK_BELL.value();
 				case CHIME -> SoundEvents.AMETHYST_BLOCK_CHIME;
@@ -80,9 +85,9 @@ public class MinibossFeature extends AddonFeature {
 	private static final int STRONG_ORANGE = 0xFF7A00;
 	/** How long after an entity loads its name tag is still checked, in ticks: the server sends the name a moment after the entity. */
 	private static final int NAME_WAIT_TICKS = 60;
-	/** Ticks between the name checks of new entities, and between the sight checks of the outlined minibosses. */
+	/** Ticks between the name checks of new entities, and between the checks of the outlined minibosses (gone ones are dropped). */
 	private static final int NAME_CHECK_TICKS = 2;
-	private static final int SIGHT_CHECK_TICKS = 5;
+	private static final int OUTLINE_CHECK_TICKS = 2;
 	/** How far from its name tag the miniboss itself stands, in blocks. */
 	private static final double BODY_RANGE = 3.0;
 	/** How far from the miniboss a "Spawned by" tag can stand, in blocks. */
@@ -95,29 +100,28 @@ public class MinibossFeature extends AddonFeature {
 	/** No entity id. */
 	private static final int NONE = Integer.MIN_VALUE;
 
-	private final Toggle highlight = add(make().toggle("highlight", Component.literal("Minibosses"), true), "Highlight",
-		"A soft outline while you can see them");
+	private final Toggle highlight = add(make().toggle("highlight", Component.literal("Minibosses"), true), "Highlight");
 	private final Toggle bossHighlight = add(make().toggle("boss_highlight", Component.literal("Your boss"), false), "Highlight",
 		"Also the boss you carry");
 	private final Toggle drops = add(make().toggle("drops", Component.literal("Drops"), true), "Highlight",
-		"Your boss's drops glow in rarity color");
+		"In their rarity color");
 	private final ColorChoice color = add(make().color("color", Component.literal("Color"), STRONG_ORANGE), "Highlight");
-	private final Toggle alert = add(make().toggle("alert", Component.literal("Miniboss alert"), true), "Alert",
-		"A short note at the top when one spawns");
+	private final Toggle alert = add(make().toggle("alert", Component.literal("Miniboss alert"), true), "Alert");
 	private final Choice<Sound> sound = add(make().choice("sound", Component.literal("Sound"), Sound.PLING, Sound::displayName,
 		Choice.Style.DROPDOWN), "Alert");
+	/** The sound's row: what is picked there is kept in the setting above, and heard at once. */
+	private final Choice<Sound> soundRow = add(make().derivedChoice("sound_row", Component.literal("Sound"), Sound.PLING, Sound::displayName,
+		Choice.Style.DROPDOWN, sound::get, this::pickSound), "Alert", "Plays when you pick it");
 	private final Slider volume = add(make().slider("volume", Component.literal("Volume"), 0.7f, 0.05f, 1f, 2).percent(), "Alert");
 	private final Toggle bossAlert = add(make().toggle("boss_alert", Component.literal("Also for the slayer boss"), false), "Alert");
 
 	{
 		// drops glow in their rarity's color
 		color.visibleWhen(() -> highlight.get() || bossHighlight.get());
-		sound.under(alert);
-		volume.under(alert);
+		sound.visibleWhen(() -> false);
+		soundRow.under(alert);
+		volume.under(alert, () -> alert.get() && sound.get() != Sound.OFF);
 		bossAlert.under(alert);
-		Action preview = add(make().action("preview", Component.literal("Hear the sound"), Component.literal("Play"), false, this::playSound),
-			"Alert");
-		preview.under(alert);
 	}
 
 	/** New entities by id, with the tick they loaded, whose name tags are still checked. */
@@ -125,21 +129,22 @@ public class MinibossFeature extends AddonFeature {
 	private final Map<Integer, Entity> pendingEntities = new HashMap<>();
 	/** The name each new entity had when last read, so an unchanged name is not read again. */
 	private final Map<Integer, Object> namesSeen = new HashMap<>();
-	/** The watched minibosses (the mob itself) by id with their name tag's entity, and the ones in sight now. */
+	/** The watched minibosses (the mob itself) by id with their name tag's entity, and the ones outlined now (alive, where the slayer shows). */
 	private final Map<Integer, Entity> tracked = new HashMap<>();
 	private final Map<Integer, Entity> trackedTags = new HashMap<>();
-	private final Set<Integer> inSight = new HashSet<>();
+	private final IntOpenHashSet outlined = new IntOpenHashSet();
+	private final TeleportWatch teleports = new TeleportWatch();
 	/** Name tags that alerted already: one alert per spawn, never repeated. */
 	private final Set<Integer> alerted = new HashSet<>();
 	private boolean bossBefore;
-	/** The boss's mob while the player sees it, for its outline. */
-	private int bossInSight = NONE;
+	/** The boss's mob, for its outline, while it is there and not invisible. */
+	private int bossOutlined = NONE;
 	private final BossDropGlow dropGlow = new BossDropGlow(this);
 	private Object level;
 	private int tick;
 
 	public MinibossFeature() {
-		super("minibosses", "Highlight", "Slayer minibosses outlined while you see them.", false);
+		super("minibosses", "Slayer highlight", "Slayer minibosses outlined while you see them.", false);
 		iconRgb(SystemColors.ORANGE_RGB);
 		iconName("crown");
 		summary("Minibosses, your boss and its drops");
@@ -154,7 +159,7 @@ public class MinibossFeature extends AddonFeature {
 				pendingEntities.put(entity.getId(), entity);
 			}
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).letGo(this::forget).tick(this::tick));
 		dropGlow.register();
 	}
 
@@ -164,6 +169,7 @@ public class MinibossFeature extends AddonFeature {
 			level = client.level;
 			forget();
 			alerted.clear();
+			teleports.reset();
 		}
 		if (!isEnabled() || !SkyBlock.allowed() || client.player == null || client.level == null) {
 			forget();
@@ -172,8 +178,10 @@ public class MinibossFeature extends AddonFeature {
 		if (tick % NAME_CHECK_TICKS == 0) {
 			checkNew(client);
 		}
-		if (tick % SIGHT_CHECK_TICKS == 0) {
-			checkSight(client);
+		// a teleport checks at once
+		boolean teleported = teleports.jumped(client.player.getX(), client.player.getY(), client.player.getZ());
+		if (tick % OUTLINE_CHECK_TICKS == 0 || teleported) {
+			checkOutlined(client);
 			checkBoss(client);
 		}
 		bossTick();
@@ -262,9 +270,9 @@ public class MinibossFeature extends AddonFeature {
 		}
 	}
 
-	/** Keeps the outline only on minibosses in sight: one ray from the eyes, a few times a second; gone ones are dropped. */
-	private void checkSight(Minecraft client) {
-		inSight.clear();
+	/** The outlined minibosses: the tracked ones still alive, a few times a second; gone ones are dropped. The world hides the outline, no sight check. */
+	private void checkOutlined(Minecraft client) {
+		outlined.clear();
 		if (tracked.isEmpty()) {
 			return;
 		}
@@ -274,17 +282,15 @@ public class MinibossFeature extends AddonFeature {
 			return;
 		}
 		for (Entity entity : tracked.values()) {
-			if (client.player.hasLineOfSight(entity)) {
-				inSight.add(entity.getId());
-			}
+			outlined.add(entity.getId());
 		}
 	}
 
-	/** Keeps the outline on the watched boss only while the player sees it. */
+	/** The outline of the watched boss: while it is there and not invisible; the world hides it, no sight check. */
 	private void checkBoss(Minecraft client) {
 		Entity body = bossHighlight.get() ? SlayerBosses.watchedBody() : null;
 		// a boss that turned invisible pauses its outline
-		bossInSight = body != null && !body.isRemoved() && !body.isInvisible() && Sight.visible(client, body) ? body.getId() : NONE;
+		bossOutlined = body != null && !body.isRemoved() && !body.isInvisible() ? body.getId() : NONE;
 	}
 
 	/** The optional alert when the player's own boss spawns. */
@@ -305,7 +311,15 @@ public class MinibossFeature extends AddonFeature {
 		playSound();
 	}
 
+	private void pickSound(Sound picked) {
+		sound.set(picked);
+		playSound();
+	}
+
 	private void playSound() {
+		if (sound.get() == Sound.OFF) {
+			return;
+		}
 		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound.get().event(), 1f, volume.get()));
 	}
 
@@ -335,9 +349,9 @@ public class MinibossFeature extends AddonFeature {
 		namesSeen.clear();
 		tracked.clear();
 		trackedTags.clear();
-		inSight.clear();
+		outlined.clear();
 		bossBefore = false;
-		bossInSight = NONE;
+		bossOutlined = NONE;
 	}
 
 	/** @return whether the slayer bosses must be read for the boss alert */
@@ -364,7 +378,7 @@ public class MinibossFeature extends AddonFeature {
 	/** @return whether an entity is an outlined miniboss right now; called per entity and frame, so it is a set lookup after cheap checks */
 	public boolean glows(Entity entity) {
 		int id = entity.getId();
-		return !inSight.isEmpty() && highlight.get() && inSight.contains(id) || id == bossInSight || dropGlow.glows(id);
+		return !outlined.isEmpty() && highlight.get() && outlined.contains(id) || id == bossOutlined || dropGlow.glows(id);
 	}
 
 	/** @return the outline color of an outlined entity as 0xRRGGBB: its rarity's for a drop, otherwise the one set */

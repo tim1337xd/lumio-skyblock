@@ -1,0 +1,39 @@
+{
+  "_about": "The names of the Diana mobs and rare drops as the game writes them, by Lumio's own id. The one place to correct them: a name the name-tag dump or a drop line has confirmed gets \"confirmed\": true. Until then they are the names the open-source Diana mods list (2026-11-28), to be confirmed in recordings.",
+  "spade": {"id": "ANCESTRAL_SPADE", "confirmed": false, "upgrades": "ARCHAIC_SPADE and DEIFIC_SPADE count too (DianaNames)"},
+  "mobs": {
+    "MINOS_HUNTER": {"name": "Minos Hunter", "confirmed": false},
+    "SIAMESE_LYNX": {"name": "Siamese Lynx", "confirmed": false},
+    "MINOTAUR": {"name": "Minotaur", "confirmed": false},
+    "GAIA_CONSTRUCT": {"name": "Gaia Construct", "confirmed": false},
+    "MINOS_CHAMPION": {"name": "Minos Champion", "confirmed": false},
+    "CRETAN_BULL": {"name": "Cretan Bull", "confirmed": false},
+    "HARPY": {"name": "Harpy", "confirmed": false},
+    "STRANDED_NYMPH": {"name": "Stranded Nymph", "confirmed": false},
+    "MINOS_INQUISITOR": {"name": "Minos Inquisitor", "confirmed": false},
+    "SPHINX": {"name": "Sphinx", "confirmed": false},
+    "MANTICORE": {"name": "Manticore", "confirmed": false},
+    "KING_MINOS": {"name": "King Minos", "confirmed": false}
+  },
+  "drops": {
+    "CHIMERA": {"name": "Chimera", "confirmed": false},
+    "DAEDALUS_STICK": {"name": "Daedalus Stick", "confirmed": false},
+    "MINOS_RELIC": {"name": "Minos Relic", "confirmed": false},
+    "SHIMMERING_WOOL": {"name": "Shimmering Wool", "confirmed": false},
+    "CROWN_OF_GREED": {"name": "Crown of Greed", "confirmed": false},
+    "MANTI_CORE": {"name": "Manti-core", "confirmed": false},
+    "FATEFUL_STINGER": {"name": "Fateful Stinger", "confirmed": false},
+    "BRAIN_FOOD": {"name": "Brain Food", "confirmed": false},
+    "LOOTING_VII": {"name": "Looting VII", "confirmed": false},
+    "HILT_OF_REVELATIONS": {"name": "Hilt of Revelations", "confirmed": false},
+    "CROCHET_TIGER_PLUSHIE": {"name": "Crochet Tiger Plushie", "confirmed": false},
+    "WASHED_UP_SOUVENIR": {"name": "Washed-up Souvenir", "confirmed": false},
+    "CRETAN_URN": {"name": "Cretan Urn", "confirmed": false},
+    "DWARF_TURTLE_SHELMET": {"name": "Dwarf Turtle Shelmet", "confirmed": false},
+    "ANTIQUE_REMEDIES": {"name": "Antique Remedies", "confirmed": false},
+    "MYTHOLOGICAL_DYE": {"name": "Mythological Dye", "confirmed": false},
+    "GRIFFIN_FEATHER": {"name": "Griffin Feather", "confirmed": true},
+    "MYTHOS_FRAGMENT": {"name": "Mythos Fragment", "confirmed": false},
+    "BRAIDED_GRIFFIN_FEATHER": {"name": "Braided Griffin Feather", "confirmed": false}
+  }
+}

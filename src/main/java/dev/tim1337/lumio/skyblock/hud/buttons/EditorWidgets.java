@@ -3,7 +3,9 @@ package dev.tim1337.lumio.skyblock.hud.buttons;
 import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
+import dev.tim1337.lumio.api.experimental.draw.PanelKit;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
+import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 
 /** The editor's small parts: dashed free spots, switches, small buttons and section labels, in Lumio's look (boxes, not pills). */
@@ -67,6 +69,15 @@ final class EditorWidgets {
 		}
 		float width = ui.widthScaled(label, TextScale.SMALL);
 		ui.textAtScaled(label, box[0] + (box[2] - width) / 2f, box[1] + box[3] / 2f - 3.5f, TextScale.SMALL, primary ? 0xFFFFFFFF : HudTheme.text());
+	}
+
+	/** A small button that removes something, with red words; on a red box while it waits for a second click. */
+	static void dangerButton(Canvas ui, int[] box, String label, boolean asking, int mouseX, int mouseY) {
+		boolean over = inside(box, mouseX, mouseY);
+		ui.rounded(box[0], box[1], box[2], box[3], Radius.SM, asking ? SystemColors.RED : Draw.withOpacity(HudTheme.text(), over ? 0.16f : 0.08f));
+		float width = ui.widthScaled(label, TextScale.SMALL);
+		ui.textAtScaled(label, box[0] + (box[2] - width) / 2f, box[1] + box[3] / 2f - 3.5f, TextScale.SMALL, asking ? 0xFFFFFFFF
+			: PanelKit.readable(SystemColors.RED_TEXT));
 	}
 
 	/** @return the width of a small button with this label */

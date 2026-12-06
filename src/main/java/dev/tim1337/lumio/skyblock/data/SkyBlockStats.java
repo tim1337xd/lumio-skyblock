@@ -358,6 +358,10 @@ public final class SkyBlockStats {
 	 * @return the text to display
 	 */
 	public static Component read(Component original, boolean wantHealth, boolean wantMana, boolean takeOut, int remove) {
+		if (original.getString().length() > OutsideText.MOST_LINE) {
+			// far longer than any action bar of the game: left as it is, unread
+			return original;
+		}
 		// convert the server's inline color codes into styles first, so no code letters remain in the displayed text
 		Component message = restyled(original);
 		List<Style> styles = new ArrayList<>();

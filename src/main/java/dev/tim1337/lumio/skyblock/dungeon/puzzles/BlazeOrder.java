@@ -1,9 +1,11 @@
 package dev.tim1337.lumio.skyblock.dungeon.puzzles;
 
+import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -11,7 +13,9 @@ import java.util.regex.Pattern;
  * Higher or Lower: the order to shoot the blazes in. The blazes are found by their name tags ("[Lv15] Blaze 1,234/1,500❤", with or without the
  * symbol Hypixel puts before a mob's name), told apart by their full health, and ordered by the room: in "Lower Blaze" from the highest health
  * down, in "Higher Blaze" from the lowest up (as Odin orders them). While the room's name is not known the room is told by where the blazes
- * stand against the player's floor; where that is not clear either, both orders' first blaze are named. Plain logic, tested without the game.
+ * stand against the player's floor; where that is not clear either, both orders' first blaze are named. Which color a blaze gets is its step in the
+ * order counted among the blazes still alive, so a blaze that dies, shot in order or not, drops out at once and the next ones move up. Plain
+ * logic, tested without the game.
  */
 public final class BlazeOrder {
 	/** The two rooms of the puzzle, by their names in the room data. */
@@ -22,6 +26,15 @@ public final class BlazeOrder {
 	 * health, each with thousands separators or a k/M ending, and the heart.
 	 */
 	private static final Pattern TAG = Pattern.compile("^\\[Lv\\d{1,3}]\\s+(?:\\S{1,3}\\s+)?Blaze\\s+([\\d,.]+[kKmM]?)\\s*/\\s*([\\d,.]+[kKmM]?)\\s*❤$");
+	/** How many blazes ahead get a color: the next, the one after it and the third (as NoammAddons marks them); the rest none. */
+	public static final int STEPS = 3;
+	/**
+	 * The steps' colors at first, as 0xRRGGBB: a strong green for the next, yellow for the one after it, red for the third, as NoammAddons orders
+	 * them, in Lumio's own shades; the three differ in lightness too, so they stay apart for a red-green blind player.
+	 */
+	public static final int NEXT_RGB = SystemColors.GREEN_RGB;
+	public static final int AFTER_RGB = SystemColors.YELLOW_RGB;
+	public static final int THIRD_RGB = SystemColors.RED_RGB;
 	/** Blazes whose middle stands this far above or below the player's floor tell the room. */
 	private static final double CLEAR_HEIGHT_BLOCKS = 6.0;
 	private static final long THOUSAND = 1_000L;
@@ -121,5 +134,64 @@ public final class BlazeOrder {
 			java.util.Collections.reverse(blazes);
 		}
 		return new Order(List.copyOf(blazes), highestFirst, by, other);
+	}
+
+	/**
+	 * A blaze's step in the order, counted among those still alive: 0 for the one to shoot next, 1 for the one after it, 2 for the third.
+	 *
+	 * @param order  the blazes' entity ids in the order to shoot them
+	 * @param count  how many of {@code order} are used
+	 * @param either whether the room could not be told: then the first two of {@code order} are both orders' first blaze, each step 0, and no
+	 *               other blaze has a step
+	 * @return the step, or -1 when the blaze is not in the order, is dead, or comes after the {@link #STEPS} marked ones
+	 */
+	public static int step(int[] order, int count, int id, boolean either, IntPredicate alive) {
+		if (either) {
+			for (int i = 0; i < Math.min(count, 2); i++) {
+				if (order[i] == id) {
+					return alive.test(id) ? 0 : -1;
+				}
+			}
+			return -1;
+		}
+		int step = 0;
+		for (int i = 0; i < count && step < STEPS; i++) {
+			if (order[i] == id) {
+				return alive.test(id) ? step : -1;
+			}
+			if (alive.test(order[i])) {
+				step++;
+			}
+		}
+		return -1;
+	}
+
+	/** @return the color of a step (see {@link #step}) from the colors of the three steps, or -1 for a blaze that is not marked */
+	public static int color(int step, int next, int after, int third) {
+		return switch (step) {
+			case 0 -> next;
+			case 1 -> after;
+			case 2 -> third;
+			default -> -1;
+		};
+	}
+
+	/**
+	 * The marked blazes, the next one first: the first {@link #STEPS} of the order still alive (with {@code either}, none: then no line joins them).
+	 *
+	 * @param into filled with their entity ids
+	 * @return how many there are
+	 */
+	public static int marked(int[] order, int count, boolean either, IntPredicate alive, int[] into) {
+		if (either) {
+			return 0;
+		}
+		int found = 0;
+		for (int i = 0; i < count && found < STEPS && found < into.length; i++) {
+			if (alive.test(order[i])) {
+				into[found++] = order[i];
+			}
+		}
+		return found;
 	}
 }

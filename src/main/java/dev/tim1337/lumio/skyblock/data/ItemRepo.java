@@ -31,6 +31,7 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.TooltipDisplay;
 
 import java.io.FilterInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -59,11 +60,13 @@ import java.util.zip.ZipInputStream;
  */
 public final class ItemRepo {
 	private static final String URL = "https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO/archive/refs/heads/master.zip";
+	/** Where the archive may come from: github.com, which sends it from its archive host. */
+	private static final Set<String> REPO_HOSTS = Set.of("github.com", "codeload.github.com");
 	private static final long REFRESH_MS = 24 * 3_600_000L;
 	private static final Pattern ITEM_MODEL = Pattern.compile("ItemModel:\"([a-z0-9_.-]+:[a-z0-9_./-]+)\"");
 	private static final Pattern TEXTURE = Pattern.compile("Value:\"([A-Za-z0-9+/=]+)\"");
-	/** A rarity line of the lore without its colors: capitals and spaces only ("LEGENDARY SWORD"). */
-	private static final Pattern RARITY_LINE = Pattern.compile("^[A-Z ]+$");
+	/** A rarity line of the lore without its colors: capitals and spaces only ("LEGENDARY SWORD"), on a shard with its number behind ("RARE FOREST SHARD (ID R34)"). */
+	private static final Pattern RARITY_LINE = Pattern.compile("^[A-Z ]+(?:\\(ID [A-Z]\\d+\\))?$");
 
 	/** A SkyBlock item as defined in the repository. */
 	public static final class Entry {
@@ -319,11 +322,12 @@ public final class ItemRepo {
 	}
 
 	private static void download(Path file) throws Exception {
-		HttpURLConnection connection = (HttpURLConnection) URI.create(URL).toURL().openConnection();
-		connection.setConnectTimeout(10_000);
-		connection.setReadTimeout(60_000);
-		connection.setInstanceFollowRedirects(true);
-		connection.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
+		// GitHub sends the archive from its archive host; no other place is followed
+		HttpURLConnection connection = HostRedirects.get(URI.create(URL), REPO_HOSTS, open -> {
+			open.setConnectTimeout(10_000);
+			open.setReadTimeout(60_000);
+			open.setRequestProperty("User-Agent", "Lumio (Minecraft mod)");
+		});
 		try {
 			if (connection.getResponseCode() != 200) {
 				throw new IllegalStateException("the list of the items answered " + connection.getResponseCode());
@@ -338,7 +342,7 @@ public final class ItemRepo {
 		}
 	}
 
-	private static void read(Path file) throws Exception {
+	static void read(Path file) throws Exception {
 		Map<String, Integer> books = new java.util.HashMap<>();
 		List<Entry> list = new ArrayList<>();
 		List<Entry> others = new ArrayList<>();
@@ -349,9 +353,10 @@ public final class ItemRepo {
 		LinkedHashMultimap<String, Recipe> recipes = LinkedHashMultimap.create();
 		LinkedHashMultimap<String, Recipe> usages = LinkedHashMultimap.create();
 		Set<String> sacks = new LinkedHashSet<>();
-		try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(file))) {
+		try (ZipInputStream zip = new BoundedZip(Files.newInputStream(file))) {
 			ZipEntry entry;
-			while ((entry = zip.getNextEntry()) != null) {
+			int seen = 0;
+			while ((entry = zip.getNextEntry()) != null && ++seen <= MOST_ENTRIES) {
 				String name = entry.getName();
 				if (!entry.isDirectory() && name.endsWith(SACKS_FILE)) {
 					readSacks(zip, sacks);
@@ -414,7 +419,10 @@ public final class ItemRepo {
 				List<String> lore = new ArrayList<>();
 				if (json.has("lore") && json.get("lore").isJsonArray()) {
 					for (JsonElement line : json.getAsJsonArray("lore")) {
-						lore.add(filled(line.getAsString()));
+						// a line that is no text is left out, not the whole list
+						if (line.isJsonPrimitive()) {
+							lore.add(filled(line.getAsString()));
+						}
 					}
 				}
 				String nbt = string(json, "nbttag");
@@ -442,8 +450,11 @@ public final class ItemRepo {
 		for (Entry entry : list) {
 			String product = ENCHANTED_BOOK.equals(entry.itemId) ? PriceKeys.bookProduct(entry.id) : null;
 			if (product != null) {
-				bookProducts.putIfAbsent(entry.plainName().toLowerCase(java.util.Locale.ROOT), product);
-				bookNames.putIfAbsent(product, entry.plainName());
+				// every book of the list is called "Enchanted Book": it is known by the enchantment its lore names ("Flash I" is ULTIMATE_FLASH;1)
+				String enchantment = PriceKeys.bookEnchantment(entry.lore.stream().map(ItemRepo::plain).toList());
+				String name = enchantment != null ? enchantment : PriceKeys.bookName(product);
+				bookProducts.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), product);
+				bookNames.putIfAbsent(product, name);
 			}
 		}
 		bookByName = Map.copyOf(bookProducts);
@@ -516,6 +527,16 @@ public final class ItemRepo {
 	/** @return the Bazaar product of an enchanted book by the name its enchantment shows ("Chimera I"), or null when the repository does not know it */
 	public static String bookProduct(String name) {
 		return name == null ? null : bookByName.get(name.strip().toLowerCase(java.util.Locale.ROOT));
+	}
+
+	/**
+	 * @param enchantment a book's enchantment as a line names it ("Flash I")
+	 * @param guessed     the product made from that name (ENCHANTMENT_FLASH_1)
+	 * @return the book's Bazaar product: the item list's, else the guess or its ultimate form, whichever the Bazaar sells
+	 */
+	public static String bookProduct(String enchantment, String guessed) {
+		String known = bookProduct(enchantment);
+		return known != null ? known : PriceKeys.bookGuess(guessed, SkyBlockPrices::onBazaar);
 	}
 
 	/** @return the name a book's enchantment shows ("Chimera I") by its Bazaar product, or null when the repository does not know it */
@@ -729,6 +750,61 @@ public final class ItemRepo {
 		}
 		Item item = BuiltInRegistries.ITEM.getValue(key);
 		return item == Items.AIR ? null : item;
+	}
+
+	/** The most entries of the archive looked at; the repository has about twenty thousand. */
+	static final int MOST_ENTRIES = 200_000;
+	/** The most one entry unpacks to; the largest file of the repository is a few megabytes. */
+	static final long MOST_ENTRY_BYTES = 32L * 1024 * 1024;
+	/** The most the whole archive unpacks to; the repository is a few tens of megabytes. */
+	static final long MOST_UNPACKED_BYTES = 512L * 1024 * 1024;
+
+	/**
+	 * The archive, read with limits: an entry that unpacks to more than {@link #MOST_ENTRY_BYTES} fails (and is left out), and the whole archive stops
+	 * at {@link #MOST_UNPACKED_BYTES}, so a few bytes that unpack to gigabytes can never fill the memory or keep the reader busy without end.
+	 */
+	static final class BoundedZip extends ZipInputStream {
+		private long entryBytes;
+		private long totalBytes;
+		private boolean skipping;
+
+		BoundedZip(InputStream in) {
+			super(in);
+		}
+
+		@Override
+		public ZipEntry getNextEntry() throws IOException {
+			ZipEntry entry = super.getNextEntry();
+			entryBytes = 0;
+			return entry;
+		}
+
+		@Override
+		public void closeEntry() throws IOException {
+			// the rest of an entry is unpacked to be skipped: only the whole archive's limit holds for it
+			skipping = true;
+			try {
+				super.closeEntry();
+			} finally {
+				skipping = false;
+			}
+		}
+
+		@Override
+		public int read(byte[] buffer, int offset, int length) throws IOException {
+			int read = super.read(buffer, offset, length);
+			if (read > 0) {
+				entryBytes += read;
+				totalBytes += read;
+				if (totalBytes > MOST_UNPACKED_BYTES) {
+					throw new IOException("the item list unpacks to more than " + MOST_UNPACKED_BYTES + " bytes");
+				}
+				if (!skipping && entryBytes > MOST_ENTRY_BYTES) {
+					throw new IOException("a file of the item list unpacks to more than " + MOST_ENTRY_BYTES + " bytes");
+				}
+			}
+			return read;
+		}
 	}
 
 	/** A zip stream that is read entry by entry and must not be closed by the reader of a single entry. */

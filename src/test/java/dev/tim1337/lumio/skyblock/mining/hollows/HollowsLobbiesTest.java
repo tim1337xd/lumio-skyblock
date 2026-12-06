@@ -80,6 +80,17 @@ class HollowsLobbiesTest {
 	}
 
 	@Test
+	void oneBrokenLobbyLeavesTheOthers() {
+		HollowsLobbies read = new HollowsLobbies();
+		String good = "{\"seen\": " + NOW + ", \"spots\": {\"odawa\": [400,100,400,1]}}";
+		read.load("{\"m1\": " + good + ", \"m2\": {\"seen\": \"yesterday\", \"spots\": {}}, \"m3\": {\"seen\": " + NOW
+			+ ", \"spots\": {\"odawa\": [\"a\",100,400,1]}}, \"m4\": " + good + "}", NOW);
+		assertEquals(1, read.spots("m1").size());
+		assertEquals(1, read.spots("m4").size());
+		assertEquals(2, read.lobbyCount());
+	}
+
+	@Test
 	void theNumberOfLobbiesIsBounded() {
 		HollowsLobbies lobbies = new HollowsLobbies();
 		for (int i = 0; i < HollowsLobbies.MOST_LOBBIES + 5; i++) {

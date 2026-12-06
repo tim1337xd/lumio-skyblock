@@ -28,8 +28,8 @@ public record DropMessage(String name, int amount, int magicFind, String bookId,
 		"^(?:(PET) DROP|[A-Z][A-Z ]{0,30} DROP)!\\s*(.{1,120})$");
 	/** The magic find at the end: "(+437% ✯ Magic Find)", whatever the symbol, also without the percent sign: "(+191✯ Magic Find)", "(+507 ✯ Magic Find)". */
 	private static final Pattern MAGIC_FIND = Pattern.compile("\\s*\\(\\+(\\d{1,5})%?\\s*\\S{0,2}\\s*Magic Find!?\\)\\s*$");
-	/** The farming fortune at the end of a Garden drop: "(+144.4)". */
-	private static final Pattern FORTUNE = Pattern.compile("\\s*\\(\\+[\\d.,]{1,12}\\)\\s*$");
+	/** The stat at the end of a Garden drop: "(+144.4)", and since late 2026 with a sign of the game's resource pack after it: "(+164.4)". */
+	private static final Pattern FORTUNE = Pattern.compile("\\s*\\(\\+[\\d.,]{1,12}[\\uE000-\\uF8FF☘]{0,2}\\)\\s*$");
 	/** The pest a Garden drop came from, after its name: "Not Just a Pest Vinyl (Cocoaleech)". */
 	private static final Pattern FROM_PEST = Pattern.compile("^(.+?\\S)\\s+\\([A-Z][a-z]{2,20}\\)$");
 	/** A drop told as a sentence: "You dropped 24x Enchanted Moonflower!", "You dug out a Griffin Feather!". */

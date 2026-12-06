@@ -8,8 +8,6 @@ final class ItemListLayout {
 	/** The item's window: its widest and narrowest, its height, and its margin to the screen and the list. */
 	static final int DETAIL_WIDTH = 236;
 	static final int DETAIL_LEAST_WIDTH = 176;
-	/** The least height beside a click: the recipe grid, a row of ingredients and the action bar still fit. */
-	static final int DETAIL_LEAST_HEIGHT = 226;
 	static final int DETAIL_HEIGHT = 250;
 	static final int DETAIL_MARGIN = 4;
 

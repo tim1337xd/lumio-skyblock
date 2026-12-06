@@ -1,18 +1,21 @@
 package dev.tim1337.lumio.skyblock.fishing;
 
+import dev.tim1337.lumio.api.experimental.ui.ResetNumbers;
 import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.draw.Canvas;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.hud.HudEditor;
 import dev.tim1337.lumio.api.feature.AddonPanel;
-import dev.tim1337.lumio.api.setting.Action;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 
 import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
+import dev.tim1337.lumio.skyblock.hud.PanelEntrance;
+import dev.tim1337.lumio.skyblock.hud.PlainFit;
+import dev.tim1337.lumio.skyblock.hud.RarityText;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.motion.Spring;
@@ -23,9 +26,12 @@ import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.fishing.SeaCreatures.Creature;
 import dev.tim1337.lumio.skyblock.data.Activity;
+import dev.tim1337.lumio.skyblock.data.DayClock;
 import dev.tim1337.lumio.skyblock.data.FishingRods;
 import dev.tim1337.lumio.skyblock.data.ProfitActivity;
 import dev.tim1337.lumio.skyblock.data.ProfitTracker;
+import dev.tim1337.lumio.skyblock.data.Rarity;
+import dev.tim1337.lumio.skyblock.data.SavedValue;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.hud.InventoryHover;
@@ -42,12 +48,13 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StringDecomposer;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.function.ObjLongConsumer;
 
 /**
  * Hypixel SkyBlock sea creature tracker, counting like SkyHanni's: every creature has its own chat message when it surfaces, and a double hook is
@@ -73,8 +80,6 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	/** Every sea creature, from the list shared with the fishing alerts. */
 	private static final Creature[] CREATURES = SeaCreatures.all().toArray(new Creature[0]);
 
-	/** SkyBlock rarity colors, from common to mythic. */
-	private static final int[] RARITY_COLORS = {0xFFFFFFFF, 0xFF55FF55, 0xFF5555FF, 0xFFAA00AA, 0xFFFFAA00, 0xFFFF55FF};
 	private static final Map<String, Creature> BY_NAME = new HashMap<>();
 
 	static {
@@ -84,7 +89,7 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	}
 
 	/** Catches within one time range. */
-	private static final class Bucket {
+	static final class Bucket {
 		final Map<String, Long> counts = new LinkedHashMap<>();
 		/** Per rare creature caught: the catches since it was last caught. */
 		final Map<String, Long> since = new HashMap<>();
@@ -122,44 +127,46 @@ public class SeaCreatureHudFeature extends AddonPanel {
 			return json;
 		}
 
+		/** Takes saved catches in place of its own. A broken entry is left out, and everything else is kept. */
 		void fromJson(JsonObject json) {
 			clear();
-			try {
-				catches = json.has("catches") ? json.get("catches").getAsLong() : 0;
-				doubleHooks = json.has("double_hooks") ? json.get("double_hooks").getAsLong() : 0;
-				activeMillis = json.has("active_ms") ? json.get("active_ms").getAsLong() : 0;
-				day = json.has("day") ? json.get("day").getAsString() : "";
-				if (json.has("creatures") && json.get("creatures").isJsonObject()) {
-					for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("creatures").entrySet()) {
-						// a creature that was renamed is counted on under its name of today, with what was counted under the old one
-						counts.merge(SeaCreatures.nameNow(entry.getKey()), entry.getValue().getAsLong(), Long::sum);
+			catches = SavedValue.read(json, "catches", JsonElement::getAsLong, 0L);
+			doubleHooks = SavedValue.read(json, "double_hooks", JsonElement::getAsLong, 0L);
+			activeMillis = SavedValue.read(json, "active_ms", JsonElement::getAsLong, 0L);
+			day = SavedValue.read(json, "day", JsonElement::getAsString, "");
+			// a creature that was renamed is counted on under its name of today, with what was counted under the old one
+			each(json, "creatures", (name, count) -> counts.merge(SeaCreatures.nameNow(name), count, Long::sum));
+			each(json, "since", (name, count) -> {
+				if (BY_NAME.containsKey(name)) {
+					since.merge(SeaCreatures.nameNow(name), Math.max(0L, count), Math::min);
+				}
+			});
+			each(json, "last_at", (name, at) -> {
+				if (BY_NAME.containsKey(SeaCreatures.nameNow(name))) {
+					lastAt.merge(SeaCreatures.nameNow(name), Math.max(0L, at), Math::max);
+				}
+			});
+		}
+
+		private static void each(JsonObject json, String key, ObjLongConsumer<String> entry) {
+			if (json.get(key) instanceof JsonObject list) {
+				for (String name : list.keySet()) {
+					Long value = SavedValue.read(list, name, JsonElement::getAsLong, null);
+					if (value != null) {
+						entry.accept(name, value);
 					}
 				}
-				if (json.has("since") && json.get("since").isJsonObject()) {
-					for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("since").entrySet()) {
-						if (BY_NAME.containsKey(entry.getKey())) {
-							since.merge(SeaCreatures.nameNow(entry.getKey()), Math.max(0L, entry.getValue().getAsLong()), Math::min);
-						}
-					}
-				}
-				if (json.has("last_at") && json.get("last_at").isJsonObject()) {
-					for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("last_at").entrySet()) {
-						if (BY_NAME.containsKey(SeaCreatures.nameNow(entry.getKey()))) {
-							lastAt.merge(SeaCreatures.nameNow(entry.getKey()), Math.max(0L, entry.getValue().getAsLong()), Math::max);
-						}
-					}
-				}
-			} catch (RuntimeException e) {
-				clear();
 			}
 		}
 	}
 
+	private final DayClock clock;
 	private final Bucket session = new Bucket();
 	private final Bucket today = new Bucket();
 	private final Bucket lifetime = new Bucket();
 
-	private final Choice<ProfitTracker.Range> range = add(make().choice("range", Component.literal("Time range"), ProfitTracker.Range.SESSION, ProfitTracker.Range::displayName, Choice.Style.SEGMENTED), "General");
+	private final Choice<ProfitTracker.Range> range = add(make().choice("range", Component.literal("Time range"), ProfitTracker.Range.SESSION, ProfitTracker.Range::displayName, Choice.Style.SEGMENTED,
+		ProfitTracker.Range.USUAL), "General");
 	private final Toggle percentages = add(make().toggle("percentages", Component.literal("Percentages"), true), "General");
 	private final Toggle doubleAsTwo = add(make().toggle("double_as_two", Component.literal("Count double hooks twice"), true), "General");
 	private final Toggle showDoubleHooks = add(make().toggle("show_double_hooks", Component.literal("Double hook rate"), true), "General");
@@ -169,9 +176,10 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	private final Toggle showList = add(make().toggle("show_list", Component.literal("Creature list"), true), "General");
 	private final Choice<Sort> sort = add(make().choice("sort", Component.literal("Sort by"), Sort.COUNT, Sort::displayName, Choice.Style.SEGMENTED), "General");
 	private final Slider rowsShown = add(make().slider("rows", Component.literal("Rows"), 8f, 1f, 20f, 0), "General");
-	private final Action resetSession = add(make().action("reset_session", Component.literal("The count of this session"), Component.literal("Start over"), true, () -> reset(session)), "Reset");
-	private final Action resetToday = add(make().action("reset_today", Component.literal("The count of today"), Component.literal("Start over"), true, () -> reset(today)), "Reset");
-	private final Action resetAll = add(make().action("reset_lifetime", Component.literal("The count of all time"), Component.literal("Start over"), true, () -> reset(lifetime)), "Reset");
+
+	{
+		add(ResetNumbers.link("Counted numbers"), "");
+	}
 
 	private final Spring shownAmount = Spring.bouncy(Spring.GENTLE);
 	private final Spring shownHeight = Spring.bouncy(Spring.GENTLE);
@@ -184,8 +192,16 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	private List<Map.Entry<String, Long>> listed = List.of();
 
 	public SeaCreatureHudFeature() {
+		this(System::currentTimeMillis);
+	}
+
+	/** @param millis the time now in epoch milliseconds, which tells the day */
+	SeaCreatureHudFeature(LongSupplier millis) {
 		super("sea_creatures", "Sea creatures", "Sea creatures you fish up, with rates.",
 			true, Anchor.LEFT, false, 12f, 220f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 48f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
+		clock = new DayClock(millis);
 		offerCardSize();
 		offerNoBackground();
 		iconRgb(SystemColors.BLUE_RGB);
@@ -200,13 +216,20 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		offerHeader();
 	}
 
-	private void reset(Bucket bucket) {
+	/** Starts a range of the count over, from the window "Reset numbers". */
+	public void startOver(ProfitTracker.Range which) {
+		Bucket bucket = bucket(which);
 		bucket.clear();
 		if (bucket == today) {
-			today.day = LocalDate.now().toString();
+			today.day = clock.today();
 		}
 		changes++;
 		LumioApi.saveSoon();
+	}
+
+	/** @return the sea creatures caught in a range: the number {@link #startOver} clears */
+	public long caught(ProfitTracker.Range which) {
+		return bucket(which).catches;
 	}
 
 	/** Sample catches shown while the HUD editor simulates fishing and nothing was caught yet, for water or for lava; built when needed. */
@@ -243,16 +266,22 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		return sample;
 	}
 
-	private Bucket bucket(ProfitTracker.Range which) {
+	/** @return a range's catches; "today" is that of now, also when nothing was caught since midnight */
+	Bucket bucket(ProfitTracker.Range which) {
+		if (which == ProfitTracker.Range.TODAY && !today.day.isEmpty()) {
+			rollDay();
+		}
 		return switch (which) {
 			case SESSION -> session;
 			case TODAY -> today;
 			case LIFETIME -> lifetime;
+			// not offered here: the panel has no start of its own
+			case SINCE_START -> session;
 		};
 	}
 
 	private void rollDay() {
-		String key = LocalDate.now().toString();
+		String key = clock.today();
 		if (!today.day.equals(key)) {
 			today.clear();
 			today.day = key;
@@ -352,18 +381,8 @@ public class SeaCreatureHudFeature extends AddonPanel {
 
 	// ------------------------------------------------------------------------------------------------ display
 
+	/** @return whether the panel shows; a world change hides it at once, with its activity (2026-11-28) */
 	private boolean wanted() {
-		// while changing worlds (entering a mineshaft, warping) the location is briefly unknown: keep the previous visibility
-		if (ProfitActivity.changingWorld()) {
-			return wasWanted;
-		}
-		return wasWanted = wantedNow();
-	}
-
-	/** The last visibility, kept while changing worlds. */
-	private boolean wasWanted;
-
-	private boolean wantedNow() {
 		if (!SkyBlock.allowed()) {
 			return false;
 		}
@@ -378,11 +397,20 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		total.follow(bucket.catches);
 		shownHeight.follow(targetHeight());
 		// only re-sort when a creature was caught or the view settings changed, not every frame
-		String key = changes + "|" + range.get() + "|" + sort.get() + "|" + Math.round(rowsShown.get()) + "|" + (bucket == sample ? sampleFor : "");
-		if (key.equals(listedFor)) {
+		int most = Math.round(rowsShown.get());
+		boolean fromSample = bucket == sample;
+		Activity sampleKey = fromSample ? sampleFor : null;
+		if (listedMade && changes == listedChanges && range.get() == listedRange && sort.get() == listedSort && most == listedMost
+			&& fromSample == listedFromSample && sampleKey == listedSampleFor) {
 			return;
 		}
-		listedFor = key;
+		listedMade = true;
+		listedChanges = changes;
+		listedRange = range.get();
+		listedSort = sort.get();
+		listedMost = most;
+		listedFromSample = fromSample;
+		listedSampleFor = sampleKey;
 		List<Map.Entry<String, Long>> all = new ArrayList<>();
 		bucket.counts.forEach((name, count) -> all.add(Map.entry(name, count)));
 		all.sort((a, b) -> {
@@ -395,12 +423,18 @@ public class SeaCreatureHudFeature extends AddonPanel {
 			int count = Long.compare(b.getValue(), a.getValue());
 			return count != 0 ? count : a.getKey().compareToIgnoreCase(b.getKey());
 		});
-		int most = Math.round(rowsShown.get());
 		listed = all.size() > most ? new ArrayList<>(all.subList(0, most)) : all;
 		shownHeight.follow(targetHeight());
 	}
 
-	private String listedFor = "";
+	/** What the list was sorted for last: the catches' change count, the view settings, and the sample's activity when the sample is shown. */
+	private boolean listedMade;
+	private int listedChanges;
+	private ProfitTracker.Range listedRange;
+	private Sort listedSort;
+	private int listedMost;
+	private boolean listedFromSample;
+	private Activity listedSampleFor;
 
 	/** Draws the panel again on top of an open inventory while the mouse is over it, so it can be clicked there; otherwise it stays under the dimming like the others. */
 	public void renderInInventory(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -437,8 +471,7 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		if (mouseX < box[0] || mouseY < box[1] || mouseX >= box[0] + box[2] || mouseY >= box[1] + box[3]) {
 			return false;
 		}
-		ProfitTracker.Range[] all = ProfitTracker.Range.values();
-		range.set(all[Math.floorMod(range.get().ordinal() + (button == 1 ? -1 : 1), all.length)]);
+		range.set(ProfitTracker.Range.next(range.choices(), range.get(), button == 1 ? -1 : 1));
 		UiSounds.click();
 		LumioApi.saveSoon();
 		return true;
@@ -467,13 +500,16 @@ public class SeaCreatureHudFeature extends AddonPanel {
 
 	@Override
 	public int panelWidth() {
-		return cardWidth();
+		return fit.width(cardWidth(), !hasBackground());
 	}
 
 	@Override
 	public int panelHeight() {
 		return Math.round(shownHeight.value() > 0f ? shownHeight.value() : targetHeight());
 	}
+
+	/** What the rows need, for the width of a Plain panel. */
+	private final PlainFit fit = new PlainFit();
 
 	/** The hero block (the count with its rate), a creature's row, and the list's label row. */
 	private static final int HERO_BLOCK = 24;
@@ -482,6 +518,13 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	/** The least rarity a creature needs to be the rare one the panel follows (rare and up). */
 	private static final int RARE_FROM = 2;
 
+	/** @return the room between the count and the list: a line between them on glass, a small gap on a Plain panel, which draws no line (2026-11-29) */
+	private int listGap() {
+		return hasBackground() ? PanelKit.GAP + LIST_TOP : PLAIN_LIST_GAP;
+	}
+
+	private static final int PLAIN_LIST_GAP = 3;
+
 	private boolean listShown() {
 		return showList.get() || HudEditor.isOpen();
 	}
@@ -489,39 +532,32 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	private int targetHeight() {
 		float height = contentTop() + HERO_BLOCK;
 		if (listShown()) {
-			height += PanelKit.GAP + LIST_TOP + Math.max(1, listed.size()) * line(ROW_BASE);
+			height += listGap() + Math.max(1, listed.size()) * line(ROW_BASE);
 		}
 		return Math.round(height + PanelKit.BOTTOM);
 	}
 
 	@Override
 	public void drawPanel(Canvas ui, GuiGraphicsExtractor graphics, Minecraft client) {
-		float amount = Mth.clamp(shownAmount.value(), 0f, 1f);
-		float alphaBefore = Draw.alpha();
-		Draw.setAlpha(alphaBefore * amount);
-		var pose = graphics.pose();
-		pose.pushMatrix();
-		pose.translate(0f, (1f - amount) * -8f);
-		pose.translate(cardWidth() / 2f, 0f);
-		pose.scale(0.94f + 0.06f * amount, 0.94f + 0.06f * amount);
-		pose.translate(-cardWidth() / 2f, 0f);
+		float alphaBefore = PanelEntrance.begin(graphics, shownAmount.value(), panelWidth());
 		try {
 			int height = panelHeight();
 			mouseFree = mouseOver(client);
-			drawGlass(ui, cardWidth(), height, PanelKit.RADIUS);
-			graphics.enableScissor(0, 0, cardWidth(), height - 2);
+			drawGlass(ui, panelWidth(), height, PanelKit.RADIUS);
+			graphics.enableScissor(0, 0, panelWidth(), height - 2);
+			fit.begin();
 			try {
 				drawContent(ui);
 			} finally {
 				graphics.disableScissor();
+				fit.end();
 			}
 			// outside the panel's clip, over it and beside it
 			if (mouseFree && (showRare.get() || hoveredCreature != null)) {
 				drawTooltip(ui, shownBucket(), client);
 			}
 		} finally {
-			pose.popMatrix();
-			Draw.setAlpha(alphaBefore);
+			PanelEntrance.end(graphics, alphaBefore);
 		}
 	}
 
@@ -533,11 +569,12 @@ public class SeaCreatureHudFeature extends AddonPanel {
 
 	private void drawContent(Canvas ui) {
 		Bucket bucket = shownBucket();
-		int width = cardWidth();
+		int width = panelWidth();
 		// the area where the creatures are caught, or the time range over an inventory, where a click switches it
 		String area = SkyBlockArea.island();
 		String meta = hoveredInInventory || area.isEmpty() ? range.get().title() : area;
 		familyHeader(ui, width, "fish", PanelKit.TILE_SEA, "Sea creatures", meta, hoveredInInventory ? accentArgb() : 0, false);
+		fit.header(ui, "Sea creatures", ui.widthScaled(meta, PanelKit.META));
 		float top = contentTop();
 		long count = Math.round(total.value());
 		if (count != heroCount) {
@@ -550,6 +587,8 @@ public class SeaCreatureHudFeature extends AddonPanel {
 			rateText = "caught · " + (rate < 0 ? "-" : String.valueOf(rate)) + " / h";
 		}
 		PanelKit.hero(ui, heroText, PanelKit.PAD, top, PanelKit.HERO_MEDIUM, HudTheme.text(), false);
+		fit.need(2f * PanelKit.PAD + ui.boldWidthScaled(heroText, PanelKit.HERO_MEDIUM));
+		fit.row(PanelKit.PAD + ui.widthScaled(rateText, PanelKit.SMALL), 0f);
 		float before = Draw.alpha();
 		Draw.setAlpha(before * HudEditor.partAlpha(showPerHour.get()));
 		ui.textAtScaled(showPerHour.get() || HudEditor.isOpen() ? rateText : "caught", PanelKit.PAD, top + 15f, PanelKit.SMALL, HudTheme.secondary());
@@ -559,12 +598,15 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		if (!listShown()) {
 			return;
 		}
-		float y = top + HERO_BLOCK + PanelKit.GAP;
+		float y = top + HERO_BLOCK;
 		Draw.setAlpha(before * HudEditor.partAlpha(showList.get()));
-		PanelKit.divider(ui, width, y);
-		y += LIST_TOP;
+		if (hasBackground()) {
+			PanelKit.divider(ui, width, y + PanelKit.GAP);
+		}
+		y += listGap();
 		if (listed.isEmpty()) {
 			ui.textAtScaled("Nothing caught yet", PanelKit.PAD, y + 2f, PanelKit.META, HudTheme.secondary());
+			fit.row(PanelKit.PAD + ui.widthScaled("Nothing caught yet", PanelKit.META), 0f);
 		}
 		for (Map.Entry<String, Long> entry : listed) {
 			drawCreature(ui, bucket, entry, y);
@@ -575,8 +617,8 @@ public class SeaCreatureHudFeature extends AddonPanel {
 			y += line(ROW_BASE);
 		}
 		Draw.setAlpha(before);
-		part("Creature list", showList, PanelKit.PAD, top + HERO_BLOCK + PanelKit.GAP, width - 2 * PanelKit.PAD,
-			LIST_TOP + Math.max(1, listed.size()) * line(ROW_BASE));
+		part("Creature list", showList, PanelKit.PAD, top + HERO_BLOCK, width - 2 * PanelKit.PAD,
+			listGap() + Math.max(1, listed.size()) * line(ROW_BASE));
 	}
 
 	/** Whether the mouse is free and over the panel this frame, where it is in the panel's units, and the creature line it is over. */
@@ -603,7 +645,7 @@ public class SeaCreatureHudFeature extends AddonPanel {
 		if (x < box[0] || y < box[1] || x >= box[0] + box[2] || y >= box[1] + box[3]) {
 			return false;
 		}
-		mouseX = (float) ((x - box[0]) * cardWidth() / box[2]);
+		mouseX = (float) ((x - box[0]) * panelWidth() / box[2]);
 		mouseY = (float) ((y - box[1]) * panelHeight() / box[3]);
 		return true;
 	}
@@ -647,7 +689,7 @@ public class SeaCreatureHudFeature extends AddonPanel {
 			HudEditor.drawOnTop(canvas -> SeaCreatureTooltip.draw(canvas, title, shownNote, lines, "No rare creature yet", (float) screenX, (float) screenY, left));
 			return;
 		}
-		SeaCreatureTooltip.draw(ui, title, note, lines, "No rare creature yet", mouseX, mouseY, mouseX > cardWidth() / 2f);
+		SeaCreatureTooltip.draw(ui, title, note, lines, "No rare creature yet", mouseX, mouseY, mouseX > panelWidth() / 2f);
 	}
 
 	/** @return a creature's tooltip line: catches since the last one (rare ones only), the average, and how long ago */
@@ -663,26 +705,33 @@ public class SeaCreatureHudFeature extends AddonPanel {
 	}
 
 	private int colorOf(String creature) {
-		return rarityColors.get() ? RARITY_COLORS[Mth.clamp(rarityOf(creature), 0, RARITY_COLORS.length - 1)] : HudTheme.text();
+		return rarityColors.get() ? Rarity.ofPlace(Mth.clamp(rarityOf(creature), 0, Rarity.MYTHIC.place())).shown() : HudTheme.text();
 	}
 
 	/** A creature of the list: a dot and its name in its rarity color, its count and its share. */
 	private void drawCreature(Canvas ui, Bucket bucket, Map.Entry<String, Long> entry, float y) {
 		int color = colorOf(entry.getKey());
 		double share = bucket.catches <= 0 ? 0 : entry.getValue() / (double) bucket.catches;
-		float right = cardWidth() - PanelKit.PAD;
-		ui.discAt(PanelKit.PAD + 2.5f, y + ROW_BASE / 2f - 1f, 4f, Draw.withOpacity(color, 0.95f));
+		float right = panelWidth() - PanelKit.PAD;
+		// the dot is the row's color mark: none on a Plain panel, whose names carry the color
+		boolean dot = hasBackground();
+		if (dot) {
+			ui.discAt(PanelKit.PAD + 2.5f, y + ROW_BASE / 2f - 1f, 4f, Draw.withOpacity(color, 0.95f));
+		}
+		float numbers = 0f;
 		if (percentages.get()) {
 			String percent = percent(share);
 			float percentWidth = ui.widthScaled(percent, PanelKit.SMALL);
 			ui.textAtScaled(percent, right - percentWidth, y + 1.5f, PanelKit.SMALL, HudTheme.secondary());
 			right -= Math.max(percentWidth, PERCENT_COLUMN) + 6f;
+			numbers += Math.max(percentWidth, PERCENT_COLUMN) + 6f;
 		}
 		String count = PanelKit.grouped(entry.getValue());
 		float countWidth = ui.boldWidthScaled(count, PanelKit.META);
 		ui.textAtScaledBold(count, right - countWidth, y + 1f, PanelKit.META, HudTheme.text());
-		float nameX = PanelKit.PAD + 9f;
-		ui.textAtScaled(ui.fit(entry.getKey(), Math.round((right - countWidth - 6f - nameX) / PanelKit.META)), nameX, y + 1f, PanelKit.META,
+		float nameX = dot ? PanelKit.PAD + 9f : PanelKit.PAD;
+		fit.nameRow(nameX + ui.widthScaled(entry.getKey(), PanelKit.META), numbers + countWidth);
+		RarityText.text(ui, ui.fitScaled(entry.getKey(), right - countWidth - 6f - nameX, PanelKit.META), nameX, y + 1f, PanelKit.META,
 			PanelKit.readable(color));
 	}
 

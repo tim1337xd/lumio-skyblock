@@ -53,11 +53,18 @@ public final class PartyFinderVerdict {
 	 * @param mark    the slot's color
 	 * @param reason  why the player cannot join, for the tooltip; "" otherwise
 	 * @param takenBy who plays the player's class; "" when it is free or not known
+	 * @param misfit  why the player does not fit the party by what is known for sure (the game's red line, a full party, a level below the
+	 *                requirement, the class taken where the party takes no second one); "" when the player fits or a fact is not known. It
+	 *                colors the floor on the head, whatever the box's setting for a taken class says.
 	 */
-	public record Verdict(Mark mark, String reason, String takenBy) {
+	public record Verdict(Mark mark, String reason, String takenBy, String misfit) {
+		/** @return whether the floor on the head is drawn red */
+		public boolean misfits() {
+			return !misfit.isEmpty();
+		}
 	}
 
-	private static final Verdict NO_MARK = new Verdict(Mark.NONE, "", "");
+	private static final Verdict NO_MARK = new Verdict(Mark.NONE, "", "", "");
 
 	private PartyFinderVerdict() {
 	}
@@ -73,21 +80,33 @@ public final class PartyFinderVerdict {
 		}
 		PartyFinderLore.Member sameClass = me.selected() == DungeonClass.NONE ? null : party.playing(me.selected());
 		String takenBy = sameClass == null ? "" : sameClass.name();
-		if (!party.refusal().isEmpty()) {
-			return new Verdict(Mark.RED, party.refusal(), takenBy);
-		}
-		if (party.full()) {
-			return new Verdict(Mark.RED, "The party is full", takenBy);
-		}
-		if (party.dungeonLevel() > 0 && me.catacombsLevel() >= 0 && me.catacombsLevel() < party.dungeonLevel()) {
-			return new Verdict(Mark.RED, "Needs Catacombs " + party.dungeonLevel() + " (you: " + me.catacombsLevel() + ")", takenBy);
-		}
-		if (party.classLevel() > 0 && me.classLevel() >= 0 && me.classLevel() < party.classLevel()) {
-			return new Verdict(Mark.RED, "Needs class level " + party.classLevel() + " (you: " + me.classLevel() + ")", takenBy);
+		String misfit = misfit(party, me, sameClass);
+		if (!misfit.isEmpty()) {
+			return new Verdict(Mark.RED, misfit, takenBy, misfit);
 		}
 		if (sameClass != null && taken != Taken.IGNORE) {
-			return new Verdict(taken == Taken.RED ? Mark.RED : Mark.YELLOW, taken == Taken.RED ? me.selected().label() + " is taken by " + takenBy : "", takenBy);
+			return new Verdict(taken == Taken.RED ? Mark.RED : Mark.YELLOW, taken == Taken.RED ? me.selected().label() + " is taken by " + takenBy : "", takenBy, "");
 		}
-		return new Verdict(Mark.GREEN, "", takenBy);
+		return new Verdict(Mark.GREEN, "", takenBy, "");
+	}
+
+	/** @return why the player does not fit, from facts only: a level or a rule that is not known never counts */
+	private static String misfit(PartyFinderLore.Party party, Me me, PartyFinderLore.Member sameClass) {
+		if (!party.refusal().isEmpty()) {
+			return party.refusal();
+		}
+		if (party.full()) {
+			return "The party is full";
+		}
+		if (party.dungeonLevel() > 0 && me.catacombsLevel() >= 0 && me.catacombsLevel() < party.dungeonLevel()) {
+			return "Needs Catacombs " + party.dungeonLevel() + " (you: " + me.catacombsLevel() + ")";
+		}
+		if (party.classLevel() > 0 && me.selected() != DungeonClass.NONE && me.classLevel() >= 0 && me.classLevel() < party.classLevel()) {
+			return "Needs " + me.selected().label() + " " + party.classLevel() + " (you: " + me.classLevel() + ")";
+		}
+		if (sameClass != null && party.noDuplicates()) {
+			return "Your class is taken: " + me.selected().label();
+		}
+		return "";
 	}
 }

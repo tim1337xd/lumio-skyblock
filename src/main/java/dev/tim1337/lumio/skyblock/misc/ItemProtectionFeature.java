@@ -16,6 +16,7 @@ import com.google.gson.JsonArray;
 
 import dev.tim1337.lumio.api.LumioChat;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.Threads;
@@ -26,7 +27,10 @@ import dev.tim1337.lumio.api.setting.SettingFactory;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.MenuClicks;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.data.SkyBlockIsland;
@@ -43,6 +47,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -67,15 +72,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Item protection, an idea from Skyblocker: the items the player marked can't be given away by accident. It only ever holds back the player's own click or key
+ * Item protection: the items the player marked can't be given away by accident. It only ever holds back the player's own click or key
  * press, and sends nothing. The checks sit where the game acts on them, so they hold for every screen: the mixins ask here before a click, a drop or a use.
  */
 public class ItemProtectionFeature extends AddonFeature {
@@ -102,8 +107,6 @@ public class ItemProtectionFeature extends AddonFeature {
 	private static final String TITLE = "Favorite kept safe";
 	private static final String ICON = "star";
 	private static final String SELL_ALL_BUTTON = "Sell Inventory";
-	private static final String SELL_BUTTON = "Sell Item";
-	private static final String BUYBACK_WORD = "buyback";
 	private static final float TOAST_SECONDS = 2.5f;
 	private static final long NOTICE_GAP_MILLIS = 1000L;
 	private static final int PLAYER_SLOTS = 36;
@@ -194,7 +197,11 @@ public class ItemProtectionFeature extends AddonFeature {
 			addKey(favorite, KeyPlace.WORLD);
 			addKey(favorite, KeyPlace.SCREENS);
 		}
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
+		// a protected item held back from an empty frame: Fabric's entity event is asked before the game sends anything for the right click, and a
+		// client-side FAIL ends it there; held back any later, the game would still send the "use item" of the click (its right-click ability)
+		UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> level.isClientSide() && holdsBackInteract(player, entity, hand) ? heldBack()
+			: InteractionResult.PASS);
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> dispatcher.register(ClientCommands.literal("lumio")
 			.then(ClientCommands.literal("favorite").executes(context -> {
 				Minecraft client = Minecraft.getInstance();
@@ -207,25 +214,22 @@ public class ItemProtectionFeature extends AddonFeature {
 		reading = CompletableFuture.supplyAsync(() -> read(file), FILES);
 	}
 
-	private static ProtectedItems read(Path file) {
-		try {
-			return Files.isRegularFile(file) ? ProtectedItems.fromJson(JsonParser.parseString(Files.readString(file)).getAsJsonObject()) : null;
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the protected items", e);
-			return null;
-		}
+	static ProtectedItems read(Path file) {
+		return DataFiles.read(file, text -> ProtectedItems.fromJson(JsonParser.parseString(text).getAsJsonObject()));
 	}
 
 	private void writeFile() {
 		String json = new Gson().toJson(items.toJson());
 		Path file = ModFiles.file(FILE);
-		FILES.execute(() -> {
-			try {
-				ModFiles.writeAtomically(file, json);
-			} catch (IOException e) {
-				Logs.warn("Could not keep the protected items", e);
-			}
-		});
+		FILES.execute(() -> write(file, json));
+	}
+
+	static void write(Path file, String json) {
+		try {
+			DataFiles.write(file, json);
+		} catch (IOException e) {
+			Logs.warn("Could not keep the protected items", e);
+		}
 	}
 
 	private void tick(Minecraft client) {
@@ -301,7 +305,7 @@ public class ItemProtectionFeature extends AddonFeature {
 		}
 		long now = System.currentTimeMillis();
 		if (!items.has(uuid)) {
-			if (items.add(StorageTracker.profile(), uuid)) {
+			if (items.add(PlayedProfile.id(), uuid)) {
 				writeFile();
 				pulse(uuid);
 				tell("Favorite", protect.get() ? "Starred, and it can't be given away now" : "Starred");
@@ -420,6 +424,7 @@ public class ItemProtectionFeature extends AddonFeature {
 			return false;
 		}
 		block(blocked, onProtected ? clicked : carrying ? carried : swapped);
+		MenuClicks.heldBack(menu);
 		return true;
 	}
 
@@ -437,7 +442,7 @@ public class ItemProtectionFeature extends AddonFeature {
 	}
 
 	/** @return whether right-clicking this entity has to do nothing: a protected item would go into an empty frame on the player's own land */
-	public boolean holdsBackInteract(Player player, Entity entity, InteractionHand hand) {
+	private boolean holdsBackInteract(Player player, Entity entity, InteractionHand hand) {
 		if (!(entity instanceof ItemFrame frame) || !frame.getItem().isEmpty() || !blockFrame.get() || !ownLand()) {
 			return false;
 		}
@@ -482,30 +487,24 @@ public class ItemProtectionFeature extends AddonFeature {
 		return kind == ProtectionRules.Menu.OTHER && isShop(menu) ? ProtectionRules.Menu.SHOP : kind;
 	}
 
-	/** A shop has no title of its own; it has a button to sell at, or one for buying back what was sold. */
+	/** A shop has no title of its own; its sell place says what it is (see {@link ProtectionRules#isShopSellPlace}). */
 	private static boolean isShop(AbstractContainerMenu menu) {
-		if (!(menu instanceof ChestMenu)) {
+		if (!(menu instanceof ChestMenu chest)) {
 			return false;
 		}
-		for (Slot slot : menu.slots) {
-			ItemStack stack = slot.getItem();
-			if (stack.isEmpty()) {
-				continue;
-			}
-			String name = stack.getHoverName().getString();
-			if (name.equals(SELL_BUTTON) || name.equals(SELL_ALL_BUTTON)) {
-				return true;
-			}
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore != null) {
-				for (Component line : lore.lines()) {
-					if (line.getString().toLowerCase(Locale.ROOT).contains(BUYBACK_WORD)) {
-						return true;
-					}
-				}
-			}
+		int size = chest.getRowCount() * HOTBAR_SIZE;
+		if (size < ProtectionRules.SELL_PLACE_FROM_END) {
+			return false;
 		}
-		return false;
+		ItemLore lore = chest.getSlot(size - ProtectionRules.SELL_PLACE_FROM_END).getItem().get(DataComponents.LORE);
+		if (lore == null) {
+			return false;
+		}
+		List<String> lines = new ArrayList<>(lore.lines().size());
+		for (Component line : lore.lines()) {
+			lines.add(line.getString());
+		}
+		return ProtectionRules.isShopSellPlace(lines);
 	}
 
 	private void block(ProtectionRules.Blocked blocked, ItemStack stack) {

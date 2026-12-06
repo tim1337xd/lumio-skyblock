@@ -6,18 +6,21 @@ import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.Draw;
 import dev.tim1337.lumio.api.experimental.draw.HudTheme;
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
+import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.ui.SlotLayer;
 import dev.tim1337.lumio.api.experimental.ui.UiSounds;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ScreenInput;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.PetItems;
 import dev.tim1337.lumio.skyblock.data.PetTracker;
+import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
-import dev.tim1337.lumio.skyblock.data.StorageTracker;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 import dev.tim1337.lumio.skyblock.mixin.accessor.GuiStateAccess;
 import dev.tim1337.lumio.skyblock.mixin.accessor.SlotAccess;
@@ -56,7 +59,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The game's Wardrobe menu as one window per page, under a small bar: every slot as a card with the player wearing that set, the open page at full size and the others smaller and grey, as last seen. As with the storage overlay it is not a screen of its
+ * The game's Wardrobe menu as one window per page, under a small bar: every slot as a tall card with the player wearing that set, drawn large, at the same place on every page; a page's head is one slim
+ * line. All windows have one size; the open page is in full color, the others greyed, as last seen, and nothing moves when the page changes. As with the storage overlay it is not a screen of its
  * own: nothing is sent to open it, and no slot of the game is left on the screen. A click on a bright card is one click on its button, a click on a greyed one one click on the game's page button. "Edit" shows the game's own menu, to move pieces, and goes
  * back. The models are drawn once per change into one image ({@link WardrobeModelRenderer}), with a player that exists only here: it never enters the world, and nothing about it is sent. Measures and tones are in {@link WardrobeWindows} and
  * {@link WardrobeCardLook}.
@@ -66,17 +70,20 @@ public final class WardrobeOverlay {
 	private static final int OFF = -10000;
 	private static final int CHIP_GAP = 5;
 	private static final int BAR_PAD = 4;
-	private static final int MODEL_TOP = 5;
-	/** The room between a model's feet and its name. */
+	/** The room between a name and the number under it: a name, where the player gave one or asked for the sets' names, stands over the feet. */
 	private static final int NAME_GAP = 2;
-	/** The name under the model: two rows at most, and the number. */
-	private static final float NAME_ROOM_SHARE = 0.24f;
-	/** The number under a name. */
-	private static final int NUMBER_ROW = 8;
+	/** How tall and how wide a model is, in blocks, with its armor, turned as far as it turns. */
 	private static final float BLOCKS_TALL = 2.05f;
+	private static final float BLOCKS_WIDE = 1.3f;
+	/** Where a model shows its pieces across: a share of its height, from the middle. */
+	private static final float PIECES_ACROSS = 0.3f;
 	/** Room under the feet in the image: the boots reach a little below them, and must stay out of the cell of the row below. */
 	private static final int FEET_ROOM = 3;
-	/** The image of the figures is a little sharper than the screen: the worn one is shown larger. */
+	/** And the boots' own reach below the feet, which grows with the model: in blocks. */
+	private static final float FEET_BLOCKS = 0.1f;
+	/** Room over the helmet in the image, so nothing of it is cut off. */
+	private static final int HEAD_ROOM = 1;
+	/** The image of the figures is a little sharper than the screen. */
 	private static final float IMAGE_DENSITY = 1.25f;
 	/** How far a model stands turned, and how it follows the mouse, as the game's inventory model does. */
 	private static final float STANDING_TURN_DEGREES = 22f;
@@ -89,36 +96,54 @@ public final class WardrobeOverlay {
 	private static final float[] PIECE_ENDS = {0.27f, 0.54f, 0.8f, 1f};
 	private static final float SCROLL_STEP = 40f;
 	private static final float SCROLL_RATE = 18f;
-	/** The windows of the other pages let more of what is behind them through. */
-	private static final float OTHER_WINDOW_OPACITY = 0.86f;
+	/** A greyed page: everything in its window a little dimmer. */
+	private static final float GREYED_OPACITY = 0.68f;
+	/** The open page's window: a thin frame in the accent. */
+	private static final float OPEN_FRAME = 0.45f;
 	private static final float HOVER_RATE = 16f;
-	private static final float HOVER_LIFT = 2f;
 	private static final float CARD_RADIUS = Radius.LG;
-	private static final float CARD_LINE = 0.07f;
-	private static final float CARD_LINE_HOVER = 0.25f;
+	private static final float CARD_LINE = 0.09f;
+	private static final float CARD_LINE_HOVER = 0.4f;
+	/** An empty slot's dashed outline (its dashes: {@link WardrobeWindows#dashes}): how strong it is. */
+	private static final float EMPTY_LINE = 0.16f;
+	/** A quarter of a turn, the arc of one rounded corner; and a square corner piece's reach along each side, where arcs cannot be drawn. */
+	private static final float QUARTER = 0.25f;
+	private static final int DASH_CORNER = 4;
+	private static final float EMPTY_LINE_HOVER = 0.3f;
+	/** A locked slot: a quiet card, its line, its lock and its number. */
+	private static final float LOCKED_LINE = 0.06f;
+	private static final float LOCKED_TEXT = 0.36f;
+	private static final int LOCKED_ICON = 10;
 	/** The worn set: its tinted background, its frame in real pixels, its glow. */
-	private static final float WORN_TINT = 0.22f;
+	private static final float WORN_TINT = 0.14f;
 	private static final float WORN_FRAME_PIXELS = 2.5f;
-	private static final float WORN_GLOW = 0.55f;
-	private static final float WORN_FIGURE_GLOW = 0.45f;
-	private static final int DOT = 4;
-	private static final float DOT_OFF = 0.3f;
-	private static final int STAR_SIZE = 9;
-	private static final int STAR_INSET = 4;
+	private static final float WORN_GLOW = 0.35f;
+	/** A page's slim head line: its dot, and its small text, the cap height of which is 3.5 at size 1 above and below the middle. */
+	private static final int DOT = 3;
+	private static final float BAR_TEXT = 0.75f;
+	private static final float HALF_CAP = 3.5f;
+	private static final float HEAD_SPACE = 3f;
+	private static final float DOT_OFF = 0.25f;
+	private static final int STAR_SIZE = WardrobeWindows.STAR_SIZE;
+	private static final int STAR_INSET = WardrobeWindows.STAR_INSET;
 	private static final int STAR_COLOR = 0xFFFFD60A;
 	private static final float SHADOW_OPACITY = 0.3f;
 	private static final String WORN_TAG = "WORN";
-	private static final float TAG_SCALE = TextScale.SMALL * 0.85f;
+	private static final float TAG_SCALE = TextScale.SMALL * 0.75f;
+	private static final int TAG_HEIGHT = 9;
+	private static final int TAG_PAD = 3;
 	private static final String GLASS_PANE = "glass_pane";
 	private static final String SETTINGS_TIP = "Wardrobe settings";
 	private static final String TITLE = "Wardrobe";
 	private static final String FAVORITES = "Favorites only";
 	private static final String EDIT = "Edit";
 	private static final String EMPTY = "Empty";
-	private static final String LOCKED = "Locked";
-	private static final String NOT_SEEN = "Not seen yet";
 	private static final String PAGE_OPEN = "open";
-	private static final String PAGE_OTHER = "click a set to open this page";
+	/** The hint row under the last page: a word in bold, and the rest. */
+	private static final String[][] HINTS = {{"Click", " a set to wear it"}, {"Click", " a greyed page to open it"}, {"Star", " marks a favorite"}};
+	private static final int GREYED_HINT = 1;
+	private static final float HINT_SPACE = 11f;
+	private static final int HINT_PAD = 5;
 	/** A row of a name, at size 1. */
 	private static final float NAME_LINE = 10f;
 	private static final int DECODED_MOST = 2 * WardrobeBook.SLOTS_MOST * WardrobeMenu.PIECE_ROWS;
@@ -128,9 +153,6 @@ public final class WardrobeOverlay {
 	/** The same with some of the buttons missing: they may never come. */
 	private static final long SETTLE_PARTLY_MILLIS = 500L;
 	private static final float BACKDROP_FADE_SECONDS = 0.15f;
-	/** The lock on the card of a set with a protected piece. */
-	private static final int LOCK_SIZE = 6;
-	private static final int LOCK_COLOR = 0xB3FFFFFF;
 	private static final long NANOS_PER_SECOND = 1_000_000_000L;
 	private static final float LONGEST_FRAME_SECONDS = 0.1f;
 	/** A head's skin arrives a moment after it is asked for: the image is drawn again after these times since a change, in ms. */
@@ -140,17 +162,18 @@ public final class WardrobeOverlay {
 	private static final int[] editBox = new int[4];
 	private static final int[] settingsBox = new int[4];
 	private static final int[] backBox = new int[4];
-	private static final float[] onScreen = new float[5];
+	private static final float[] onScreen = new float[4];
+	/** The empty cards' dashes, for the card size they were laid out for. */
+	private static int dashedWidth = -1;
+	private static int dashedHeight = -1;
+	private static int[] dashesAcross = new int[0];
+	private static int[] dashesDown = new int[0];
 	private static final Map<String, ItemStack> decoded = new HashMap<>();
-	/** Each page's even way to being the open one, and each slot's way to being under the mouse. */
-	private static final float[] pageStep = new float[WardrobeBook.PAGES_MOST + 1];
-	private static final boolean[] pageOpening = new boolean[WardrobeBook.PAGES_MOST + 1];
+	/** Each slot's way to being under the mouse. */
 	private static final float[] hoverAmount = new float[WardrobeBook.SLOTS_MOST + 1];
-	/** The windows this frame: their pages, scales and tops. */
+	/** The windows this frame: their pages and tops. */
 	private static final int[] windowPage = new int[WardrobeBook.PAGES_MOST];
-	private static final float[] windowScale = new float[WardrobeBook.PAGES_MOST];
 	private static final float[] windowTop = new float[WardrobeBook.PAGES_MOST];
-	private static final float[] restScale = new float[WardrobeBook.PAGES_MOST];
 
 	private static WardrobeBook book;
 	private static Object screenFor;
@@ -206,12 +229,12 @@ public final class WardrobeOverlay {
 
 	/** Draws the way back over the game's menu while it is being edited. */
 	public static void register() {
-		ClientTickEvents.END_CLIENT_TICK.register(WardrobeOverlay::release);
-		SlotLayer.add((screen, graphics, mouseX, mouseY) -> {
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.shared("wardrobe").tick(WardrobeOverlay::release));
+		SlotLayer.add(FeatureGuard.shared("wardrobe way back").slots((screen, graphics, mouseX, mouseY) -> {
 			if (screen instanceof ContainerScreen chest && editing(chest)) {
 				drawBack(chest, graphics, mouseX, mouseY);
 			}
-		});
+		}));
 	}
 
 	/** Lets go of all that belongs to the menu once no screen has been open for a moment: a page switch may pass through none, and keeps all of it (its settings page opens over it and comes back to it): the stand-in player holds on to the world it was made in. */
@@ -262,7 +285,8 @@ public final class WardrobeOverlay {
 	public static void layout(ContainerScreen screen) {
 		var access = (ContainerScreenAccess) screen;
 		var slots = screen.getMenu().slots;
-		if (screen != placesFor) {
+		// a page's menu is still drawn for a moment after the next page's opened (Lumio's stand-in): its slots are away already, and the places kept are the new menu's
+		if (screen != placesFor && (slots.isEmpty() || slots.get(0).x != OFF)) {
 			placesFor = screen;
 			imageWidth = access.evskyblock$width();
 			imageHeight = access.evskyblock$height();
@@ -318,34 +342,18 @@ public final class WardrobeOverlay {
 		}
 	}
 
-	/** Moves the windows on, and places them: each below the one before as it is drawn now. */
+	/** Places the windows: all of one size, one under the other, so a page change moves nothing. */
 	private static void placeWindows(float dt) {
-		boolean animated = MainSettings.animations() && !freshOpen;
-		for (int number = 1; number < pageStep.length; number++) {
-			boolean open = number == page.page();
-			if (open != pageOpening[number] || !animated) {
-				pageOpening[number] = open;
-			}
-			pageStep[number] = WardrobeWindows.advance(pageStep[number], open, dt, animated);
-		}
-		for (int i = 0; i < windowCount; i++) {
-			int number = windowPage[i];
-			windowScale[i] = WardrobeWindows.scale(WardrobeWindows.eased(pageStep[number], pageOpening[number]));
-			restScale[i] = number == page.page() ? 1f : WardrobeWindows.OTHER_SCALE;
-		}
-		float rest = WardrobeWindows.height(restScale, windowCount, sizes.windowHeight());
-		float start = WardrobeWindows.start(screenHeight, rest);
-		gridTop = Math.round(start) + WardrobeWindows.BAR + WardrobeWindows.BAR_GAP;
+		int height = WardrobeWindows.height(windowCount, sizes.windowHeight());
+		gridTop = Math.round(WardrobeWindows.start(screenHeight, height)) + WardrobeWindows.BAR + WardrobeWindows.BAR_GAP;
 		int room = screenHeight - WardrobeWindows.EDGE - gridTop;
-		contentHeight = WardrobeWindows.height(windowScale, windowCount, sizes.windowHeight());
-		float most = Math.max(0f, rest - room);
+		contentHeight = height;
+		float most = Math.max(0f, height - room);
 		if (freshOpen) {
 			freshOpen = false;
-			float[] tops = new float[windowCount];
-			WardrobeWindows.tops(restScale, windowCount, sizes.windowHeight(), 0f, tops);
 			for (int i = 0; i < windowCount; i++) {
 				if (windowPage[i] == page.page()) {
-					scroll = tops[i];
+					scroll = WardrobeWindows.top(i, sizes.windowHeight(), 0f);
 				}
 			}
 			scrollShown = Math.clamp(scroll, 0f, most);
@@ -355,44 +363,29 @@ public final class WardrobeOverlay {
 		if (Math.abs(scroll - scrollShown) < 0.5f) {
 			scrollShown = scroll;
 		}
-		WardrobeWindows.tops(windowScale, windowCount, sizes.windowHeight(), gridTop - scrollShown, windowTop);
-	}
-
-	private static int placeInWindow(int window, int number) {
-		int place = 0;
-		for (int card : cards) {
-			if (card == number) {
-				return place;
-			}
-			if (WardrobeBook.pageOf(card) == windowPage[window]) {
-				place++;
-			}
+		for (int i = 0; i < windowCount; i++) {
+			windowTop[i] = WardrobeWindows.top(i, sizes.windowHeight(), gridTop - scrollShown);
 		}
-		return -1;
 	}
 
 	/**
-	 * Writes where a card is on the screen: x, y, width, height and the scale of its window.
+	 * Writes where a card is on the screen: x, y, width and height.
 	 *
 	 * @return whether it has a place
 	 */
 	private static boolean cardOnScreen(int number) {
+		if (!cards.contains(number)) {
+			return false;
+		}
 		int cardPage = WardrobeBook.pageOf(number);
 		for (int i = 0; i < windowCount; i++) {
-			if (windowPage[i] != cardPage) {
-				continue;
+			if (windowPage[i] == cardPage) {
+				onScreen[0] = WardrobeWindows.left(screenWidth, sizes.windowWidth()) + WardrobeWindows.cardLeft(number, sizes.cardWidth());
+				onScreen[1] = windowTop[i] + WardrobeWindows.cardsTop();
+				onScreen[2] = sizes.cardWidth();
+				onScreen[3] = sizes.cardHeight();
+				return true;
 			}
-			int place = placeInWindow(i, number);
-			if (place < 0) {
-				return false;
-			}
-			float scale = windowScale[i];
-			onScreen[0] = WardrobeWindows.left(screenWidth, sizes.windowWidth(), scale) + WardrobeWindows.cardLeft(place, sizes.cardWidth()) * scale;
-			onScreen[1] = windowTop[i] + WardrobeWindows.cardsTop() * scale;
-			onScreen[2] = sizes.cardWidth() * scale;
-			onScreen[3] = sizes.cardHeight() * scale;
-			onScreen[4] = scale;
-			return true;
 		}
 		return false;
 	}
@@ -410,17 +403,24 @@ public final class WardrobeOverlay {
 		return 0;
 	}
 
-	private static int nameRoom() {
-		return Math.max(Math.round(sizes.cardHeight() * NAME_ROOM_SHARE), NAME_GAP + Math.round(NAME_LINE * TextScale.SMALL) + NUMBER_ROW + 1);
+	/** @return how high a card's figure is: the whole card between the star and the number */
+	private static int figureHeight() {
+		return WardrobeWindows.figureBottom(sizes.cardHeight()) - WardrobeWindows.figureTop();
 	}
 
-	private static int figureHeight() {
-		return sizes.cardHeight() - nameRoom();
+	/** @return how large a block of a model is on the screen: as tall as its figure's room, never wider than its card */
+	private static float figureBlock() {
+		return Math.min((figureHeight() - FEET_ROOM - HEAD_ROOM) / (BLOCKS_TALL + FEET_BLOCKS), sizes.cardWidth() / BLOCKS_WIDE);
+	}
+
+	/** @return how far above the bottom of its room a model's feet stand */
+	private static float feetRoom() {
+		return FEET_ROOM + FEET_BLOCKS * figureBlock();
 	}
 
 	/** Reads the open page again when the menu changed. */
 	private static void read(ContainerScreen screen) {
-		book = WardrobeShelf.book(StorageTracker.profile());
+		book = WardrobeShelf.book(PlayedProfile.id());
 		boolean changed = WardrobeShelf.arrived();
 		int state = screen.getMenu().getStateId();
 		long nowMillis = System.currentTimeMillis();
@@ -485,7 +485,7 @@ public final class WardrobeOverlay {
 				pieces.add("");
 				continue;
 			}
-			pieces.add(PetTracker.encodeIcon(piece));
+			pieces.add(PetItems.encodeIcon(piece));
 			String id = ItemGains.idOf(piece);
 			clean.add(id == null ? plain(piece.getHoverName()) : SkyBlockPrices.nameOf(id));
 			if (first) {
@@ -559,7 +559,7 @@ public final class WardrobeOverlay {
 	}
 
 	private static ItemStack stackOf(String encoded) {
-		return encoded.isEmpty() ? ItemStack.EMPTY : decoded.computeIfAbsent(encoded, PetTracker::decodeIcon);
+		return encoded.isEmpty() ? ItemStack.EMPTY : decoded.computeIfAbsent(encoded, PetItems::decodeIcon);
 	}
 
 	/** Builds the model of every slot again, with the stand-in player wearing that slot's set: each has its cell in one image, wherever its card stands. */
@@ -578,7 +578,7 @@ public final class WardrobeOverlay {
 		boolean follow = SkyBlockFeatures.WARDROBE.followsMouse();
 		cellWidth = Math.round(sizes.cardWidth() * IMAGE_DENSITY);
 		cellHeight = Math.round(figureHeight() * IMAGE_DENSITY);
-		float perBlock = (figureHeight() - MODEL_TOP - FEET_ROOM) * IMAGE_DENSITY / BLOCKS_TALL;
+		float perBlock = figureBlock() * IMAGE_DENSITY;
 		int slots = book.pages() * COLUMNS;
 		imageRows = book.pages();
 		var renderer = client.getEntityRenderDispatcher();
@@ -615,7 +615,7 @@ public final class WardrobeOverlay {
 			state.xRot = -look;
 			int column = (number - 1) % COLUMNS;
 			int row = (number - 1) / COLUMNS;
-			built.add(new WardrobeModelRenderer.Model(state, (column + 0.5f) * cellWidth, (row + 1) * cellHeight - FEET_ROOM * IMAGE_DENSITY, perBlock));
+			built.add(new WardrobeModelRenderer.Model(state, (column + 0.5f) * cellWidth, (row + 1) * cellHeight - feetRoom() * IMAGE_DENSITY, perBlock));
 		}
 		models = built;
 		version++;
@@ -659,7 +659,7 @@ public final class WardrobeOverlay {
 		graphics.enableScissor(clipLeft, clipTop, screen.width, screen.height - WardrobeWindows.EDGE);
 		for (int i = 0; i < windowCount; i++) {
 			if (windowVisible(i)) {
-				drawWindowBack(graphics, i, dt, mouseX, mouseY);
+				drawWindowBack(graphics, i, dt);
 			}
 		}
 		graphics.nextStratum();
@@ -670,8 +670,10 @@ public final class WardrobeOverlay {
 				drawWindowFront(graphics, i, dt, mouseX, mouseY);
 			}
 		}
+		if (windowCount > 0) {
+			drawHints(canvas(graphics, dt), windowTop[windowCount - 1] + sizes.windowHeight() + WardrobeWindows.HINT_GAP);
+		}
 		graphics.disableScissor();
-		Draw.setZoom(1f);
 		Canvas ui = canvas(graphics, dt);
 		drawScrollBar(ui);
 		if (cards.isEmpty()) {
@@ -691,8 +693,7 @@ public final class WardrobeOverlay {
 	}
 
 	private static boolean windowVisible(int window) {
-		float height = sizes.windowHeight() * windowScale[window];
-		return windowTop[window] + height > gridTop && windowTop[window] < screenHeight;
+		return windowTop[window] + sizes.windowHeight() > gridTop && windowTop[window] < screenHeight;
 	}
 
 	/** The title and the buttons, each on a small panel of its own above the windows. */
@@ -716,7 +717,7 @@ public final class WardrobeOverlay {
 		PanelKit.chip(ui, editBox, EDIT, false, mouseX, mouseY);
 		SettingsButton.draw(ui, graphics, settingsBox, SETTINGS_TIP, mouseX, mouseY);
 
-		float titleWidth = ui.widthScaled(TITLE, 1f);
+		float titleWidth = ui.boldWidthScaled(TITLE, 1f);
 		String summary = book.summary();
 		float room = buttonsLeft - left - 2 * BAR_PAD - 2 * CHIP_GAP - titleWidth - CHIP_GAP;
 		String shown = ui.fitScaled(summary, Math.max(0f, room), TextScale.SMALL);
@@ -733,36 +734,16 @@ public final class WardrobeOverlay {
 		box[3] = height;
 	}
 
-	/** Moves the drawing into a window: everything in it is measured at its full size. */
+	/** Moves the drawing into a window. */
 	private static void enterWindow(GuiGraphicsExtractor graphics, int window) {
-		float scale = windowScale[window];
 		var pose = graphics.pose();
 		pose.pushMatrix();
-		pose.translate(WardrobeWindows.left(screenWidth, sizes.windowWidth(), scale), windowTop[window]);
-		pose.scale(scale, scale);
-		Draw.setZoom(scale);
-	}
-
-	/** Moves the drawing onto a card as it stands: the worn one larger around its middle, the one under the mouse lifted. */
-	private static void enterCard(GuiGraphicsExtractor graphics, int window, int number, int x, boolean worn) {
-		var pose = graphics.pose();
-		pose.pushMatrix();
-		float scale = worn ? WardrobeWindows.WORN_SCALE : 1f;
-		int y = WardrobeWindows.cardsTop();
-		pose.translate(x + sizes.cardWidth() / 2f, y + sizes.cardHeight() / 2f - HOVER_LIFT * hoverAmount[number]);
-		pose.scale(scale, scale);
-		pose.translate(-(x + sizes.cardWidth() / 2f), -(y + sizes.cardHeight() / 2f));
-		Draw.setZoom(windowScale[window] * scale);
-	}
-
-	private static void leaveCard(GuiGraphicsExtractor graphics, int window) {
-		graphics.pose().popMatrix();
-		Draw.setZoom(windowScale[window]);
+		pose.translate(WardrobeWindows.left(screenWidth, sizes.windowWidth()), windowTop[window]);
 	}
 
 	private static void leaveWindow(GuiGraphicsExtractor graphics) {
 		graphics.pose().popMatrix();
-		Draw.setZoom(1f);
+		Draw.setAlpha(1f);
 	}
 
 	private static WardrobeCardLook.Kind kindOf(int number) {
@@ -770,96 +751,152 @@ public final class WardrobeOverlay {
 		return WardrobeCardLook.kind(slot == null ? null : slot.state(), slot != null && slot.hasPieces(), WardrobeBook.pageOf(number) == page.page());
 	}
 
-	/** The window's panel, its header and its cards' backs: the worn card last, since it stands over its neighbours. */
-	private static void drawWindowBack(GuiGraphicsExtractor graphics, int window, float dt, int mouseX, int mouseY) {
+	/** @return whether a slot's card shows its figure: only a set with pieces; empty, locked and unseen slots show none */
+	private static boolean showsFigure(int number) {
+		WardrobeBook.Slot slot = book.slot(number);
+		return slot != null && slot.hasPieces() && slot.state() != WardrobeMenu.State.LOCKED;
+	}
+
+	/** @return how strong everything in a page's window is drawn: the open page in full, the others greyed */
+	private static float windowOpacity(int pageNumber) {
+		return pageNumber == page.page() ? 1f : GREYED_OPACITY;
+	}
+
+	/** The window's panel, its head and its cards' backs. */
+	private static void drawWindowBack(GuiGraphicsExtractor graphics, int window, float dt) {
 		enterWindow(graphics, window);
 		Canvas ui = canvas(graphics, dt);
 		int pageNumber = windowPage[window];
 		boolean open = pageNumber == page.page();
-		float openness = (windowScale[window] - WardrobeWindows.OTHER_SCALE) / (1f - WardrobeWindows.OTHER_SCALE);
-		HudTheme.panel(ui, 0, 0, sizes.windowWidth(), sizes.windowHeight(), Radius.XL, HudTheme.opacity() * (OTHER_WINDOW_OPACITY + (1f - OTHER_WINDOW_OPACITY) * openness));
-		drawHeader(ui, pageNumber, open);
-		int place = 0;
-		int wornNumber = 0;
-		int wornX = 0;
-		for (int number : cards) {
-			if (WardrobeBook.pageOf(number) != pageNumber) {
-				continue;
-			}
-			int x = WardrobeWindows.cardLeft(place++, sizes.cardWidth());
-			if (kindOf(number) == WardrobeCardLook.Kind.WORN) {
-				wornNumber = number;
-				wornX = x;
-			} else {
-				drawCardBack(graphics, ui, window, number, x, false, dt);
-			}
+		Draw.setAlpha(windowOpacity(pageNumber));
+		HudTheme.panel(ui, 0, 0, sizes.windowWidth(), sizes.windowHeight(), Radius.XL, HudTheme.opacity());
+		if (open) {
+			ui.ring(0, 0, sizes.windowWidth(), sizes.windowHeight(), Radius.XL, 1, Draw.withOpacity(0xFF000000 | MainSettings.accentRgb(), OPEN_FRAME));
 		}
-		if (wornNumber != 0) {
-			drawCardBack(graphics, ui, window, wornNumber, wornX, true, dt);
+		drawHeader(ui, pageNumber, open);
+		for (int number : cards) {
+			if (WardrobeBook.pageOf(number) == pageNumber) {
+				drawCardBack(ui, number);
+			}
 		}
 		leaveWindow(graphics);
 	}
 
+	/** The page's head, one slim line in small text: the dot, "Page 1", "open" beside the open one, and on the right its count. */
 	private static void drawHeader(Canvas ui, int pageNumber, boolean open) {
-		int middle = WardrobeWindows.TOP + WardrobeWindows.HEADER / 2;
+		float middle = WardrobeWindows.TOP + WardrobeWindows.HEADER / 2f;
 		int x = WardrobeWindows.PAD + 1;
-		ui.rounded(x, middle - DOT / 2, DOT, DOT, DOT / 2f, open ? 0xFF000000 | MainSettings.accentRgb() : Draw.withOpacity(HudTheme.text(), DOT_OFF));
+		ui.rounded(x, Math.round(middle - DOT / 2f), DOT, DOT, DOT / 2f, open ? SystemColors.GREEN : Draw.withOpacity(HudTheme.text(), DOT_OFF));
 		String title = "Page " + pageNumber;
-		float textY = middle - 3.5f;
-		float titleX = x + DOT + 4f;
-		ui.textAtScaledBold(title, titleX, textY, TextScale.SMALL, HudTheme.text());
-		float afterTitle = titleX + ui.widthScaled(title, TextScale.SMALL) * 1.05f + 5f;
-		int sets = setsOn(pageNumber);
-		String count = sets < 0 ? "" : sets == 1 ? "1 set" : sets + " sets";
-		float countWidth = ui.widthScaled(count, TextScale.SMALL);
+		float textY = middle - HALF_CAP * BAR_TEXT;
+		float titleX = x + DOT + HEAD_SPACE;
+		ui.textAtScaledBold(title, titleX, textY, BAR_TEXT, HudTheme.text());
+		String count = countOf(pageNumber);
 		float right = sizes.windowWidth() - WardrobeWindows.PAD - 1f;
-		ui.textAtScaled(count, right - countWidth, textY, TextScale.SMALL, HudTheme.secondary());
-		String status = ui.fitScaled(open ? PAGE_OPEN : PAGE_OTHER, Math.max(0f, right - countWidth - afterTitle - 5f), TextScale.SMALL);
-		ui.textAtScaled(status, afterTitle, textY, TextScale.SMALL, HudTheme.secondary());
+		float countWidth = ui.widthScaled(count, BAR_TEXT);
+		ui.textAtScaled(count, right - countWidth, textY, BAR_TEXT, HudTheme.secondary());
+		if (open) {
+			float afterTitle = titleX + ui.boldWidthScaled(title, BAR_TEXT) + HEAD_SPACE;
+			ui.textAtScaled(ui.fitScaled(PAGE_OPEN, Math.max(0f, right - countWidth - afterTitle - HEAD_SPACE), BAR_TEXT), afterTitle, textY, BAR_TEXT, HudTheme.secondary());
+		}
 	}
 
-	/** @return how many of a page's slots hold a set, or -1 for a page of which nothing was seen yet */
-	private static int setsOn(int pageNumber) {
-		int sets = -1;
+	/** @return a page's count, as "9 slots" or "5 slots · 4 locked", or nothing for a page not seen yet */
+	private static String countOf(int pageNumber) {
+		int open = 0;
+		int locked = 0;
+		boolean seen = false;
 		int first = (pageNumber - 1) * COLUMNS + 1;
 		for (int number = first; number < first + COLUMNS; number++) {
 			WardrobeBook.Slot slot = book.slot(number);
-			if (slot != null) {
-				sets = Math.max(sets, 0) + (slot.hasPieces() ? 1 : 0);
+			if (slot == null) {
+				continue;
+			}
+			seen = true;
+			if (slot.state() == WardrobeMenu.State.LOCKED) {
+				locked++;
+			} else {
+				open++;
 			}
 		}
-		return sets;
+		return seen ? WardrobeMenu.pageCount(open, locked) : "";
 	}
 
-	private static void drawCardBack(GuiGraphicsExtractor graphics, Canvas ui, int window, int number, int x, boolean worn, float dt) {
-		enterCard(graphics, window, number, x, worn);
-		Canvas card = canvas(graphics, dt);
-		int y = WardrobeWindows.cardsTop();
-		int width = sizes.cardWidth();
-		int height = sizes.cardHeight();
-		float centerX = x + width / 2f;
-		float centerY = y + height / 2f;
-		int accent = 0xFF000000 | MainSettings.accentRgb();
-		if (worn) {
-			card.softLight(centerX, centerY, width * 0.82f, height * 0.72f, Draw.withOpacity(accent, WORN_GLOW));
-			card.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(0xFF101014, 0.85f));
-			card.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(accent, WORN_TINT));
-			card.softLight(centerX, y + figureHeight() * 0.5f, width * 0.5f, figureHeight() * 0.5f, Draw.withOpacity(accent, WORN_FIGURE_GLOW));
-			int frame = Math.max(1, Math.round(WORN_FRAME_PIXELS / Minecraft.getInstance().getWindow().getGuiScale()));
-			card.ring(x, y, width, height, CARD_RADIUS, frame, accent);
-		} else {
-			float hover = hoverAmount[number];
-			WardrobeCardLook look = WardrobeCardLook.of(kindOf(number), hover);
-			card.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(0xFFFFFFFF, look.background()));
-			card.ring(x, y, width, height, CARD_RADIUS, 1, Draw.withOpacity(0xFFFFFFFF, CARD_LINE + (CARD_LINE_HOVER - CARD_LINE) * hover));
+	/** A card's back: the worn set framed in the accent with a soft glow, an empty slot a dashed outline, a locked one a quiet card. All of one size and place. */
+	private static void drawCardBack(Canvas ui, int number) {
+		WardrobeWindows.Box card = WardrobeWindows.card(number, sizes);
+		int x = card.x();
+		int y = card.y();
+		int width = card.width();
+		int height = card.height();
+		float hover = hoverAmount[number];
+		int line = HudTheme.text();
+		switch (kindOf(number)) {
+			case WORN -> {
+				int accent = 0xFF000000 | MainSettings.accentRgb();
+				ui.softLight(x + width / 2f, y + height / 2f, width * 0.75f, height * 0.65f, Draw.withOpacity(accent, WORN_GLOW));
+				ui.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(accent, WORN_TINT));
+				int frame = Math.max(1, Math.round(WORN_FRAME_PIXELS / Minecraft.getInstance().getWindow().getGuiScale()));
+				ui.ring(x, y, width, height, CARD_RADIUS, frame, accent);
+			}
+			case EMPTY -> dashed(ui, x, y, width, height, Draw.withOpacity(line, EMPTY_LINE + (EMPTY_LINE_HOVER - EMPTY_LINE) * hover));
+			case LOCKED -> {
+				ui.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(line, WardrobeCardLook.of(WardrobeCardLook.Kind.LOCKED, 0f).background()));
+				ui.ring(x, y, width, height, CARD_RADIUS, 1, Draw.withOpacity(line, LOCKED_LINE));
+			}
+			default -> {
+				ui.rounded(x, y, width, height, CARD_RADIUS, Draw.withOpacity(line, WardrobeCardLook.of(kindOf(number), hover).background()));
+				ui.ring(x, y, width, height, CARD_RADIUS, 1, Draw.withOpacity(line, CARD_LINE + (CARD_LINE_HOVER - CARD_LINE) * hover));
+			}
 		}
-		// a soft shadow under the feet
-		int shadow = Math.round(width * 0.46f);
-		card.rounded(x + (width - shadow) / 2, y + figureHeight() - FEET_ROOM - 1, shadow, 3, Radius.XS, Draw.withOpacity(0xFF000000, SHADOW_OPACITY));
-		leaveCard(graphics, window);
+		if (showsFigure(number)) {
+			// a soft shadow under the feet
+			int shadow = Math.round(width * 0.46f);
+			ui.rounded(x + (width - shadow) / 2, Math.round(y + WardrobeWindows.figureBottom(height) - feetRoom() - 1), shadow, 3, Radius.XS, Draw.withOpacity(0xFF000000, SHADOW_OPACITY));
+		}
 	}
 
-	/** Adds the image of the models, and the part of it each card shows. */
+	/**
+	 * A dashed outline inside the card's rectangle, as large as every other card: a quarter circle at each corner, as round as the other cards' corners,
+	 * and dashes along the straight parts with an even gap at both ends, so it closes cleanly. Nothing of it lies beyond the rectangle.
+	 */
+	private static void dashed(Canvas ui, int x, int y, int width, int height, int color) {
+		int corner = Math.round(CARD_RADIUS);
+		if (width != dashedWidth || height != dashedHeight) {
+			// every empty card has the same size: its dashes are laid out once per size
+			dashedWidth = width;
+			dashedHeight = height;
+			dashesAcross = WardrobeWindows.dashes(width, corner);
+			dashesDown = WardrobeWindows.dashes(height, corner);
+		}
+		int[] across = dashesAcross;
+		for (int i = 0; i < across.length; i += 2) {
+			ui.fill(x + across[i], y, across[i + 1], 1, color);
+			ui.fill(x + across[i], y + height - 1, across[i + 1], 1, color);
+		}
+		int[] down = dashesDown;
+		for (int i = 0; i < down.length; i += 2) {
+			ui.fill(x, y + down[i], 1, down[i + 1], color);
+			ui.fill(x + width - 1, y + down[i], 1, down[i + 1], color);
+		}
+		if (ui.arcsAvailable()) {
+			// the arc's radius is its outer edge: it touches the rectangle's sides exactly where the other cards' rounded outline does
+			ui.arc(x + corner, y + corner, corner, 1f, QUARTER * 3, 1f, color);
+			ui.arc(x + width - corner, y + corner, corner, 1f, 0f, QUARTER, color);
+			ui.arc(x + width - corner, y + height - corner, corner, 1f, QUARTER, QUARTER * 2, color);
+			ui.arc(x + corner, y + height - corner, corner, 1f, QUARTER * 2, QUARTER * 3, color);
+		} else {
+			// without the arc shader: square corner pieces, a dash long on each side
+			for (int[] at : new int[][] {{x, y}, {x + width - 1, y}, {x, y + height - 1}, {x + width - 1, y + height - 1}}) {
+				boolean right = at[0] > x;
+				boolean bottom = at[1] > y;
+				ui.fill(right ? at[0] - DASH_CORNER + 1 : at[0], at[1], DASH_CORNER, 1, color);
+				ui.fill(at[0], bottom ? at[1] - DASH_CORNER + 1 : at[1] + 1, 1, DASH_CORNER - 1, color);
+			}
+		}
+	}
+
+	/** Adds the image of the models, and the part of it each card with a set shows. */
 	private static void addFigures(GuiGraphicsExtractor graphics) {
 		if (models.isEmpty()) {
 			return;
@@ -872,21 +909,17 @@ public final class WardrobeOverlay {
 				continue;
 			}
 			enterWindow(graphics, i);
-			int place = 0;
 			for (int number : cards) {
-				if (WardrobeBook.pageOf(number) != windowPage[i]) {
+				if (WardrobeBook.pageOf(number) != windowPage[i] || !showsFigure(number)) {
 					continue;
 				}
-				int x = WardrobeWindows.cardLeft(place++, sizes.cardWidth());
-				WardrobeCardLook.Kind kind = kindOf(number);
-				enterCard(graphics, i, number, x, kind == WardrobeCardLook.Kind.WORN);
+				int x = WardrobeWindows.cardLeft(number, sizes.cardWidth());
 				int column = (number - 1) % COLUMNS;
 				int row = (number - 1) / COLUMNS;
-				int y = WardrobeWindows.cardsTop();
+				int y = WardrobeWindows.cardsTop() + WardrobeWindows.figureTop();
 				// the image lies upside down in its texture, as all of the game's pictures do
 				parts.add(new WardrobeModelRenderer.Part(new Matrix3x2f(graphics.pose()), x, y, x + sizes.cardWidth(), y + figureHeight(), (float) column / COLUMNS, (float) (column + 1) / COLUMNS,
-					1f - (float) row / imageRows, 1f - (float) (row + 1) / imageRows, WardrobeCardLook.of(kind, hoverAmount[number])));
-				leaveCard(graphics, i);
+					1f - (float) row / imageRows, 1f - (float) (row + 1) / imageRows, WardrobeCardLook.of(kindOf(number), hoverAmount[number])));
 			}
 			leaveWindow(graphics);
 		}
@@ -895,63 +928,95 @@ public final class WardrobeOverlay {
 			PictureInPictureRenderState.getBounds(0, gridTop, screenWidth, screenHeight, scissor)));
 	}
 
-	/** What lies over the figures: names, numbers, stars and the worn set's tag. */
+	/** What lies over the figures: numbers, stars, the worn set's chip, an empty slot's word and a locked one's lock. */
 	private static void drawWindowFront(GuiGraphicsExtractor graphics, int window, float dt, int mouseX, int mouseY) {
 		enterWindow(graphics, window);
-		int place = 0;
+		Canvas ui = canvas(graphics, dt);
+		Draw.setAlpha(windowOpacity(windowPage[window]));
 		for (int number : cards) {
-			if (WardrobeBook.pageOf(number) != windowPage[window]) {
-				continue;
+			if (WardrobeBook.pageOf(number) == windowPage[window]) {
+				drawCardFront(ui, number, mouseX, mouseY);
 			}
-			int x = WardrobeWindows.cardLeft(place++, sizes.cardWidth());
-			boolean worn = kindOf(number) == WardrobeCardLook.Kind.WORN;
-			enterCard(graphics, window, number, x, worn);
-			drawCardFront(canvas(graphics, dt), number, x, mouseX, mouseY);
-			leaveCard(graphics, window);
 		}
 		leaveWindow(graphics);
 	}
 
-	private static void drawCardFront(Canvas ui, int number, int x, int mouseX, int mouseY) {
+	private static void drawCardFront(Canvas ui, int number, int mouseX, int mouseY) {
 		WardrobeBook.Slot slot = book.slot(number);
-		WardrobeMenu.State state = slot == null ? WardrobeMenu.State.UNKNOWN : slot.state();
 		WardrobeCardLook.Kind kind = kindOf(number);
 		boolean worn = kind == WardrobeCardLook.Kind.WORN;
 		boolean locked = kind == WardrobeCardLook.Kind.LOCKED;
 		boolean holds = slot != null && slot.hasPieces();
 		boolean over = number == hoveredNumber;
+		int x = WardrobeWindows.cardLeft(number, sizes.cardWidth());
 		int y = WardrobeWindows.cardsTop();
 		int width = sizes.cardWidth();
-		int nameTop = y + figureHeight() + NAME_GAP;
-		float rest = WardrobeCardLook.of(kind, hoverAmount[number]).opacity();
-		Draw.setAlpha(Math.max(rest, 0.45f));
-		drawLabel(ui, number, slot, x, nameTop, state, holds);
+		int height = sizes.cardHeight();
+		drawLabel(ui, number, slot, x, y + height - WardrobeWindows.NUMBER_ROW - NAME_GAP - Math.round(NAME_LINE * TextScale.SMALL), holds);
 		String under = String.valueOf(number);
-		float underY = y + sizes.cardHeight() - 8f;
+		float underX = x + (width - ui.widthScaled(under, TextScale.SMALL)) / 2f;
+		float underY = y + height - WardrobeWindows.NUMBER_ROW;
 		if (worn) {
-			ui.textAtScaledBold(under, x + (width - ui.widthScaled(under, TextScale.SMALL)) / 2f, underY, TextScale.SMALL, 0xFFFFFFFF);
+			ui.textAtScaledBold(under, x + (width - ui.boldWidthScaled(under, TextScale.SMALL)) / 2f, underY, TextScale.SMALL, 0xFFFFFFFF);
 		} else {
-			ui.textAtScaled(under, x + (width - ui.widthScaled(under, TextScale.SMALL)) / 2f, underY, TextScale.SMALL, HudTheme.secondary());
+			ui.textAtScaled(under, underX, underY, TextScale.SMALL, locked ? Draw.withOpacity(HudTheme.text(), LOCKED_TEXT) : HudTheme.secondary());
 		}
-		if (holds) {
+		if (kind == WardrobeCardLook.Kind.EMPTY) {
+			ui.textAtScaled(EMPTY, x + (width - ui.widthScaled(EMPTY, TextScale.SMALL)) / 2f, y + (height - NAME_LINE * TextScale.SMALL) / 2f, TextScale.SMALL, HudTheme.secondary());
+		} else if (locked) {
+			ui.icon("lock", x + (width - LOCKED_ICON) / 2, y + (height - LOCKED_ICON) / 2, LOCKED_ICON, Draw.withOpacity(HudTheme.text(), LOCKED_TEXT));
+		}
+		if (holds && !locked) {
 			int starX = x + width - STAR_INSET - STAR_SIZE;
 			int starY = y + STAR_INSET;
 			boolean overStar = over && inStar(number, mouseX, mouseY);
 			ui.icon("star", starX, starY, STAR_SIZE, book.favorite(number) ? STAR_COLOR : Draw.withOpacity(HudTheme.text(), overStar ? 0.9f : over ? 0.5f : 0.22f));
 		}
-		if (holds && !over && pieceProtected(slot)) {
-			ui.icon("lock", x + STAR_INSET, y + STAR_INSET, LOCK_SIZE, LOCK_COLOR);
+		// only under the mouse: at rest a card shows its number and its star, nothing else
+		if (over && holds && !worn && !locked && pieceProtected(slot)) {
+			ui.icon("lock", x + STAR_INSET, y + STAR_INSET, STAR_SIZE - 3, Draw.withOpacity(HudTheme.text(), 0.7f));
 		}
 		if (over && !locked && renaming != number) {
-			drawPencil(ui, x + STAR_INSET, y + STAR_INSET, Draw.withOpacity(HudTheme.text(), inPencil(number, mouseX, mouseY) ? 0.9f : 0.45f));
+			drawPencil(ui, x + STAR_INSET, y + height - STAR_INSET - STAR_SIZE, Draw.withOpacity(HudTheme.text(), inPencil(number, mouseX, mouseY) ? 0.9f : 0.45f));
 		}
-		Draw.setAlpha(1f);
 		if (worn) {
-			float tagWidth = ui.widthScaled(WORN_TAG, TAG_SCALE) + 8f;
-			int tagX = Math.round(x + (width - tagWidth) / 2f);
-			int tagY = y - WardrobeWindows.TAG_ABOVE;
-			ui.rounded(tagX, tagY, Math.round(tagWidth), WardrobeWindows.TAG_HEIGHT, Radius.XS, 0xFF000000 | MainSettings.accentRgb());
-			ui.textAtScaledBold(WORN_TAG, tagX + 4f, tagY + 2f, TAG_SCALE, 0xFFFFFFFF);
+			float tagWidth = ui.boldWidthScaled(WORN_TAG, TAG_SCALE) + 2 * TAG_PAD;
+			int tagX = x + STAR_INSET;
+			int tagY = y + STAR_INSET;
+			ui.rounded(tagX, tagY, Math.round(tagWidth), TAG_HEIGHT, Radius.XS, 0xFF000000 | MainSettings.accentRgb());
+			ui.textAtScaledBold(WORN_TAG, tagX + TAG_PAD, tagY + (TAG_HEIGHT - NAME_LINE * TAG_SCALE) / 2f + 1f, TAG_SCALE, 0xFFFFFFFF);
+		}
+	}
+
+	/** The hint row under the last page, said once, on a small panel of its own as the bar's: what a click on a set, on a greyed page and on the star does. */
+	private static void drawHints(Canvas ui, float top) {
+		int left = WardrobeWindows.left(screenWidth, sizes.windowWidth());
+		float room = sizes.windowWidth() - 2 * HINT_PAD;
+		float width = 0f;
+		int shown = 0;
+		for (int i = 0; i < HINTS.length; i++) {
+			if (i == GREYED_HINT && windowCount < 2) {
+				continue;
+			}
+			float one = ui.boldWidthScaled(HINTS[i][0], TextScale.SMALL) + ui.widthScaled(HINTS[i][1], TextScale.SMALL) + (shown > 0 ? HINT_SPACE : 0f);
+			if (width + one > room) {
+				break;
+			}
+			width += one;
+			shown = i + 1;
+		}
+		int panelTop = Math.round(top);
+		HudTheme.panel(ui, left, panelTop, Math.round(width) + 2 * HINT_PAD, WardrobeWindows.HINT, Radius.LG, HudTheme.opacity());
+		float x = left + HINT_PAD;
+		float textY = panelTop + (WardrobeWindows.HINT - NAME_LINE * TextScale.SMALL) / 2f + 1f;
+		for (int i = 0; i < shown; i++) {
+			if (i == GREYED_HINT && windowCount < 2) {
+				continue;
+			}
+			float bold = ui.boldWidthScaled(HINTS[i][0], TextScale.SMALL);
+			ui.textAtScaledBold(HINTS[i][0], x, textY, TextScale.SMALL, HudTheme.text());
+			ui.textAtScaled(HINTS[i][1], x + bold, textY, TextScale.SMALL, HudTheme.secondary());
+			x += bold + ui.widthScaled(HINTS[i][1], TextScale.SMALL) + HINT_SPACE;
 		}
 	}
 
@@ -960,8 +1025,8 @@ public final class WardrobeOverlay {
 		if (!cardOnScreen(number)) {
 			return false;
 		}
-		double x = (mouseX - onScreen[0]) / onScreen[4];
-		double y = (mouseY - onScreen[1]) / onScreen[4];
+		double x = mouseX - onScreen[0];
+		double y = mouseY - onScreen[1];
 		return x >= left && x < left + size && y >= top && y < top + size;
 	}
 
@@ -980,7 +1045,7 @@ public final class WardrobeOverlay {
 	}
 
 	private static boolean inPencil(int number, double mouseX, double mouseY) {
-		return inCardPart(number, mouseX, mouseY, STAR_INSET, STAR_INSET, STAR_SIZE);
+		return inCardPart(number, mouseX, mouseY, STAR_INSET, sizes.cardHeight() - STAR_INSET - STAR_SIZE, STAR_SIZE);
 	}
 
 	/** A small pencil, of little squares along a diagonal: the icons have none. */
@@ -991,36 +1056,27 @@ public final class WardrobeOverlay {
 		ui.fill(x, y + STAR_SIZE - 1, 2, 1, color);
 	}
 
-	private static void drawLabel(Canvas ui, int number, WardrobeBook.Slot slot, int x, int top, WardrobeMenu.State state, boolean holds) {
+	/** A name above the number: the player's own, the one being typed, or the set's name where the player asked for those. Nothing else. */
+	private static void drawLabel(Canvas ui, int number, WardrobeBook.Slot slot, int x, int top, boolean holds) {
 		int width = sizes.cardWidth();
 		float room = width - 4f;
 		if (renaming == number) {
-			ui.rounded(x + 2, top, width - 4, nameRoom() - NUMBER_ROW - NAME_GAP, Radius.XS, HudTheme.slot());
+			ui.rounded(x + 2, top, width - 4, Math.round(NAME_LINE * TextScale.SMALL) + 1, Radius.XS, HudTheme.slot());
 			String shown = nameDraft + (System.currentTimeMillis() / 500L % 2L == 0L ? "|" : " ");
-			drawFit(ui, fit(ui, shown, room), x, top + 1, 0xFFFFFFFF);
+			drawFit(ui, fit(ui, shown, room), x, top + 1, HudTheme.text());
 			return;
 		}
 		String own = book.name(number);
 		if (!own.isEmpty()) {
-			drawFit(ui, fit(ui, own, room), x, top, 0xFFFFFFFF);
-			return;
-		}
-		if (slot == null) {
-			drawFit(ui, fit(ui, NOT_SEEN, room), x, top, HudTheme.secondary());
-		} else if (state == WardrobeMenu.State.LOCKED) {
-			String text = slot.rank() == null ? LOCKED : LOCKED + " · " + slot.rank();
-			drawFit(ui, fit(ui, text, room), x, top, HudTheme.secondary());
-		} else if (!holds) {
-			drawFit(ui, fit(ui, EMPTY, room), x, top, HudTheme.secondary());
-		} else if (SkyBlockFeatures.WARDROBE.showsSetNames() && !slot.setName().isEmpty()) {
+			drawFit(ui, fit(ui, own, room), x, top, HudTheme.text());
+		} else if (holds && SkyBlockFeatures.WARDROBE.showsSetNames() && !slot.setName().isEmpty()) {
 			drawFit(ui, fit(ui, slot.setName(), room), x, top, PanelKit.readable(0xFF000000 | slot.color()));
 		}
 	}
 
-	/** @return how a text stands on a card: two rows only where the card has room for them above its number */
+	/** @return how a text stands on a card: one row above the number, smaller where it does not fit */
 	private static WardrobeMenu.NameFit fit(Canvas ui, String text, float room) {
-		boolean twoRows = nameRoom() - NAME_GAP - NUMBER_ROW >= 2 * NAME_LINE * TextScale.SMALL;
-		return WardrobeMenu.fitName(text, room, TextScale.SMALL, twoRows, line -> ui.widthScaled(line, 1f));
+		return WardrobeMenu.fitName(text, room, TextScale.SMALL, false, line -> ui.widthScaled(line, 1f));
 	}
 
 	private static void drawFit(Canvas ui, WardrobeMenu.NameFit fit, int x, int top, int color) {
@@ -1049,10 +1105,11 @@ public final class WardrobeOverlay {
 		if (slot == null || !cardOnScreen(number)) {
 			return ItemStack.EMPTY;
 		}
-		double x = (mouseX - onScreen[0]) / onScreen[4];
-		double y = (mouseY - onScreen[1]) / onScreen[4] - MODEL_TOP;
-		int height = figureHeight() - MODEL_TOP;
-		if (y < 0.0 || y >= height || Math.abs(x - sizes.cardWidth() / 2f) > sizes.cardWidth() * 0.32f) {
+		float feet = WardrobeWindows.figureBottom(sizes.cardHeight()) - feetRoom();
+		float height = BLOCKS_TALL * figureBlock();
+		double x = mouseX - onScreen[0];
+		double y = mouseY - onScreen[1] - (feet - height);
+		if (y < 0.0 || y >= height || Math.abs(x - sizes.cardWidth() / 2f) > height * PIECES_ACROSS) {
 			return ItemStack.EMPTY;
 		}
 		float along = (float) (y / height);

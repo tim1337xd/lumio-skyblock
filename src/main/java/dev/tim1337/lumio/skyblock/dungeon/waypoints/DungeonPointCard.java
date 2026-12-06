@@ -49,7 +49,6 @@ public final class DungeonPointCard extends Screen {
 	private final boolean editing;
 	private final boolean known;
 	private final Done done;
-	private final int[] typeCounts;
 	private String title;
 	private boolean titleEdited;
 	private DungeonWaypoint.Type type;
@@ -65,10 +64,10 @@ public final class DungeonPointCard extends Screen {
 	 * @param place      the block's place in the room ("12 · 71 · 15")
 	 * @param badgeLine  the badge's second line ("9 points · 2 secrets found")
 	 * @param existing   the point there, for edit mode, or null for a new one
-	 * @param typeCounts how many points of each type the room has, for the default name
-	 * @param number     the point's number in the room's list, as its label shows it (the next one for a new point); 0 where the room is unknown
+	 * @param number     the point's step number, as its label shows it with numbers on (the next one for a new step); 0 for none or where the room is
+	 *                   unknown
 	 */
-	public DungeonPointCard(String room, String place, String badgeLine, DungeonWaypoint existing, int[] typeCounts, DungeonWaypoint.Type newType,
+	public DungeonPointCard(String room, String place, String badgeLine, DungeonWaypoint existing, DungeonWaypoint.Type newType,
 		int number, Done done) {
 		this.number = number;
 		super(Component.literal("Dungeon point"));
@@ -78,15 +77,17 @@ public final class DungeonPointCard extends Screen {
 		this.editing = existing != null;
 		this.known = room != null;
 		this.done = done;
-		this.typeCounts = typeCounts;
 		this.type = existing != null ? existing.type() : newType;
 		this.title = existing != null ? existing.title() : defaultTitle(type);
 		this.titleEdited = existing != null;
 	}
 
-	/** @return the default name for a new point: its type and the next number of that type in the room ("Secret 4") */
-	private String defaultTitle(DungeonWaypoint.Type kind) {
-		return kind.label() + " " + (typeCounts[kind.ordinal()] + 1);
+	/**
+	 * @return the default name for a new point: its type ("Secret"). No number of its own: a number on a marker counts the room's steps only, and
+	 *         the label adds it where the player asks for numbers (before 2026-11-30 "Secret 4" counted per type, a second count beside the steps)
+	 */
+	private static String defaultTitle(DungeonWaypoint.Type kind) {
+		return kind.label();
 	}
 
 	@Override
@@ -101,7 +102,7 @@ public final class DungeonPointCard extends Screen {
 		int left = (width - WIDTH) / 2;
 		int top = CARD_TOP;
 		HudTheme.panel(ui, left, top, WIDTH, HEIGHT, 12f, Math.max(0.9f, HudTheme.opacity()));
-		String head = (editing ? "EDIT POINT · " : "NEW POINT · ") + (known ? room.toUpperCase(Locale.ROOT) + " · #" + number : "UNKNOWN ROOM");
+		String head = (editing ? "EDIT POINT · " : "NEW POINT · ") + (known ? room.toUpperCase(Locale.ROOT) + (number > 0 ? " · #" + number : "") : "UNKNOWN ROOM");
 		ui.sectionLabel(head, left + PAD, top + PAD, HudTheme.secondary());
 		if (known) {
 			String at = "room " + place;

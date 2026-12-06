@@ -1,5 +1,13 @@
+/*
+ * The finding of the egg sacs (findEggSacs) is adapted from SkyHanni (https://github.com/hannibal002/SkyHanni),
+ * src/main/java/at/hannibal2/skyhanni/: features/slayer/spider/SpiderEggSacHighlighter.kt,
+ * Copyright (C) 2026 the SkyHanni contributors.
+ * SkyHanni is licensed under the GNU Lesser General Public License, version 2.1 (assets/lumio-skyblock/LICENSE-skyhanni.txt in this jar). As
+ * section 3 of that license allows, the adapted code is used under the GNU General Public License, version 3, the license of this add-on.
+ */
 package dev.tim1337.lumio.skyblock.slayer;
 
+import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
@@ -115,7 +123,7 @@ final class BossReader {
 			if (distance > 6) {
 				continue;
 			}
-			String text = SkyBlockArea.plainLine(tag.text());
+			String text = OutsideText.cut(SkyBlockArea.plainLine(OutsideText.cut(tag.text(), OutsideText.MOST_NAME)), OutsideText.MOST_NAME);
 			if (text.contains("Spawned") || text.contains("SLAYER BOSS")) {
 				continue;
 			}
@@ -284,7 +292,7 @@ final class BossReader {
 			if (demon != null) {
 				phase = "Demons: kill them";
 				color = SystemColors.ORANGE;
-				detail = SkyBlockArea.plainLine(demon.text()).replace("☠", "");
+				detail = SkyBlockArea.plainLine(OutsideText.cut(demon.text(), OutsideText.MOST_NAME)).replace("☠", "");
 				detail = HEALTH_TAIL.matcher(detail).replaceAll("").strip();
 			} else if (attunement != null) {
 				phase = attunement.split(" ")[0];

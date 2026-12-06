@@ -53,6 +53,8 @@ public final class DungeonWaypointsScreen extends Screen {
 	private static final int LIST_WIDTH = 170;
 	private static final int EDITOR_WIDTH = 170;
 	private static final int HEADER = 36;
+	/** The height of a label between the rooms. */
+	private static final int LIST_LABEL = 12;
 	private static final int FIELD = 16;
 	private static final int CHIP = 13;
 	private static final int POINT_ROW = 16;
@@ -67,6 +69,11 @@ public final class DungeonWaypointsScreen extends Screen {
 	private static final float MOST_ZOOM = 3f;
 	private static final float LEAST_ZOOM = 0.6f;
 
+	/** The button that deletes everything, and how long its second click counts. */
+	private static final String DELETE_ALL = "Delete all points";
+	private static final long DELETE_ASK_MILLIS = 3_000L;
+	private static final long NOT_ASKED = Long.MIN_VALUE / 2;
+
 	private final Screen back;
 	private final DungeonWaypointsFeature feature;
 	private final List<CurrentRoom.RoomData> allRooms = CurrentRoom.allRooms();
@@ -80,12 +87,15 @@ public final class DungeonWaypointsScreen extends Screen {
 	private float zoom = 1f;
 	private int listScroll;
 	private int pointScroll;
+	private int importScroll;
 	private int menuFor = -1;
 	/** The last point deleted, for its undo, and when. */
 	private DungeonWaypoint undoPoint;
 	private int undoIndex;
 	private String undoRoom;
 	private long undoAt;
+	/** When Delete all points was clicked the first time. */
+	private long deleteAskedAt = NOT_ASKED;
 	/** The import being looked at before it is applied: the rooms read, which of them merge, and whether it is Odin's list. */
 	private Map<String, List<DungeonWaypoint>> pending;
 	private final Set<String> merged = new HashSet<>();
@@ -97,6 +107,8 @@ public final class DungeonWaypointsScreen extends Screen {
 	private final List<Hit> hits = new ArrayList<>();
 	/** The frame's graphics, for clipping the lists. */
 	private GuiGraphicsExtractor graphics;
+	/** The part of the screen drawn in now: left, top, right and bottom; null for all of it. */
+	private int[] clip;
 
 	private record Hit(float x, float y, float width, float height, Runnable action) {
 		boolean contains(double mouseX, double mouseY) {
@@ -134,7 +146,8 @@ public final class DungeonWaypointsScreen extends Screen {
 		ui.textAtScaled("Per room, turned with the room. Import from Odin, edit here or in the room.", left + PAD, top + PAD + 15, TextScale.SMALL,
 			HudTheme.secondary());
 		float exportX = button(ui, "Export", left + panelWidth - PAD, top + PAD, true, () -> exportOpen = !exportOpen);
-		button(ui, "Import", exportX - 6, top + PAD, true, this::startImport);
+		float importX = button(ui, "Import", exportX - 6, top + PAD, true, this::startImport);
+		deleteAll(ui, importX - 6, top + PAD);
 		int bodyTop = top + HEADER + 6;
 		int bodyBottom = top + panelHeight - PAD;
 		drawRooms(ui, left + PAD, bodyTop, LIST_WIDTH, bodyBottom - bodyTop);
@@ -151,7 +164,29 @@ public final class DungeonWaypointsScreen extends Screen {
 	}
 
 	private void clip(float x, float y, float clipWidth, float clipHeight) {
-		graphics.enableScissor(Math.round(x), Math.round(y), Math.round(x + clipWidth), Math.round(y + clipHeight));
+		clip = new int[] {Math.round(x), Math.round(y), Math.round(x + clipWidth), Math.round(y + clipHeight)};
+		graphics.enableScissor(clip[0], clip[1], clip[2], clip[3]);
+	}
+
+	private void unclip() {
+		graphics.disableScissor();
+		clip = null;
+	}
+
+	/** Takes clicks where something was drawn: only in the part of it that the clip leaves visible. */
+	private void hit(float x, float y, float width, float height, Runnable action) {
+		float left = clip == null ? x : Math.max(x, clip[0]);
+		float top = clip == null ? y : Math.max(y, clip[1]);
+		float right = clip == null ? x + width : Math.min(x + width, clip[2]);
+		float bottom = clip == null ? y + height : Math.min(y + height, clip[3]);
+		if (right > left && bottom > top) {
+			hits.add(new Hit(left, top, right - left, bottom - top, action));
+		}
+	}
+
+	/** @return how far a list is scrolled, at most to its last row */
+	private static int scrolled(int scroll, int rowsHeight, int shownHeight) {
+		return Math.clamp(scroll, 0, Math.max(0, rowsHeight - shownHeight));
 	}
 
 	/** A small button, its right edge at a place when {@code fromRight}. @return its left edge */
@@ -161,15 +196,48 @@ public final class DungeonWaypointsScreen extends Screen {
 		ui.roundedSmooth(buttonX, y, buttonWidth, 16, 6f, Draw.withOpacity(0xFFFFFFFF, 0.08f));
 		ui.ring(Math.round(buttonX), Math.round(y), Math.round(buttonWidth), 16, 6f, 1, Draw.withOpacity(0xFFFFFFFF, 0.14f));
 		ui.textAtScaled(label, buttonX + 8, y + 4, TextScale.SMALL, HudTheme.text());
-		hits.add(new Hit(buttonX, y, buttonWidth, 16, action));
+		hit(buttonX, y, buttonWidth, 16, action);
 		return buttonX;
+	}
+
+	/** Every point of every room deleted: red, only on the second click, and for a moment afterwards its Undo in the same place. */
+	private void deleteAll(Canvas ui, float right, float y) {
+		if (feature.undoOpen()) {
+			button(ui, "Undo delete all", right, y, true, () -> {
+				feature.undoDelete();
+				selected = -1;
+			});
+			return;
+		}
+		if (!feature.anyPoints()) {
+			return;
+		}
+		boolean asked = System.currentTimeMillis() - deleteAskedAt < DELETE_ASK_MILLIS;
+		// as wide as its longer text, so the second click lands where the first one did
+		float textWidth = ui.widthScaled(DELETE_ALL, TextScale.SMALL);
+		float buttonWidth = textWidth + 16;
+		float x = right - buttonWidth;
+		ui.roundedSmooth(x, y, buttonWidth, 16, 6f, Draw.withOpacity(SystemColors.RED, asked ? 0.4f : 0.12f));
+		ui.ring(Math.round(x), Math.round(y), Math.round(buttonWidth), 16, 6f, 1, Draw.withOpacity(SystemColors.RED, 0.6f));
+		String text = asked ? "Click again" : DELETE_ALL;
+		ui.textAtScaled(text, x + (buttonWidth - ui.widthScaled(text, TextScale.SMALL)) / 2f, y + 4, TextScale.SMALL, asked ? HudTheme.text() : SystemColors.RED);
+		hit(x, y, buttonWidth, 16, () -> {
+			if (asked) {
+				deleteAskedAt = NOT_ASKED;
+				feature.clearAll();
+				selected = -1;
+				menuFor = -1;
+			} else {
+				deleteAskedAt = System.currentTimeMillis();
+			}
+		});
 	}
 
 	private float chip(Canvas ui, String label, float x, float y, boolean on, Runnable action) {
 		float chipWidth = ui.widthScaled(label, TextScale.SMALL * 0.9f) + 10;
 		ui.roundedSmooth(x, y, chipWidth, CHIP, 5f, on ? Draw.withOpacity(ui.accent(), 0.35f) : Draw.withOpacity(0xFFFFFFFF, 0.06f));
 		ui.textAtScaled(label, x + 5, y + 3, TextScale.SMALL * 0.9f, on ? HudTheme.text() : HudTheme.secondary());
-		hits.add(new Hit(x, y, chipWidth, CHIP, action));
+		hit(x, y, chipWidth, CHIP, action);
 		return x + chipWidth + 4;
 	}
 
@@ -178,7 +246,7 @@ public final class DungeonWaypointsScreen extends Screen {
 		float x = right - switchWidth;
 		ui.roundedSmooth(x, y, switchWidth, 12, 6f, on ? ui.accent() : Draw.withOpacity(0xFFFFFFFF, 0.18f));
 		ui.discAt(on ? x + switchWidth - 6 : x + 6, y + 6, 9, 0xFFFFFFFF);
-		hits.add(new Hit(x, y, switchWidth, 12, action));
+		hit(x, y, switchWidth, 12, action);
 	}
 
 	private void drawRooms(Canvas ui, int x, int y, int width, int height) {
@@ -188,10 +256,10 @@ public final class DungeonWaypointsScreen extends Screen {
 		}
 		ui.textAtScaled(search.isEmpty() && !searchFocused ? "Search rooms" : search + (searchFocused ? "|" : ""), x + 6, y + 4, TextScale.SMALL,
 			search.isEmpty() ? HudTheme.secondary() : HudTheme.text());
-		hits.add(new Hit(x, y, width, FIELD, () -> {
+		hit(x, y, width, FIELD, () -> {
 			searchFocused = true;
 			titleFocused = false;
-		}));
+		});
 		float chipX = x;
 		for (Filter each : Filter.values()) {
 			chipX = chip(ui, each.label, chipX, y + FIELD + 5, filter == each, () -> {
@@ -216,23 +284,26 @@ public final class DungeonWaypointsScreen extends Screen {
 			}
 		}
 		int listTop = y + FIELD + CHIP + 12;
-		clip(x, listTop, width, height - (listTop - y));
+		int listHeight = height - (listTop - y);
+		int labels = (runCount > 0 ? 1 : 0) + (allCount > 0 ? 1 : 0);
+		listScroll = scrolled(listScroll, rows.size() * ROW + labels * LIST_LABEL, listHeight);
+		clip(x, listTop, width, listHeight);
 		float rowY = listTop - listScroll;
 		String here = feature.roomHere();
 		for (int i = 0; i < rows.size(); i++) {
 			if (i == 0 && runCount > 0) {
 				ui.sectionLabel("THIS RUN", x + 2, rowY, HudTheme.secondary());
-				rowY += 12;
+				rowY += LIST_LABEL;
 			}
 			if (i == runCount) {
 				ui.sectionLabel("ALL ROOMS · " + allCount, x + 2, rowY, HudTheme.secondary());
-				rowY += 12;
+				rowY += LIST_LABEL;
 			}
 			String name = rows.get(i);
 			drawRoomRow(ui, name, x, rowY, width, name.equals(here));
 			rowY += ROW;
 		}
-		graphics.disableScissor();
+		unclip();
 	}
 
 	private boolean matches(String name) {
@@ -274,7 +345,7 @@ public final class DungeonWaypointsScreen extends Screen {
 		int count = feature.points(name).size();
 		String line = (data == null ? "Room" : label(data.type())) + " · " + count + (count == 1 ? " point" : " points");
 		ui.textAtScaled(line, x + 25, y + 13, TextScale.SMALL * 0.8f, HudTheme.secondary());
-		hits.add(new Hit(x, y, width - 28, ROW - 3, () -> choose(name)));
+		hit(x, y, width - 28, ROW - 3, () -> choose(name));
 		toggle(ui, x + width - 5, y + 5, feature.roomOn(name), () -> feature.setRoomOn(name, !feature.roomOn(name)));
 	}
 
@@ -329,21 +400,23 @@ public final class DungeonWaypointsScreen extends Screen {
 		int listHeight = y + height - listTop;
 		ui.roundedSmooth(x, listTop, width, listHeight, 8f, Draw.withOpacity(0xFFFFFFFF, 0.03f));
 		clip(x, listTop, width, listHeight);
+		pointScroll = scrolled(pointScroll, points.size() * POINT_ROW + 2 * 3, listHeight);
 		float rowY = listTop + 3 - pointScroll;
+		int[] numbers = DungeonPointLabel.numbers(points);
 		for (int i = 0; i < points.size(); i++) {
-			drawPointRow(ui, points.get(i), i, x + 3, rowY, width - 6);
+			drawPointRow(ui, points.get(i), i, numbers[i], x + 3, rowY, width - 6);
 			rowY += POINT_ROW;
 		}
-		graphics.disableScissor();
+		unclip();
 		if (menuFor >= 0 && menuFor < points.size()) {
 			float menuY = listTop + 3 - pointScroll + menuFor * POINT_ROW + POINT_ROW;
 			float menuX = x + width - 80;
 			ui.roundedSmooth(menuX, menuY, 76, 30, 6f, 0xF0202024);
 			int index = menuFor;
 			ui.textAtScaled("Duplicate", menuX + 6, menuY + 4, TextScale.SMALL, HudTheme.text());
-			hits.add(new Hit(menuX, menuY, 76, 14, () -> duplicate(index)));
+			hit(menuX, menuY, 76, 14, () -> duplicate(index));
 			ui.textAtScaled("Delete", menuX + 6, menuY + 17, TextScale.SMALL, SystemColors.RED);
-			hits.add(new Hit(menuX, menuY + 14, 76, 14, () -> delete(index)));
+			hit(menuX, menuY + 14, 76, 14, () -> delete(index));
 		}
 	}
 
@@ -376,9 +449,9 @@ public final class DungeonWaypointsScreen extends Screen {
 			}
 			ui.icon(point.type().icon(), Math.round(px - 4), Math.round(py - 4), 8, 0xFFFFFFFF);
 			int index = i;
-			hits.add(new Hit(px - 7, py - 7, 14, 14, () -> select(index)));
+			hit(px - 7, py - 7, 14, 14, () -> select(index));
 		}
-		graphics.disableScissor();
+		unclip();
 		ui.textAtScaled("Top-down · ↺ ↻ turn it to match the room in game", x + 6, y + height - 10, TextScale.SMALL * 0.8f, HudTheme.secondary());
 		float buttonX = x + width - 4;
 		for (String label : new String[] {"−", "+", "↻", "↺"}) {
@@ -391,7 +464,7 @@ public final class DungeonWaypointsScreen extends Screen {
 				case "↻" -> () -> previewTurns = (previewTurns + 1) % 4;
 				default -> () -> previewTurns = (previewTurns + 3) % 4;
 			};
-			hits.add(new Hit(buttonX, y + 4, 14, 14, action));
+			hit(buttonX, y + 4, 14, 14, action);
 		}
 	}
 
@@ -407,15 +480,17 @@ public final class DungeonWaypointsScreen extends Screen {
 		return new float[] {across, down};
 	}
 
-	private void drawPointRow(Canvas ui, DungeonWaypoint point, int index, float x, float y, int width) {
+	private void drawPointRow(Canvas ui, DungeonWaypoint point, int index, int number, float x, float y, int width) {
 		boolean chosen = index == selected;
 		if (chosen) {
 			ui.roundedSmooth(x, y, width, POINT_ROW - 1, 5f, Draw.withOpacity(0xFFFFFFFF, 0.08f));
 		}
 		ui.roundedSmooth(x + 3, y + 2, 11, 11, 3f, 0xFF000000 | (point.argb() & 0xFFFFFF));
 		ui.icon(point.type().icon(), Math.round(x + 4.5f), Math.round(y + 3.5f), 8, 0xFFFFFFFF);
-		// the number its label shows in the world, then its title (the type, softer, where it has none)
-		ui.textAtScaledBold(String.valueOf(index + 1), x + 19, y + 4, TextScale.SMALL, HudTheme.secondary());
+		// its step number where it has one (the number its label shows with numbers on), then its title (the type, softer, where it has none)
+		if (number > 0) {
+			ui.textAtScaledBold(String.valueOf(number), x + 19, y + 4, TextScale.SMALL, HudTheme.secondary());
+		}
 		String title = DungeonPointLabel.plain(point.title());
 		ui.textAtScaled(title.isEmpty() ? point.type().label() : title, x + 19 + NUMBER_COLUMN, y + 4, TextScale.SMALL,
 			title.isEmpty() ? HudTheme.secondary() : HudTheme.text());
@@ -426,8 +501,8 @@ public final class DungeonWaypointsScreen extends Screen {
 			ui.textAtScaled("found", placeX - 30, y + 4, TextScale.SMALL, SystemColors.GREEN);
 		}
 		ui.textAtScaledBold("⋯", x + width - 12, y + 3, TextScale.SMALL, HudTheme.secondary());
-		hits.add(new Hit(x + width - 16, y, 16, POINT_ROW, () -> menuFor = menuFor == index ? -1 : index));
-		hits.add(new Hit(x, y, width - 18, POINT_ROW, () -> select(index)));
+		hit(x + width - 16, y, 16, POINT_ROW, () -> menuFor = menuFor == index ? -1 : index);
+		hit(x, y, width - 18, POINT_ROW, () -> select(index));
 	}
 
 	private void select(int index) {
@@ -458,10 +533,10 @@ public final class DungeonWaypointsScreen extends Screen {
 			ui.ring(Math.round(fieldX), Math.round(rowY), Math.round(right - fieldX), 14, 5f, 1, ui.accent());
 		}
 		ui.textAtScaled(point.title() + (titleFocused ? "|" : ""), fieldX + 4, rowY + 3, TextScale.SMALL, HudTheme.text());
-		hits.add(new Hit(fieldX, rowY, right - fieldX, 14, () -> {
+		hit(fieldX, rowY, right - fieldX, 14, () -> {
 			titleFocused = true;
 			searchFocused = false;
-		}));
+		});
 		rowY += 20;
 		ui.textAtScaled("Type", left, rowY + 3, TextScale.SMALL, HudTheme.secondary());
 		rowY += 13;
@@ -479,7 +554,7 @@ public final class DungeonWaypointsScreen extends Screen {
 			if (on) {
 				ui.ringAt(swatchX + 6, rowY + 6, 15, 1.2f, 0xFFFFFFFF);
 			}
-			hits.add(new Hit(swatchX, rowY, 12, 12, () -> edit(point.withColor((point.argb() & 0xFF000000) | rgb))));
+			hit(swatchX, rowY, 12, 12, () -> edit(point.withColor((point.argb() & 0xFF000000) | rgb)));
 			swatchX += 16;
 		}
 		rowY += 18;
@@ -533,6 +608,9 @@ public final class DungeonWaypointsScreen extends Screen {
 
 	private void drawImport(Canvas ui, int x, int y, int width, int height) {
 		ui.roundedSmooth(x, y, width, height, 10f, 0xF6202024);
+		// nothing behind the question takes its clicks
+		hit(x, y, width, height, () -> {
+		});
 		int points = pending.values().stream().mapToInt(List::size).sum();
 		ui.textAtScaledBold("Import " + points + " points in " + pending.size() + " rooms", x + 10, y + 8, TextScale.BODY, HudTheme.text());
 		ui.textAtScaled((pendingOdin ? "Odin's list" : "Lumio's list") + " · per room: replace its points, or merge", x + 10, y + 21, TextScale.SMALL,
@@ -540,7 +618,8 @@ public final class DungeonWaypointsScreen extends Screen {
 		int listTop = y + 36;
 		int listHeight = height - 64;
 		clip(x, listTop, width, listHeight);
-		float rowY = listTop - listScroll;
+		importScroll = scrolled(importScroll, pending.size() * (CHIP + 4), listHeight);
+		float rowY = listTop - importScroll;
 		for (Map.Entry<String, List<DungeonWaypoint>> entry : pending.entrySet()) {
 			String name = entry.getKey();
 			int now = feature.points(name).size();
@@ -552,7 +631,7 @@ public final class DungeonWaypointsScreen extends Screen {
 			chip(ui, "Merge", chipX, rowY, merge, () -> merged.add(name));
 			rowY += CHIP + 4;
 		}
-		graphics.disableScissor();
+		unclip();
 		float buttonY = y + height - 22;
 		float applyX = button(ui, "Apply", x + width - 10, buttonY, true, this::applyImport);
 		button(ui, "Cancel", applyX - 6, buttonY, true, () -> pending = null);
@@ -644,6 +723,7 @@ public final class DungeonWaypointsScreen extends Screen {
 		pendingOdin = DungeonWaypointsFeature.isOdin(text);
 		merged.clear();
 		listScroll = 0;
+		importScroll = 0;
 		exportOpen = false;
 	}
 
@@ -686,7 +766,9 @@ public final class DungeonWaypointsScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
 		int step = (int) Math.round(-scrollY * ROW);
-		if (pending != null || mouseX < width / 2.0 - 120) {
+		if (pending != null) {
+			importScroll = Math.max(0, importScroll + step);
+		} else if (mouseX < width / 2.0 - 120) {
 			listScroll = Math.max(0, listScroll + step);
 		} else {
 			pointScroll = Math.max(0, pointScroll + step / 2);

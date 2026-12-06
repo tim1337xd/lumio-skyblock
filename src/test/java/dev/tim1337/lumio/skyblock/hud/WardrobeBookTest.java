@@ -54,7 +54,7 @@ class WardrobeBookTest {
 	void theHeaderCountsWhatIsKnown() {
 		WardrobeBook book = new WardrobeBook();
 		book.see(1, 2, List.of(slot(1, WardrobeMenu.State.EQUIPPED, SET), slot(2, WardrobeMenu.State.READY, SET), slot(3, WardrobeMenu.State.LOCKED, NOTHING)));
-		assertEquals("2 of 17 slots used · slot 1 worn", book.summary());
+		assertEquals("2 of 18 slots used · slot 1 worn", book.summary());
 	}
 
 	@Test

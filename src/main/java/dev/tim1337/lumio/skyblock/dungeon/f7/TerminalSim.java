@@ -12,9 +12,9 @@ import java.util.Set;
  * Nothing of it ever reaches a server. Plain logic, tested without the game.
  */
 public final class TerminalSim {
-	/** The terminals that can be practised (the melody is about timing and is left out). */
+	/** The terminals that can be practised: all six. */
 	public static final List<Terminals.Kind> KINDS = List.of(Terminals.Kind.PANES, Terminals.Kind.NUMBERS, Terminals.Kind.RUBIX, Terminals.Kind.STARTS_WITH,
-		Terminals.Kind.SELECT);
+		Terminals.Kind.SELECT, Terminals.Kind.MELODY);
 	private static final int ROW = 9;
 	private static final String PANE = "_stained_glass_pane";
 	private static final String FILLER = "black" + PANE;
@@ -27,11 +27,24 @@ public final class TerminalSim {
 		"blue", "brown", "green", "red", "black"};
 	private static final String[] COLORED = {"_wool", "_stained_glass", "_dye", "_concrete"};
 	private static final int MOST_NUMBERS = 14;
+	/** The melody: its rows (the column's marks above and below, the three lanes between), the lanes' columns and the buttons' column. */
+	private static final int MELODY_ROWS = 5;
+	private static final int MELODY_FIRST_LANE = 1;
+	private static final int MELODY_LAST_LANE = 3;
+	private static final int MELODY_LEFT = 1;
+	private static final int MELODY_RIGHT = 5;
+	private static final int MELODY_BUTTON = 7;
 
 	private final Terminals.Kind kind;
 	private final String title;
 	private final int rows;
 	private final List<Terminals.Cell> cells;
+	/** The melody's state: the lane being played, the column to hit, and where its moving pane stands and goes. */
+	private Random random;
+	private int lane;
+	private int column;
+	private int mover;
+	private int direction;
 
 	private TerminalSim(Terminals.Kind kind, String title, int rows, List<Terminals.Cell> cells) {
 		this.kind = kind;
@@ -48,7 +61,8 @@ public final class TerminalSim {
 			case RUBIX -> area(kind, kind.title(), 5, 1, 3, 3, 3, random,
 				slot -> pane(slot, Terminals.RUBIX_ORDER.get(random.nextInt(Terminals.RUBIX_ORDER.size()))));
 			case STARTS_WITH -> startsWith(random);
-			default -> select(random);
+			case SELECT -> select(random);
+			case MELODY -> melody(random);
 		};
 	}
 
@@ -103,6 +117,60 @@ public final class TerminalSim {
 		});
 	}
 
+	private static TerminalSim melody(Random random) {
+		List<Terminals.Cell> cells = new ArrayList<>();
+		for (int slot = 0; slot < MELODY_ROWS * ROW; slot++) {
+			cells.add(pane(slot, "black"));
+		}
+		TerminalSim sim = new TerminalSim(Terminals.Kind.MELODY, Terminals.Kind.MELODY.title(), MELODY_ROWS, cells);
+		sim.random = random;
+		sim.lane = MELODY_FIRST_LANE;
+		sim.newLane();
+		return sim;
+	}
+
+	/** The melody moves on to its lane: a new column to hit, the pane back at the left. */
+	private void newLane() {
+		column = MELODY_LEFT + random.nextInt(MELODY_RIGHT - MELODY_LEFT + 1);
+		mover = MELODY_LEFT;
+		direction = 1;
+		layMelody();
+	}
+
+	/** Lays the melody's items out: the column's marks, the lanes (the played one with its moving pane) and the buttons. */
+	private void layMelody() {
+		boolean done = solved();
+		for (int slot = 0; slot < cells.size(); slot++) {
+			int row = slot / ROW;
+			int at = slot % ROW;
+			String item;
+			if (row < MELODY_FIRST_LANE || row > MELODY_LAST_LANE) {
+				item = at == column && !done ? "magenta" + PANE : FILLER;
+			} else if (at == MELODY_BUTTON) {
+				item = row == lane ? "lime_terracotta" : "red_terracotta";
+			} else if (at < MELODY_LEFT || at > MELODY_RIGHT) {
+				item = FILLER;
+			} else if (row != lane) {
+				item = "white" + PANE;
+			} else {
+				item = at == mover ? "lime" + PANE : "red" + PANE;
+			}
+			cells.set(slot, new Terminals.Cell(slot, item, 1, "", false));
+		}
+	}
+
+	/** One step of time: the melody's pane moves one column, turning at the lane's ends. Nothing for the other terminals. */
+	public void step() {
+		if (kind != Terminals.Kind.MELODY || solved()) {
+			return;
+		}
+		if (mover + direction < MELODY_LEFT || mover + direction > MELODY_RIGHT) {
+			direction = -direction;
+		}
+		mover += direction;
+		layMelody();
+	}
+
 	private static String nameOf(String color, String suffix) {
 		StringBuilder name = new StringBuilder();
 		for (String word : (color + suffix).split("_")) {
@@ -113,9 +181,25 @@ public final class TerminalSim {
 		return name.toString();
 	}
 
-	/** One click of the player on a slot, with the terminal's own rules: a wrong click changes nothing. @param right whether it was the right button */
-	public void click(int slot, boolean right) {
+	/**
+	 * One click of the player on a slot, with the terminal's own rules: a wrong click changes nothing. A middle click counts as a left click, as
+	 * on Hypixel's terminals.
+	 */
+	public void click(int slot, TerminalClicks.Click click) {
 		if (slot < 0 || slot >= cells.size()) {
+			return;
+		}
+		boolean right = click == TerminalClicks.Click.RIGHT;
+		if (kind == Terminals.Kind.MELODY) {
+			// the button of the played lane, while its pane stands in the column
+			if (!solved() && slot == lane * ROW + MELODY_BUTTON && mover == column) {
+				lane++;
+				if (solved()) {
+					layMelody();
+				} else {
+					newLane();
+				}
+			}
 			return;
 		}
 		Terminals.Cell cell = cells.get(slot);
@@ -149,9 +233,9 @@ public final class TerminalSim {
 		return Terminals.solve(kind, title, cells, Set.of(), Terminals.RubixMode.FEWEST, null);
 	}
 
-	/** @return whether the terminal is done (the color terminal: all one color) */
+	/** @return whether the terminal is done (the color terminal: all one color; the melody: every lane played) */
 	public boolean solved() {
-		return solution().isEmpty();
+		return kind == Terminals.Kind.MELODY ? lane > MELODY_LAST_LANE : solution().isEmpty();
 	}
 
 	public Terminals.Kind kind() {

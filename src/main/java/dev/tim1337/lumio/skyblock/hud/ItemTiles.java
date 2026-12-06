@@ -7,6 +7,7 @@ import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
 import dev.tim1337.lumio.skyblock.data.ItemTypes;
+import dev.tim1337.lumio.skyblock.data.Rarity;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -58,7 +59,7 @@ final class ItemTiles {
 
 	private static void draw(Canvas ui, GuiGraphicsExtractor graphics, ItemRepo.Entry entry, int x, int y, int size, float hover, float ring, boolean slot,
 		boolean rarityLine) {
-		int rarity = ItemTypes.of(entry).rank() >= 0 ? 0xFF000000 | entry.rarityColor() : 0;
+		int rarity = ItemTypes.of(entry).rank() >= 0 ? Rarity.shown(entry.rarityColor()) : 0;
 		if (slot) {
 			ui.rounded(x, y, size, size, Radius.SM, Draw.mix(HudTheme.slot(), HudTheme.text(), 0.03f));
 		}

@@ -21,6 +21,26 @@ class RepoDataTest {
 		"enchants":{"SWORD":["sharpness","ultimate_wise","ultimate_soul_eater"],"HOE":["turbo_coco"]}}""").getAsJsonObject();
 
 	@Test
+	void theRarityColorComesFromTheLastRarityLine() {
+		assertEquals(0xFFFFAA00, color("§7§8This item can be reforged!", "§6§lLEGENDARY DUNGEON SWORD"));
+		assertEquals(0xFFFFFFFF, color("§7Right-click to use"), "no rarity line");
+	}
+
+	/** A shard's rarity line ends with its number in the Hunting Box, in a grey of its own. */
+	@Test
+	void aShardHasItsRaritysColor() {
+		assertEquals(0xFFFFFFFF, color("§eShift Right-click to move all!", "", "§f§lCOMMON FOREST SHARD §8(ID C58)"));
+		assertEquals(0xFF55FF55, color("§eShift Right-click to move all!", "", "§a§lUNCOMMON FOREST SHARD §8(ID U46)"));
+		assertEquals(0xFF5555FF, color("", "§4❣ §cRequires §aHunting Skill 10§c.", "§9§lRARE FOREST SHARD §8(ID R34)"));
+		assertEquals(0xFFAA00AA, color("", "§4❣ §cRequires §aHunting Skill 15§c.", "§5§lEPIC COMBAT SHARD §8(ID E39)"));
+		assertEquals(0xFFFFAA00, color("§eShift Right-click to move all!", "", "§6§lLEGENDARY COMBAT SHARD §8(ID L42)"));
+	}
+
+	private static int color(String... lore) {
+		return new ItemRepo.Entry("ANY", "Any", List.of(lore), "minecraft:player_head", "", "", false).rarityColor();
+	}
+
+	@Test
 	void levelsMakeTheTier() {
 		EnchantTiers tiers = EnchantTiers.of(ENCHANTS);
 		assertEquals(EnchantTiers.Tier.PERFECT, tiers.tier("Sharpness", 7));

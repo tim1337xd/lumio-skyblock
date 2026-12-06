@@ -13,7 +13,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/** The solvers' own logic, without the game: the best Tic Tac Toe move, the way out of Ice Path, the Teleport Maze's view, the lever order. */
+/** The solvers' own logic, without the game: the best Tic Tac Toe move, the way out of Ice Path, the lever order. */
 class RoomPuzzlesTest {
 	private static char[] board(String rows) {
 		return rows.replace('.', TicTacToePuzzle.EMPTY).toCharArray();
@@ -40,45 +40,41 @@ class RoomPuzzlesTest {
 
 	@Test
 	void icePathSlidesToTheWayOut() {
-		boolean[][] blocked = new boolean[IcePathPuzzle.SIZE][IcePathPuzzle.SIZE];
-		// a wall in the first row everywhere but the way out, and one block to stop at
-		for (int column = 0; column < IcePathPuzzle.SIZE; column++) {
-			blocked[0][column] = column < 7 || column > 9;
+		SlideBoard ice = new SlideBoard();
+		// the door side walled but for its gap, and one block on the far side to stop at
+		for (int x = SlideBoard.MIN_X; x <= SlideBoard.MAX_X; x++) {
+			ice.setStone(x, SlideBoard.MAX_Z, x < SlideBoard.GAP_MIN_X || x > SlideBoard.GAP_MAX_X);
 		}
-		blocked[16][8] = true;
-		// from the bottom left: right along the bottom, stopped by nothing until the edge, then up ... the search finds a way
-		List<int[]> way = IcePathPuzzle.wayOut(blocked, 16, 0);
-		assertFalse(way.isEmpty());
-		assertArrayEquals(new int[] {16, 0}, way.getFirst());
-		int[] last = way.getLast();
-		assertEquals(0, last[0]);
-		assertTrue(last[1] >= 7 && last[1] <= 9);
-		// every step is a slide along one line
-		for (int i = 0; i + 1 < way.size(); i++) {
-			int[] from = way.get(i);
-			int[] to = way.get(i + 1);
-			assertTrue(from[0] == to[0] || from[1] == to[1]);
+		ice.setStone(15, SlideBoard.MIN_Z, true);
+		List<int[]> way = ice.wayOut(23, 8);
+		assertEquals(3, way.size(), "two slides: along the far side to the block, then out through the gap");
+		assertArrayEquals(new int[] {23, 8}, way.getFirst());
+		assertArrayEquals(new int[] {16, 8}, way.get(1));
+		assertArrayEquals(new int[] {16, 24}, way.getLast());
+		// already in the gap: the way is where it stands
+		assertEquals(1, ice.wayOut(15, 24).size());
+		// a changed board is counted again: a block in the way makes the way longer, never wrong
+		ice.setStone(16, 20, true);
+		List<int[]> longer = ice.wayOut(23, 8);
+		assertTrue(longer.size() > 3);
+		for (int i = 0; i + 1 < longer.size(); i++) {
+			int[] from = longer.get(i);
+			int[] to = longer.get(i + 1);
+			assertTrue(from[0] == to[0] || from[1] == to[1], "every step is a slide along one line");
 		}
+		int[] last = longer.getLast();
+		assertEquals(SlideBoard.MAX_Z, last[1]);
+		assertTrue(last[0] >= SlideBoard.GAP_MIN_X && last[0] <= SlideBoard.GAP_MAX_X);
 	}
 
 	@Test
 	void icePathWithoutAWayOut() {
-		boolean[][] blocked = new boolean[IcePathPuzzle.SIZE][IcePathPuzzle.SIZE];
-		for (int column = 0; column < IcePathPuzzle.SIZE; column++) {
-			blocked[0][column] = true;
+		SlideBoard ice = new SlideBoard();
+		for (int x = SlideBoard.MIN_X; x <= SlideBoard.MAX_X; x++) {
+			ice.setStone(x, SlideBoard.MAX_Z, true);
 		}
-		assertTrue(IcePathPuzzle.wayOut(blocked, 8, 8).isEmpty());
-	}
-
-	@Test
-	void teleportMazeSeesThePadItFaces() {
-		// yaw 0 looks along +z
-		assertTrue(TeleportMazePuzzle.inView(0.5, 10.5, 0.5, 0.5, 0f));
-		assertFalse(TeleportMazePuzzle.inView(0.5, -10.5, 0.5, 0.5, 0f));
-		assertFalse(TeleportMazePuzzle.inView(5.5, 10.5, 0.5, 0.5, 0f));
-		// yaw 90 looks along -x
-		assertTrue(TeleportMazePuzzle.inView(-8.5, 0.5, 0.5, 0.5, 90f));
-		assertFalse(TeleportMazePuzzle.inView(0.5, 60.5, 0.5, 0.5, 0f));
+		assertTrue(ice.wayOut(15, 16).isEmpty());
+		assertTrue(ice.wayOut(0, 0).isEmpty(), "off the ice: no way");
 	}
 
 	@Test

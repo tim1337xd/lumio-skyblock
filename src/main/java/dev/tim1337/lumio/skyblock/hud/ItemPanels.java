@@ -34,6 +34,8 @@ import java.util.List;
 final class ItemPanels {
 	/** How far the mouse has to move before a press becomes a drag. */
 	private static final int DRAG_START = 4;
+	/** Two presses on the item window's header within this time are a double click: its place and size go back to the start. */
+	private static final long DOUBLE_CLICK_MILLIS = 300L;
 	private static final float ITEM_SIZE_STEP = 0.05f;
 	private static final int GUIDE_LABEL_HEIGHT = 12;
 	private static final int BADGE_HEIGHT = 13;
@@ -45,7 +47,9 @@ final class ItemPanels {
 
 	/** What a press of the mouse is doing. */
 	private enum Mode {
-		NONE, PRESS_PANEL, MOVE, RESIZE, PRESS_ITEM, DRAG_ITEM
+		NONE, PRESS_PANEL, MOVE, RESIZE, PRESS_ITEM, DRAG_ITEM,
+		/** The item window held by its header (a click until the mouse moves), moved, or pulled by its corner. */
+		PRESS_WINDOW, MOVE_WINDOW, RESIZE_WINDOW
 	}
 
 	private final ItemListFeature feature;
@@ -68,6 +72,8 @@ final class ItemPanels {
 	/** Whether the popup lies over the inventory or chest window (its slots are away meanwhile). */
 	private boolean popupOverGui;
 	private final int[] popupAnchor = new int[4];
+	/** When the item window's header was last pressed, for a double click. */
+	private long headerPressedAt;
 
 	private Mode mode = Mode.NONE;
 	private ItemPanelKind held;
@@ -277,7 +283,7 @@ final class ItemPanels {
 		hovered = null;
 		hoveredIn = null;
 		drawn = true;
-		if (startBox != null && (mode == Mode.MOVE || mode == Mode.RESIZE)) {
+		if (startBox != null && moving()) {
 			// the grid shows only while a panel is dragged or pulled, and only while it snaps to it
 			if (snapping()) {
 				HudEditor.drawGrid(ui, screenWidth, screenHeight);
@@ -336,6 +342,7 @@ final class ItemPanels {
 		}
 		drawPopup(ui, screen, graphics, dt, mouseX, mouseY);
 		if (search == null) {
+			bar.hide();
 			settings.close();
 		}
 		settings.draw(ui, bar.settingsButton(), screenWidth, screenHeight, mouseX, mouseY);
@@ -344,13 +351,15 @@ final class ItemPanels {
 		}
 		drawDrag(ui, graphics, mouseX, mouseY);
 		if (hovered != null && mode == Mode.NONE) {
+			// an ingredient of the recipe the window shows also says what the recipe's amount of it costs
+			RecipeCost.Part cost = hoveredIn == ItemPanelKind.DETAILS ? detail.costOf(hovered.id) : null;
 			switch (feature.onHover()) {
 				case TOOLTIP -> {
 					// the item's real tooltip, as in the inventory; the search's own lines are added to its block of added lines
-					feature.hover().hover(hovered);
+					feature.hover().hover(hovered, cost);
 					ItemSearchHover.drawTooltip(graphics, hovered.stack(), mouseX, mouseY);
 				}
-				case CARD -> card.draw(ui, hovered, mouseX, mouseY, screenWidth, screenHeight);
+				case CARD -> card.draw(ui, hovered, cost, mouseX, mouseY, screenWidth, screenHeight);
 				case NONE -> {
 				}
 			}
@@ -364,19 +373,31 @@ final class ItemPanels {
 			return;
 		}
 		if (popup == null) {
-			// placed once, clear of every panel; it keeps this place while entries inside it are opened
-			ItemWindowPlace.Place place = ItemWindowPlace.place(popupAnchor, ItemListLayout.DETAIL_WIDTH, ItemListLayout.DETAIL_HEIGHT,
-				ItemListLayout.DETAIL_LEAST_WIDTH, ItemListLayout.DETAIL_LEAST_HEIGHT, screenWidth, screenHeight, gui, panelBoxes());
-			popup = place == null ? ItemListLayout.detail(screenWidth, screenHeight, gui, screenWidth) : place.box();
-			popupOverGui = place == null || place.overGui();
+			int[] kept = feature.windowFrame().box(screenWidth, screenHeight, gui, ItemDetailView.leastHeight());
+			if (kept != null) {
+				// the player put it somewhere: there, at that size, whatever item opens
+				popup = kept;
+				popupOverGui = ItemPanelLayout.overlaps(kept, gui);
+			} else {
+				// placed once, clear of every panel; it keeps this place while it is open, whatever is opened in it
+				ItemWindowPlace.Place place = ItemWindowPlace.place(popupAnchor, ItemListLayout.DETAIL_WIDTH, ItemListLayout.DETAIL_HEIGHT,
+					ItemListLayout.DETAIL_LEAST_WIDTH, ItemDetailView.leastHeight(), screenWidth, screenHeight, gui, panelBoxes());
+				popup = place == null ? ItemListLayout.detail(screenWidth, screenHeight, gui, screenWidth) : place.box();
+				popupOverGui = place == null || place.overGui();
+			}
 		}
+		boolean windowHeld = (mode == Mode.MOVE_WINDOW || mode == Mode.RESIZE_WINDOW) && dragBox != null;
 		boolean overGui = popupOverGui;
-		int[] where = popup;
+		int[] where = windowHeld ? dragBox : popup;
 		if (overGui) {
 			feature.hideSlots(screen);
 		}
 		graphics.nextStratum();
 		ItemRepo.Entry inWindow = detail.draw(ui, graphics, where, overGui, gui, dt, mouseX, mouseY);
+		if (!feature.layoutLocked()) {
+			// always shown, so the window reads as one that can be pulled larger
+			PanelFrame.resizeMark(ui, where);
+		}
 		if (detail.contains(mouseX, mouseY)) {
 			// the window lies over the panels: only what is under the mouse in it counts
 			hovered = inWindow;
@@ -420,7 +441,7 @@ final class ItemPanels {
 
 	/** The guides of a snap, the size badge, and an item being dragged with where it would land. */
 	private void drawDrag(Canvas ui, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		if (mode == Mode.MOVE || mode == Mode.RESIZE) {
+		if (moving()) {
 			graphics.nextStratum();
 			// the grid lines (or the screen's center line) the panel sits on, across the screen
 			int line = Draw.withOpacity(ui.accent(), GUIDE_OPACITY);
@@ -491,6 +512,9 @@ final class ItemPanels {
 			return true;
 		}
 		if (detail.id() != null && detail.contains(mouseX, mouseY)) {
+			if (pressWindow(mouseX, mouseY, button)) {
+				return true;
+			}
 			if (hovered != null && hoveredIn == ItemPanelKind.DETAILS && button == ScreenInput.LEFT && !detail.onControl(mouseX, mouseY)) {
 				// an item in the window: a click opens it there, a drag takes it to Pinned
 				startItem(hovered.id, ItemPanelKind.DETAILS, mouseX, mouseY);
@@ -546,7 +570,8 @@ final class ItemPanels {
 			return true;
 		}
 		if (kind == ItemPanelKind.ITEMS && items.click(mouseX, mouseY, fit.pinnedAsTab) || kind == ItemPanelKind.ITEMS && items.pinnedTab()
-			&& pinned.click(mouseX, mouseY, button) || kind == ItemPanelKind.PINNED && pinned.click(mouseX, mouseY, button)) {
+			&& pinned.click(mouseX, mouseY, button) || kind == ItemPanelKind.PINNED && pinned.click(mouseX, mouseY, button)
+			|| kind == ItemPanelKind.RECENT && button == ScreenInput.LEFT && recent.click(mouseX, mouseY)) {
 			UiSounds.click();
 			return true;
 		}
@@ -569,7 +594,80 @@ final class ItemPanels {
 		return true;
 	}
 
-	/** A press on the search bar: its Settings button, its grip (a move), its sides (wider or narrower), the clear button or the field (focus, right-click clears, a double click keeps the slots lit). */
+	/**
+	 * A press on the item window opened beside a click: its bottom right corner pulls it; its header (away from its buttons) holds it to move it, and
+	 * a double click there puts it back beside what was clicked, at its usual size. Not while the layout is locked.
+	 *
+	 * @return whether the press was for that
+	 */
+	private boolean pressWindow(double mouseX, double mouseY, int button) {
+		if (popup == null || box(ItemPanelKind.DETAILS) != null || button != ScreenInput.LEFT || feature.layoutLocked()) {
+			return false;
+		}
+		if (PanelFrame.atCorner(popup, mouseX, mouseY)) {
+			startWindow(Mode.RESIZE_WINDOW, mouseX, mouseY);
+			return true;
+		}
+		if (!detail.onHeader(mouseX, mouseY) || detail.onControl(mouseX, mouseY)) {
+			return false;
+		}
+		long now = System.currentTimeMillis();
+		if (now - headerPressedAt <= DOUBLE_CLICK_MILLIS) {
+			headerPressedAt = 0L;
+			feature.putWindowFrame(null, screenWidth, screenHeight, gui);
+			popup = null;
+			UiSounds.click();
+			return true;
+		}
+		headerPressedAt = now;
+		startWindow(Mode.PRESS_WINDOW, mouseX, mouseY);
+		return true;
+	}
+
+	private void startWindow(Mode how, double mouseX, double mouseY) {
+		mode = how;
+		held = null;
+		pressX = mouseX;
+		pressY = mouseY;
+		startBox = popup.clone();
+		dragBox = popup.clone();
+		guides = List.of();
+		badge = "";
+		settings.close();
+		grid.begin(screenWidth, screenHeight);
+	}
+
+	/** Moves the item window to the mouse, or pulls its corner there, snapping as the panels do and to the screen's edges and the item list. */
+	private void dragWindow(int mouseX, int mouseY) {
+		int dx = (int) Math.round(mouseX - pressX);
+		int dy = (int) Math.round(mouseY - pressY);
+		if (mode == Mode.MOVE_WINDOW) {
+			int[] moved = {startBox[0] + dx, startBox[1] + dy, startBox[2], startBox[3]};
+			PanelSnap.Result snapped = ItemWindowSnap.move(grid, moved, !snapping(), screenWidth, screenHeight, listBox());
+			dragBox = ItemWindowFrame.fitted(snapped.box(), screenWidth, screenHeight, startBox[2], startBox[3]);
+			guides = snapped.guides();
+			return;
+		}
+		int leastHeight = ItemDetailView.leastHeight();
+		int[] pulled = ItemWindowFrame.pulled(startBox, dx, dy, ItemWindowFrame.LEAST_WIDTH, leastHeight, screenWidth, screenHeight);
+		PanelSnap.Result snapped = PanelSnap.resize(grid, pulled, false, false, true, true, !snapping());
+		int[] box = snapped.box();
+		dragBox = ItemWindowFrame.pulled(startBox, box[0] + box[2] - startBox[0] - startBox[2], box[1] + box[3] - startBox[1] - startBox[3],
+			ItemWindowFrame.LEAST_WIDTH, leastHeight, screenWidth, screenHeight);
+		guides = snapped.guides();
+	}
+
+	/** @return the item list's box while it shows, for the item window to snap to; else null */
+	private int[] listBox() {
+		return itemsShown.value() < SHOWN_ALPHA ? null : box(ItemPanelKind.ITEMS);
+	}
+
+	/** @return whether a panel or the item window is being moved or pulled */
+	private boolean moving() {
+		return mode == Mode.MOVE || mode == Mode.RESIZE || mode == Mode.MOVE_WINDOW || mode == Mode.RESIZE_WINDOW;
+	}
+
+	/** A press on the search bar:its Settings button, its grip (a move), its sides (wider or narrower), the clear button or the field (focus, right-click clears, a double click keeps the slots lit). */
 	private boolean pressBar(int[] box, double mouseX, double mouseY, int button) {
 		if (PanelKit.inside(bar.settingsButton(), mouseX, mouseY)) {
 			settings.toggle();
@@ -590,10 +688,8 @@ final class ItemPanels {
 			startPanel(ItemPanelKind.SEARCH, Mode.RESIZE, edgesHere, box, mouseX, mouseY);
 			return true;
 		}
-		if (bar.onClear(mouseX, mouseY)) {
+		if (bar.onClear(mouseX, mouseY) || button == ScreenInput.RIGHT) {
 			feature.setSearch("");
-		} else if (button == ScreenInput.RIGHT) {
-			feature.rightClickSearch();
 		} else {
 			feature.clickSearch();
 		}
@@ -635,6 +731,13 @@ final class ItemPanels {
 		}
 		if (mode == Mode.PRESS_ITEM && moved) {
 			mode = Mode.DRAG_ITEM;
+		}
+		if (mode == Mode.PRESS_WINDOW && moved) {
+			mode = Mode.MOVE_WINDOW;
+			headerPressedAt = 0L;
+		}
+		if (mode == Mode.MOVE_WINDOW || mode == Mode.RESIZE_WINDOW) {
+			dragWindow(mouseX, mouseY);
 		}
 		if (mode == Mode.MOVE || mode == Mode.RESIZE) {
 			dragTo(mouseX, mouseY);
@@ -703,9 +806,9 @@ final class ItemPanels {
 		dragBox = onScreen == null ? box : onScreen;
 	}
 
-	/** @return whether a held panel snaps now: "Snap to the grid" is on and Shift is not held */
+	/** @return whether a held panel snaps now: always, but not while Shift is held */
 	private boolean snapping() {
-		return feature.snapOn() && !Minecraft.getInstance().hasShiftDown();
+		return !Minecraft.getInstance().hasShiftDown();
 	}
 
 	/** The mouse button let go. @return whether the panels used it */
@@ -725,6 +828,16 @@ final class ItemPanels {
 				if (free != null) {
 					feature.putPlace(windowKind, held, PanelPlace.of(free, screenWidth, screenHeight, gui));
 				}
+				UiSounds.click();
+			}
+			case MOVE_WINDOW, RESIZE_WINDOW -> {
+				// kept once for the window: every item opens here from now on, also after a restart
+				popup = dragBox;
+				popupOverGui = ItemPanelLayout.overlaps(popup, gui);
+				if (!popupOverGui) {
+					feature.showSlots();
+				}
+				feature.putWindowFrame(popup, screenWidth, screenHeight, gui);
 				UiSounds.click();
 			}
 			case PRESS_ITEM -> openDetail(dragId, dragFrom);
@@ -765,8 +878,8 @@ final class ItemPanels {
 		if (id == null || ItemRepo.get(id) == null) {
 			return;
 		}
-		if (from != ItemPanelKind.DETAILS || detail.id() == null) {
-			// opened from the panels: placed anew beside what was clicked; opened from inside the window, it keeps its place
+		if (detail.id() == null) {
+			// placed anew as it opens (where the player put it, or beside what was clicked); while it is open, whatever is opened keeps its place
 			popup = null;
 		}
 		detail.open(id);
@@ -793,6 +906,10 @@ final class ItemPanels {
 	boolean scroll(double mouseX, double mouseY, double amount) {
 		if (amount == 0) {
 			return false;
+		}
+		if (!Minecraft.getInstance().hasControlDown() && detail.scroll(mouseX, mouseY, amount)) {
+			// the item window lies over the panels: its list scrolls, nothing behind it
+			return true;
 		}
 		ItemPanelKind kind = panelAt(mouseX, mouseY);
 		if (kind == null) {
@@ -825,8 +942,14 @@ final class ItemPanels {
 	/** Nothing was drawn this frame (the list is hidden or off). */
 	void notDrawn() {
 		drawn = false;
+		bar.hide();
 		hovered = null;
 		ScreenRoom.clear();
+	}
+
+	/** @return whether the panels show without the search bar: beside the window, such as a large chest at a large GUI scale, is no room for it */
+	boolean searchHidden() {
+		return drawn && box(ItemPanelKind.SEARCH) == null;
 	}
 
 	/** @return the box of the first result, for Enter */

@@ -3,6 +3,7 @@ package dev.tim1337.lumio.skyblock.experiments;
 import dev.tim1337.lumio.api.LumioApi;
 import dev.tim1337.lumio.api.experimental.util.TextColors;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.ItemRepo;
 import dev.tim1337.lumio.skyblock.data.ProfitTracker;
 import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 import dev.tim1337.lumio.skyblock.profit.ProfitHudFeature;
@@ -148,7 +149,7 @@ public final class ExperimentProfit {
 		}
 		switch (reward.kind()) {
 			case XP -> tracker().count(XP, reward.amount());
-			case BOOK -> add(ExperimentFormats.bookId(reward.name()), reward.name());
+			case BOOK -> add(ItemRepo.bookProduct(reward.name(), ExperimentFormats.bookId(reward.name())), reward.name());
 			case BOTTLE -> add(ExperimentFormats.bottleId(reward.name()), reward.name());
 			case OTHER -> add(SkyBlockPrices.idForName(reward.name()), reward.name());
 		}

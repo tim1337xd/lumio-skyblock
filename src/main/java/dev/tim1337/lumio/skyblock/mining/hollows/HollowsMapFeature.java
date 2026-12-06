@@ -14,23 +14,27 @@ import dev.tim1337.lumio.api.experimental.draw.Radius;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.draw.TextScale;
 import dev.tim1337.lumio.api.experimental.ui.SettingRows;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.Logs;
 import dev.tim1337.lumio.api.experimental.util.ModFiles;
 import dev.tim1337.lumio.api.experimental.util.Threads;
 import dev.tim1337.lumio.api.experimental.util.WorldLabels;
 import dev.tim1337.lumio.api.feature.AddonPanel;
 import dev.tim1337.lumio.api.feature.KeyPlace;
+import dev.tim1337.lumio.api.setting.AddonSetting;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
 import dev.tim1337.lumio.skyblock.data.ChatGuard;
+import dev.tim1337.lumio.skyblock.data.DataFiles;
 import dev.tim1337.lumio.skyblock.data.LobbyId;
 import dev.tim1337.lumio.skyblock.data.PartyList;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.data.SkyBlockArea;
 import dev.tim1337.lumio.skyblock.dungeon.AnnouncementQueue;
+import dev.tim1337.lumio.skyblock.hud.MapLabels;
 import dev.tim1337.lumio.skyblock.hud.MapMarker;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -39,6 +43,8 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+
+import com.google.gson.JsonParser;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
@@ -53,8 +59,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -95,12 +99,17 @@ public class HollowsMapFeature extends AddonPanel {
 	private static final float NUCLEUS_OPACITY = 0.55f;
 	private static final float LABEL_SCALE = TextScale.SMALL * 0.62f;
 	private static final float NAME_SCALE = TextScale.SMALL * 0.62f;
+	/** How far a name's letters reach over its mark's middle in Lumio's font. */
+	private static final float NAME_LIFT = 2.5f;
+	private final MapLabels names = new MapLabels();
 	private static final int SPOT = 4;
 	private static final int SPOT_EDGE = 0xE0101012;
 	private static final float PARTY_ARROW = 0.7f;
 	private static final int PARTY_RGB = 0x5EE0D0;
 	/** How often the scoreboard is looked at, in client ticks, and how often the stay in a lobby is written down, in milliseconds. */
 	private static final int READ_TICKS = 20;
+	/** How long after the Crystal Hollows a place without a scoreboard can be their next lobby, in client ticks. */
+	private static final int CHANGE_TICKS = 100;
 	private static final long SEEN_SAVE_MILLIS = 10 * 60 * 1000;
 	/** The same place offered from chat again within this time is not offered twice, in milliseconds. */
 	private static final long OFFER_AGAIN_MILLIS = 30_000;
@@ -111,9 +120,9 @@ public class HollowsMapFeature extends AddonPanel {
 	/** Its own range, narrower than the panels' (0.5 to 2): a map smaller than this has unreadable rooms, a larger one covers the view. */
 	private final Slider size = add(make().slider("size", Component.literal("Size"), 1f, 0.6f, 1.6f, 2).percent(), "Map");
 	private final Slider opacity = add(make().slider("opacity", Component.literal("Opacity"), 0.9f, 0.3f, 1f, 2), "Map");
-	private final Toggle showNames = add(make().toggle("show_names", Component.literal("Show names"), true), "Map");
-	private final Toggle quadrantLabels = add(make().toggle("quadrant_labels", Component.literal("Show quadrant labels"), true), "Map");
-	private final Toggle myCoords = add(make().toggle("my_coords", Component.literal("Show my coordinates"), false), "Map");
+	private final Toggle showNames = add(make().toggle("show_names", Component.literal("Names"), true), "Map");
+	private final Toggle quadrantLabels = add(make().toggle("quadrant_labels", Component.literal("Quadrant labels"), true), "Map");
+	private final Toggle myCoords = add(make().toggle("my_coords", Component.literal("My coordinates"), false), "Map");
 	private final Toggle party = add(make().toggle("party", Component.literal("Party members"), false), "Map", "Only those the game shows near you");
 	private final Toggle waypoints = add(make().toggle("waypoints", Component.literal("Waypoints"), false), "Waypoints");
 	private final Choice<ShareTo> shareTo = add(make().choice("share_to", Component.literal("Share to"), ShareTo.PARTY, s -> Component.literal(s.label)),
@@ -131,29 +140,37 @@ public class HollowsMapFeature extends AddonPanel {
 	private int tickCount;
 	private String lobby = "";
 	private boolean inHollows;
-	private String lastArea = "";
+	private final Visits visits = new Visits();
 	private String lastOffer = "";
 	private long lastOfferAt;
 	private int shareNumber;
+	private int ticksSinceHollows = CHANGE_TICKS;
+	/** The world the waiting shares were made in. */
+	private Object sharedIn;
 
 	public HollowsMapFeature() {
 		super("crystal_hollows_map", "Crystal Hollows Map", "Crystal Hollows map with places found.",
 			false, Anchor.RIGHT, false, 10f, 60f);
+		defaultPlaceOn(Screen.MEDIUM, Anchor.RIGHT, false, 86f, 8f);
+		defaultPlaceOn(Screen.SMALL, Anchor.RIGHT, false, 83f, 46f, 0.6f);
 		pageGroup("Mineshafts and Hollows");
 		iconRgb(SystemColors.PURPLE_RGB);
 		iconName("map");
 		summary("The Hollows and places found here");
 		withoutHeader();
 		for (HollowsStructure structure : HollowsStructure.values()) {
-			add(SettingRows.buttons("found_" + structure.key(), Component.literal(structure.title), () -> foundText(structure), false, null,
+			AddonSetting<Void> place = add(SettingRows.buttons("found_" + structure.key(), Component.literal(structure.title), () -> foundText(structure), false, null,
 				() -> spotOf(structure) == null ? List.of() : List.of(new SettingRows.Button("Share", SettingRows.Kind.NORMAL, () -> share(structure)))),
 				"Places in this lobby");
+			// the color stands on the place's own row; it is saved under its own key
+			ColorChoice color = add(make().color("color_" + structure.key(), Component.literal(structure.title), structure.defaultRgb).ownColorOnly(),
+				"Places in this lobby");
+			color.visibleWhen(() -> false);
+			SettingRows.color(place, color);
+			colors.put(structure, color);
 		}
 		add(make().action("clear_lobby", Component.literal("Clear this lobby"), Component.literal("Clear"), true, this::clearLobby),
 			"Places in this lobby");
-		for (HollowsStructure structure : HollowsStructure.values()) {
-			colors.put(structure, add(make().color("color_" + structure.key(), Component.literal(structure.title), structure.defaultRgb).ownColorOnly(), "Colors"));
-		}
 	}
 
 	private static Map<HollowsStructure, HollowsLobbies.Spot> sample() {
@@ -170,9 +187,9 @@ public class HollowsMapFeature extends AddonPanel {
 		shareKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + SkyBlockAddon.ID + ".hollows_share", InputConstants.Type.KEYSYM,
 			InputConstants.UNKNOWN.getValue(), CATEGORY));
 		addKey(shareKey, KeyPlace.WORLD);
-		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-		LevelRenderEvents.COLLECT_SUBMITS.register(context -> world.draw(context));
-		WorldLabels.add((graphics, tracker) -> world.drawLabels(graphics));
+		ClientTickEvents.END_CLIENT_TICK.register(FeatureGuard.of(id()).tick(this::tick));
+		LevelRenderEvents.COLLECT_SUBMITS.register(FeatureGuard.of(id()).world(context -> world.draw(context)));
+		WorldLabels.add(FeatureGuard.of(id()).hud((graphics, tracker) -> world.drawLabels(graphics)));
 		// the chat line's buttons run these on the client only: nothing reaches the server
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) -> dispatcher.register(ClientCommands.literal("lumio")
 			.then(ClientCommands.literal("hollows")
@@ -201,17 +218,26 @@ public class HollowsMapFeature extends AddonPanel {
 			}, client);
 		}
 		pollQueue(client);
-		if (!isEnabled() || client.player == null || !SkyBlock.inSkyBlock()) {
-			inHollows = false;
-			return;
-		}
+		// taken on every tick: a press made while nothing can be shared must not be kept and share something later
 		boolean pressed = false;
 		while (shareKey != null && shareKey.consumeClick()) {
 			pressed = true;
 		}
+		pressed &= client.gui.screen() == null;
+		ticksSinceHollows = inHollows ? 0 : Math.min(ticksSinceHollows + 1, CHANGE_TICKS);
+		if (!isEnabled() || client.player == null || !SkyBlock.inSkyBlock()) {
+			// right after a lobby change the scoreboard is not there yet
+			if (pressed && isEnabled() && client.player != null && ticksSinceHollows < CHANGE_TICKS) {
+				tellNotRead();
+			}
+			inHollows = false;
+			visits.read("", null);
+			return;
+		}
 		if (++tickCount % READ_TICKS == 0) {
 			inHollows = HOLLOWS.equals(SkyBlockArea.island());
 			lobby = inHollows ? LobbyId.of(SkyBlockArea.sidebar()) : "";
+			visits.read(lobby, client.level);
 			if (inHollows) {
 				readArea(client);
 				long now = System.currentTimeMillis();
@@ -225,32 +251,71 @@ public class HollowsMapFeature extends AddonPanel {
 				writePlaces();
 			}
 		}
-		if (pressed && client.gui.screen() == null && inHollows) {
-			HollowsStructure structure = structureForKey(client);
-			if (structure != null) {
-				share(structure);
+		if (pressed) {
+			switch (visits.press(SkyBlockArea.island(), client.level)) {
+				case SHARE -> {
+					HollowsStructure structure = structureForKey(client);
+					if (structure != null) {
+						share(structure);
+					}
+				}
+				case NOT_READ -> tellNotRead();
+				case ELSEWHERE -> {
+				}
 			}
+		}
+	}
+
+	/** What a press of the share key does: it shares a place, says that this lobby is not read yet, or does nothing outside the Crystal Hollows. */
+	enum Press { SHARE, NOT_READ, ELSEWHERE }
+
+	/** Where a place found now is kept: the lobby with the world it was read in, and the area last seen. Plain, so it is unit tested. */
+	static final class Visits {
+		private String lastArea = "";
+		private String lobby = "";
+		private Object world;
+
+		void read(String lobby, Object world) {
+			this.lobby = lobby;
+			this.world = world;
+		}
+
+		/** @return the lobby of a world, or "" while it is not read there yet: the lobby just left must not get a place of the next one */
+		String lobbyIn(Object world) {
+			return world == this.world ? lobby : "";
+		}
+
+		/** @return what a press of the share key does now; until the lobby of this world is read, its places are those of the lobby just left */
+		Press press(String island, Object world) {
+			if (!island.isEmpty() && !HOLLOWS.equals(island)) {
+				return Press.ELSEWHERE;
+			}
+			return lobbyIn(world).isEmpty() ? Press.NOT_READ : Press.SHARE;
+		}
+
+		/** @return the structure whose area was just entered, or null; an area counts as seen only once the lobby is known */
+		HollowsStructure entered(String area, String lobby) {
+			if (lobby.isEmpty() || area.equals(lastArea)) {
+				return null;
+			}
+			lastArea = area;
+			return HollowsStructure.byArea(area);
 		}
 	}
 
 	/** The scoreboard's area: entering a structure's own area marks it where the player stands. */
 	private void readArea(Minecraft client) {
-		String area = SkyBlockArea.zone();
-		if (area.equals(lastArea)) {
-			return;
-		}
-		lastArea = area;
-		HollowsStructure structure = HollowsStructure.byArea(area);
+		HollowsStructure structure = visits.entered(SkyBlockArea.zone(), lobby);
 		if (structure != null) {
 			foundHere(client, structure);
 		}
 	}
 
 	private void foundHere(Minecraft client, HollowsStructure structure) {
-		if (client.player == null || lobby.isEmpty()) {
+		if (client.player == null) {
 			return;
 		}
-		if (lobbies.put(lobby, structure, client.player.getBlockX(), client.player.getBlockY(), client.player.getBlockZ(), true, System.currentTimeMillis())) {
+		if (lobbies.put(visits.lobbyIn(client.level), structure, client.player.getBlockX(), client.player.getBlockY(), client.player.getBlockZ(), true, System.currentTimeMillis())) {
 			dirty = true;
 		}
 	}
@@ -283,7 +348,7 @@ public class HollowsMapFeature extends AddonPanel {
 			return;
 		}
 		if (offer.structure() != null) {
-			if (lobbies.put(lobby, offer.structure(), offer.x(), offer.y(), offer.z(), false, System.currentTimeMillis())) {
+			if (lobbies.put(visits.lobbyIn(Minecraft.getInstance().level), offer.structure(), offer.x(), offer.y(), offer.z(), false, System.currentTimeMillis())) {
 				dirty = true;
 			}
 			return;
@@ -326,10 +391,11 @@ public class HollowsMapFeature extends AddonPanel {
 		int x = IntegerArgumentType.getInteger(context, "x");
 		int y = IntegerArgumentType.getInteger(context, "y");
 		int z = IntegerArgumentType.getInteger(context, "z");
-		if (structure == null || lobby.isEmpty() || !inHollows) {
+		String here = visits.lobbyIn(Minecraft.getInstance().level);
+		if (structure == null || here.isEmpty() || !inHollows) {
 			return 0;
 		}
-		if (lobbies.put(lobby, structure, x, y, z, false, System.currentTimeMillis())) {
+		if (lobbies.put(here, structure, x, y, z, false, System.currentTimeMillis())) {
 			dirty = true;
 			LumioChat.info(Component.literal(structure.title + " is on the map").withStyle(ChatFormatting.GRAY));
 		} else {
@@ -350,7 +416,7 @@ public class HollowsMapFeature extends AddonPanel {
 	/** @return the place the player is in (by the area), else the nearest place found in this lobby */
 	private HollowsStructure structureForKey(Minecraft client) {
 		HollowsStructure here = HollowsStructure.byArea(SkyBlockArea.zone());
-		Map<HollowsStructure, HollowsLobbies.Spot> spots = lobbies.spots(lobby);
+		Map<HollowsStructure, HollowsLobbies.Spot> spots = lobbies.spots(visits.lobbyIn(client.level));
 		if (here != null && spots.containsKey(here)) {
 			return here;
 		}
@@ -369,19 +435,33 @@ public class HollowsMapFeature extends AddonPanel {
 
 	/** Queues one message with the place, as the player asked (one press or one click); the queue sends it after its gap. */
 	private void share(HollowsStructure structure) {
-		HollowsLobbies.Spot spot = spotOf(structure);
+		Minecraft client = Minecraft.getInstance();
+		String here = visits.lobbyIn(client.level);
+		if (here.isEmpty()) {
+			tellNotRead();
+			return;
+		}
+		HollowsLobbies.Spot spot = lobbies.spots(here).get(structure);
 		if (spot == null) {
 			return;
 		}
+		sharedIn = client.level;
 		queue.add("hollows share " + shareNumber++, shareTo.get().command + HollowsChat.shareText(structure, spot.x(), spot.y(), spot.z()));
+	}
+
+	/** Nothing is shared and nothing waits: the player presses again once the lobby is known. */
+	private static void tellNotRead() {
+		LumioChat.info(Component.literal("Nothing shared: this lobby is not read yet").withStyle(ChatFormatting.GRAY));
 	}
 
 	private void pollQueue(Minecraft client) {
 		if (queue.waiting() == 0) {
 			return;
 		}
-		if (client.player == null || client.getConnection() == null || !isEnabled()) {
+		// a share that still waits for its gap belongs to the lobby it was made in
+		if (client.player == null || client.getConnection() == null || !isEnabled() || client.level != sharedIn) {
 			queue.clear();
+			sharedIn = null;
 			return;
 		}
 		AnnouncementQueue.Waiting next = queue.poll();
@@ -425,7 +505,7 @@ public class HollowsMapFeature extends AddonPanel {
 		String json = lobbies.toJson();
 		WORKER.execute(() -> {
 			try {
-				ModFiles.writeAtomically(ModFiles.file(FILE), json);
+				DataFiles.write(ModFiles.file(FILE), json);
 			} catch (IOException e) {
 				Logs.warn("Could not write the Crystal Hollows map", e);
 			}
@@ -433,13 +513,11 @@ public class HollowsMapFeature extends AddonPanel {
 	}
 
 	private static String read() {
-		try {
-			Path file = ModFiles.file(FILE);
-			return Files.exists(file) ? Files.readString(file) : null;
-		} catch (IOException | RuntimeException e) {
-			Logs.warn("Could not read the Crystal Hollows map", e);
-			return null;
-		}
+		return DataFiles.read(ModFiles.file(FILE), text -> {
+			// read by the lobbies later, which take what they can: what is no list of lobbies at all is kept beside the file
+			JsonParser.parseString(text).getAsJsonObject();
+			return text;
+		});
 	}
 
 	// -------------------------------------------------------------------------------------------------------------- HUD
@@ -500,12 +578,17 @@ public class HollowsMapFeature extends AddonPanel {
 		float nucleus = HollowsGeometry.nucleusOnMap(side);
 		ui.roundedSmooth(PAD + half - nucleus / 2f, PAD + half - nucleus / 2f, nucleus, nucleus, Radius.XXS,
 			Draw.withOpacity(0xFF000000 | HollowsGeometry.Quadrant.NUCLEUS.rgb, NUCLEUS_OPACITY));
+		names.begin(PAD, PAD + side);
 		if (quadrantLabels.get()) {
 			for (int i = 0; i < corners.length; i++) {
 				drawQuadrantLabel(ui, corners[i], i % 2 == 1, i / 2 == 1, half);
 			}
 		}
 		Map<HollowsStructure, HollowsLobbies.Spot> spots = live ? lobbies.spots(lobby) : simulated() ? SAMPLE : Map.of();
+		for (HollowsLobbies.Spot spot : spots.values()) {
+			names.add(PAD + HollowsGeometry.toMap(spot.x(), side) - SPOT / 2f, PAD + HollowsGeometry.toMap(spot.z(), side) - SPOT / 2f, SPOT, SPOT);
+		}
+		float letters = MapLabels.letters(NAME_SCALE);
 		for (Map.Entry<HollowsStructure, HollowsLobbies.Spot> entry : spots.entrySet()) {
 			float x = PAD + HollowsGeometry.toMap(entry.getValue().x(), side);
 			float y = PAD + HollowsGeometry.toMap(entry.getValue().z(), side);
@@ -514,9 +597,21 @@ public class HollowsMapFeature extends AddonPanel {
 			if (showNames.get()) {
 				String name = entry.getKey().shortName;
 				float width = ui.widthScaled(name, NAME_SCALE);
-				// right of the mark, or left of it near the right edge
-				float nameX = x + SPOT / 2f + 2 + width > PAD + side ? x - SPOT / 2f - 2 - width : x + SPOT / 2f + 2;
-				ui.textAtScaled(name, nameX, y - 2.5f, NAME_SCALE, 0xFFFFFFFF);
+				// right of the mark, or left of it near the right edge; where another name or mark is there, on its other side, under it or over it
+				float rightX = x + SPOT / 2f + 2;
+				float leftX = x - SPOT / 2f - 2 - width;
+				boolean toLeft = rightX + width > PAD + side;
+				float nameY = y - (Draw.pixelFont() ? letters / 2f : NAME_LIFT);
+				names.name();
+				if (!names.place(toLeft ? leftX : rightX, nameY, width, letters, 0f)
+					&& !((toLeft ? rightX + width <= PAD + side : leftX >= PAD) && names.place(toLeft ? rightX : leftX, nameY, width, letters, 0f))) {
+					float middle = Math.clamp(x - width / 2f, PAD, Math.max(PAD, PAD + side - width));
+					if (!names.place(middle, y + SPOT / 2f + 2, width, letters, width / 2f)) {
+						names.place(middle, y - SPOT / 2f - 2 - letters, width, letters, width / 2f);
+					}
+				}
+				names.add(names.x(), names.y(), width, letters);
+				ui.textAtScaled(name, names.x(), names.y(), NAME_SCALE, 0xFFFFFFFF);
 			}
 		}
 		if (live && party.get() && client.level != null) {
@@ -545,11 +640,13 @@ public class HollowsMapFeature extends AddonPanel {
 	}
 
 	/** A quadrant's name in its outer corner, in a lighter version of its color. */
-	private static void drawQuadrantLabel(Canvas ui, HollowsGeometry.Quadrant quadrant, boolean east, boolean south, float half) {
+	private void drawQuadrantLabel(Canvas ui, HollowsGeometry.Quadrant quadrant, boolean east, boolean south, float half) {
 		String label = ui.fitScaled(quadrant.label, half - 4, LABEL_SCALE);
 		float width = ui.widthScaled(label, LABEL_SCALE);
 		float x = east ? PAD + 2 * half - 2 - width : PAD + 2;
-		float y = south ? PAD + 2 * half - 2 - 7 * LABEL_SCALE : PAD + 2;
+		float letters = MapLabels.letters(LABEL_SCALE);
+		float y = south ? PAD + 2 * half - 2 - letters : PAD + 2;
+		names.add(x, y, width, letters);
 		ui.textAtScaled(label, x, y, LABEL_SCALE, Draw.mix(0xFF000000 | quadrant.rgb, 0xFFFFFFFF, 0.45f));
 	}
 }

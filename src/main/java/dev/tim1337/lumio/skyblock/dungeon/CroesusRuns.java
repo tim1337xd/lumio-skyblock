@@ -21,7 +21,7 @@ import com.google.gson.JsonObject;
  * by what the game says of each (opened, Kismet used). A run Croesus no longer lists is dropped.
  */
 final class CroesusRuns {
-	private static final Pattern RUN_LIST = Pattern.compile("^(?:\\((\\d+)/\\d+\\) )?Croesus$");
+	private static final Pattern RUN_LIST = Pattern.compile("^(?:\\((\\d{1,9})/\\d+\\) )?Croesus$");
 	private static final Pattern FLOOR = Pattern.compile("Floor ([IVX]+)");
 	private static final Pattern KUUDRA = Pattern.compile("^(?:Basic|Hot|Burning|Fiery|Infernal) Tier$");
 	private static final String MASTER = "Master";

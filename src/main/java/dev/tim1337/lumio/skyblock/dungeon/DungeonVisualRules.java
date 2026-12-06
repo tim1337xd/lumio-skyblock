@@ -20,7 +20,7 @@ public final class DungeonVisualRules {
 	static final String HEALER_FAIRY = "2eedcffc6a11a3834a28849cc316af7a2752a376d536cf84039cf79108b167ae";
 	static final String SOUL_WEAVER = "2f24ed6875304fa4a1f0c785b2cb6a6a72563e9f3e24ea55e18178452119aa66";
 	static final String TENTACLE = "37d83674926b89714e6b5a55470501c04b066dd87bf6c335cddc6e60a1a1a5f5";
-	/** The skulls of the player's own Soulweaver Gloves; not known yet (/lumio debug skulls finds it), so the rule matches nothing until then. */
+	/** The skulls of the player's own Soulweaver Gloves; not known yet, so the rule matches nothing until then. */
 	static final String SOULWEAVER_GLOVES = "";
 	private static final String SECTION = "Dungeons";
 

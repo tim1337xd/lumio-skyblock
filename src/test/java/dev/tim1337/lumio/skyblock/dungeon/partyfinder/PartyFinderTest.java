@@ -110,7 +110,7 @@ class PartyFinderTest {
 		assertEquals("Needs Catacombs 30 (you: 27)", cata.reason());
 		Verdict classLevel = PartyFinderVerdict.of(f7(), new Me("Plum", DungeonClass.MAGE, 35, 20), Taken.YELLOW);
 		assertEquals(Mark.RED, classLevel.mark());
-		assertEquals("Needs class level 25 (you: 20)", classLevel.reason());
+		assertEquals("Needs Mage 25 (you: 20)", classLevel.reason());
 	}
 
 	@Test
@@ -187,5 +187,87 @@ class PartyFinderTest {
 		assertFalse(PartyFinderLore.noteHas("Carry 2m per run", ""));
 		assertFalse(PartyFinderLore.noteHas("Carry 2m per run", " , "));
 		assertFalse(PartyFinderLore.noteHas("", "carry"));
+	}
+
+	/** An M5 party as the stand-in menu writes it (the Party Finder's wordings; no head lore has been recorded on Hypixel yet). */
+	private static Party m5(String... extra) {
+		List<String> lines = new ArrayList<>(List.of("Dungeon: Master Mode The Catacombs", "Floor: Floor V", "", "Class Level Required: 25",
+			"Dungeon Level Required: 30", "", "Members: ", " Fig: Mage (40)", " [VIP] Elm: Tank (35)", " Empty", " Empty", " Empty", ""));
+		lines.addAll(List.of(extra));
+		lines.add("Click to join!");
+		return PartyFinderLore.read("Fig's Party", lore(lines.toArray(String[]::new)));
+	}
+
+	@Test
+	void theFloorIsNormalWhenThePlayerFits() {
+		Party party = m5();
+		assertEquals("M5", party.floorLabel());
+		Verdict archer = PartyFinderVerdict.of(party, new Me("Plum", DungeonClass.ARCHER, 34, 29), Taken.YELLOW);
+		assertEquals(Mark.GREEN, archer.mark());
+		assertFalse(archer.misfits());
+		assertEquals("", archer.misfit());
+		// exactly at the requirement still fits
+		assertFalse(PartyFinderVerdict.of(party, new Me("Plum", DungeonClass.ARCHER, 30, 25), Taken.YELLOW).misfits());
+	}
+
+	@Test
+	void theFloorIsRedWhenTheClassIsTakenAndThePartyTakesNoSecondOne() {
+		Me mage = new Me("Plum", DungeonClass.MAGE, 40, 40);
+		for (String rule : List.of("No duplicate classes", "!Duplicate Classes: Not Allowed", "Allow Duplicates: No", "This party doesn't allow duplicate classes!")) {
+			Party party = m5(rule);
+			assertTrue(party.noDuplicates(), rule);
+			Verdict verdict = PartyFinderVerdict.of(party, mage, Taken.YELLOW);
+			assertTrue(verdict.misfits(), rule);
+			assertEquals(Mark.RED, verdict.mark(), "the box agrees, whatever a taken class counts as: " + rule);
+			assertEquals("Your class is taken: Mage", verdict.misfit());
+			assertEquals("Fig", verdict.takenBy());
+			// a rule line is no refusal of its own: with the class free the party still fits
+			assertFalse(PartyFinderVerdict.of(party, new Me("Plum", DungeonClass.HEALER, 40, 40), Taken.YELLOW).misfits(), rule);
+		}
+		// the class taken where no line forbids a second one: the box as chosen, the floor normal
+		for (String rule : List.of("", "Duplicates: Allowed", "Duplicate classes allowed")) {
+			Party party = rule.isEmpty() ? m5() : m5(rule);
+			assertFalse(party.noDuplicates(), rule);
+			assertFalse(PartyFinderVerdict.of(party, mage, Taken.YELLOW).misfits(), rule);
+			Verdict red = PartyFinderVerdict.of(party, mage, Taken.RED);
+			assertEquals(Mark.RED, red.mark());
+			assertFalse(red.misfits(), "red by the setting is no fact about the party: " + rule);
+		}
+	}
+
+	@Test
+	void theFloorIsRedWhenALevelIsBelowTheRequirement() {
+		Verdict catacombs = PartyFinderVerdict.of(m5(), new Me("Plum", DungeonClass.ARCHER, 24, 40), Taken.YELLOW);
+		assertTrue(catacombs.misfits());
+		assertEquals("Needs Catacombs 30 (you: 24)", catacombs.misfit());
+		assertEquals(catacombs.misfit(), catacombs.reason(), "the tooltip's red line names the same reason");
+		Verdict classLevel = PartyFinderVerdict.of(m5(), new Me("Plum", DungeonClass.ARCHER, 40, 20), Taken.YELLOW);
+		assertTrue(classLevel.misfits());
+		assertEquals("Needs Archer 25 (you: 20)", classLevel.misfit());
+		// the game's own red line and a full party are facts too
+		assertEquals("Requires Catacombs Level 30!", PartyFinderVerdict.of(m5("!Requires Catacombs Level 30!"), new Me("Plum", DungeonClass.NONE, -1, -1),
+			Taken.YELLOW).misfit());
+	}
+
+	@Test
+	void theFloorStaysNormalWhileAFactIsNotKnown() {
+		// the player's levels not read yet
+		assertFalse(PartyFinderVerdict.of(m5(), new Me("Plum", DungeonClass.ARCHER, -1, -1), Taken.YELLOW).misfits());
+		// no class selected: neither the class level nor a taken class can count, even in a party without duplicates
+		assertFalse(PartyFinderVerdict.of(m5("No duplicate classes"), new Me("Plum", DungeonClass.NONE, 40, 5), Taken.RED).misfits());
+		// the requirement missing in the lore: low levels count against nothing
+		Party open = PartyFinderLore.read("Fig's Party", lore("Dungeon: Master Mode The Catacombs", "Floor: Floor V", "", "Members: ", " Fig: Mage (40)",
+			" Empty", "", "Click to join!"));
+		assertEquals(0, open.dungeonLevel());
+		assertEquals(0, open.classLevel());
+		Verdict verdict = PartyFinderVerdict.of(open, new Me("Plum", DungeonClass.ARCHER, 1, 1), Taken.YELLOW);
+		assertEquals(Mark.GREEN, verdict.mark());
+		assertFalse(verdict.misfits());
+	}
+
+	@Test
+	void theSelectedClassMayHaveSomethingAfterIt() {
+		assertEquals(DungeonClass.HEALER, PartyFinderLore.selectedClass(lore("Currently Selected: Healer (32)")));
+		assertEquals(DungeonClass.NONE, PartyFinderLore.selectedClass(lore("Currently Selected: Healers")));
 	}
 }

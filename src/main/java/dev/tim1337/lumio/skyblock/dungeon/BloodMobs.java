@@ -14,8 +14,8 @@ import java.util.Set;
 
 /**
  * Which skulls belong to the blood room, by their texture hash (the end of the skin's address, which stays the same; the whole texture value carries a
- * time and does not): the Watcher's own, and his mobs'. Only heads on these lists count; anything else (the player's Soulweaver skulls, other
- * player-made heads, pets, items) is ignored. The lists are data in one resource file (NoammAddons, CC0, see CREDITS.md).
+ * time and does not): the Watcher's own, and his mobs'. The Watcher is found by his list; the blood camp follows his throws without the mob list
+ * (it misses newer skins), which only keeps the blood mobs visible elsewhere. The lists are data in one resource file (NoammAddons, CC0, see CREDITS.md).
  */
 public final class BloodMobs {
 	private static final String DATA = "/assets/lumio-skyblock/skyblock/dungeon/blood-mob-textures.json";
@@ -40,37 +40,9 @@ public final class BloodMobs {
 		return mobs.contains(hash);
 	}
 
-	/** A head first seen this close to the Watcher (across, in blocks) comes from him: he throws his mobs out from where he floats. */
-	public static final double THROWN_FROM_BLOCKS = 5;
-	/** A head that came from the Watcher counts once it is this much farther from him than where it was first seen, in blocks across. */
-	public static final double AWAY_BLOCKS = 0.5;
-
-	/**
-	 * Whether a head not on the list is one the Watcher threw out: an armor stand's skull that was first seen right at him and has since
-	 * moved away from him. The skulls of a player's Soulweaver Gloves fly toward a mob, so they come no farther from the Watcher than they
-	 * started (or start far from him); heads worn by players and heads lying as items are no armor stands and never get here.
-	 *
-	 * @param firstDistance how far from the Watcher it was first seen, across, in blocks
-	 * @param nowDistance   how far from him it is now
-	 */
-	public static boolean thrownOut(double firstDistance, double nowDistance) {
-		return firstDistance <= THROWN_FROM_BLOCKS && nowDistance - firstDistance >= AWAY_BLOCKS;
-	}
-
-	/** @return whether a head first seen at the Watcher has moved without getting farther from him: then it is not his, and is dropped */
-	public static boolean notThrown(double firstDistance, double nowDistance, double movedAcross) {
-		return firstDistance > THROWN_FROM_BLOCKS || movedAcross >= 2 * AWAY_BLOCKS && nowDistance - firstDistance < AWAY_BLOCKS;
-	}
-
-
-	/**
-	 * @param startedAtWatcher whether the head was first seen right at the Watcher: then it is one of his mobs also when its texture is not on
-	 *                         the list (Hypixel adds mobs and changes skins; a list alone left most of a run's mobs out)
-	 * @return whether a head is a blood mob: on the mob list or thrown out by the Watcher, near him, while he sends mobs, and not in the boss room
-	 */
-	public static boolean bloodMob(String hash, double distanceToWatcherSq, boolean watcherSending, boolean inBoss, boolean startedAtWatcher) {
-		return !inBoss && watcherSending && distanceToWatcherSq <= NEAR_WATCHER_BLOCKS * NEAR_WATCHER_BLOCKS && !watcher(hash)
-			&& (mob(hash) || startedAtWatcher);
+	/** @return whether a skull texture hash is the player's own Soulweaver skull, which flies to a mob and is never one of the Watcher's */
+	public static boolean playersOwn(String hash) {
+		return DungeonVisualRules.SOUL_WEAVER.equals(hash);
 	}
 
 	/**
@@ -79,9 +51,9 @@ public final class BloodMobs {
 	 * @param watcherFound whether an entity wearing one of the Watcher's heads is there
 	 * @param stands       the armor stands near him
 	 * @param skulls       those wearing a player head
-	 * @param notHis       the skulls that are neither on the list nor came from him
+	 * @param waiting      the skull stands that wait away from him (by the walls) and have not been thrown
 	 */
-	public static String whyNothing(boolean watcherFound, int stands, int skulls, int notHis) {
+	public static String whyNothing(boolean watcherFound, int stands, int skulls, int waiting) {
 		if (!watcherFound) {
 			return "the Watcher was not found: no entity in sight wears one of his heads (his texture changed, or he is out of the loaded area)";
 		}
@@ -91,12 +63,12 @@ public final class BloodMobs {
 		if (skulls == 0) {
 			return stands + " armor stands near the Watcher, none wears a player head";
 		}
-		if (notHis == skulls) {
-			return skulls + " skulls near the Watcher, none on the list and none first seen within " + (int) THROWN_FROM_BLOCKS + " blocks of him";
+		if (waiting == skulls) {
+			return skulls + " skulls near the Watcher, all waiting away from him; none was put down within " + (int) BloodCamp.THROWN_FROM_BLOCKS
+				+ " blocks of him and flew away";
 		}
-		return (skulls - notHis) + " of his skulls near the Watcher, none has moved yet";
+		return (skulls - waiting) + " skulls by the Watcher, none has flown away from him yet";
 	}
-
 
 	private static synchronized void load() {
 		if (mobs != null) {

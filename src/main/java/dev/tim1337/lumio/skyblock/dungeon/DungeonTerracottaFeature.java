@@ -4,11 +4,11 @@ import static dev.tim1337.lumio.skyblock.SkyBlockAddon.make;
 
 import dev.tim1337.lumio.api.experimental.debug.DebugHooks;
 import dev.tim1337.lumio.api.experimental.draw.SystemColors;
+import dev.tim1337.lumio.api.experimental.util.FeatureGuard;
 import dev.tim1337.lumio.api.experimental.util.ServerTicks;
 import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.Slider;
-import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 
 import com.google.gson.JsonObject;
@@ -48,8 +48,7 @@ public class DungeonTerracottaFeature extends AddonFeature {
 	/** The texts, by tenths of a second up to the longest timer, made once each. */
 	private static final FormattedCharSequence[] TEXTS = new FormattedCharSequence[TerracottaTimers.tenths(TerracottaTimers.RESPAWN_TICKS) + 1];
 
-	private final Toggle timer = add(make().toggle("timer", Component.literal("Timer over each pot"), true), "Timer");
-	private final Slider textSize = add(make().slider("text_size", Component.literal("Text size"), 1f, 0.6f, 2f, 1), "Timer");
+	private final Slider textSize = add(make().slider("text_size", Component.literal("Text size"), 1f, 0.6f, 2f, 1), "Look");
 	private final ColorChoice greenColor = add(make().color("above_5_color", Component.literal("Above 5 s"), SystemColors.GREEN_RGB).ownColorOnly(), "Colors");
 	private final ColorChoice orangeColor = add(make().color("above_2_color", Component.literal("Above 2 s"), SystemColors.ORANGE_RGB).ownColorOnly(), "Colors");
 	private final ColorChoice redColor = add(make().color("under_2_color", Component.literal("Under 2 s"), SystemColors.RED_RGB).ownColorOnly(), "Colors");
@@ -79,10 +78,6 @@ public class DungeonTerracottaFeature extends AddonFeature {
 		iconName("timer");
 		summary("At the flower pots");
 		badge("F6");
-		textSize.visibleWhen(timer::get);
-		greenColor.visibleWhen(timer::get);
-		orangeColor.visibleWhen(timer::get);
-		redColor.visibleWhen(timer::get);
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void serverLine(String line) {
@@ -153,6 +148,12 @@ public class DungeonTerracottaFeature extends AddonFeature {
 		}
 	}
 
+	/** Nothing stays marked once the tick is off ({@link FeatureGuard}). */
+	public void clear() {
+		watching = false;
+		timers.clear();
+	}
+
 	/** Once a client tick: whether the boss is on, and the timers counted down, cleared on a world change or after "ENOUGH!". */
 	public void tick(Minecraft client) {
 		DungeonFloor floor = Dungeon.floor();
@@ -169,7 +170,7 @@ public class DungeonTerracottaFeature extends AddonFeature {
 
 	/** The seconds at each pot, with the world. */
 	public void draw(LevelRenderContext context) {
-		if (!watching || !timer.get() || timers.isEmpty()) {
+		if (!watching || timers.isEmpty()) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();

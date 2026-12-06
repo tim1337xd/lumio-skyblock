@@ -144,7 +144,7 @@ public final class PetIcons {
 		lastAsked = owner;
 		lastAskedAt = now;
 		// the pet's real head before the default of its type: its own menu item, then the head remembered for it
-		String remembered = HEADS.texture(PetTracker.profileName(), name, color);
+		String remembered = HEADS.texture(PlayedProfile.id(), name, color);
 		switch (headSource(SkullTextures.propertyOf(item), remembered)) {
 			case OWN_ITEM -> lastIcon = item;
 			case REMEMBERED -> {
@@ -157,7 +157,7 @@ public final class PetIcons {
 			default -> {
 				PetIdentity pet = item.isEmpty() ? null : of(item);
 				if (pet == null) {
-					pet = PetIdentity.ofName(name, PetTracker.rarityName(color));
+					pet = PetIdentity.ofName(name, PetItems.rarityName(color));
 				}
 				ItemStack icon = pet == null ? ItemStack.EMPTY : icon(pet);
 				lastIcon = icon.isEmpty() ? item : icon;

@@ -5,6 +5,7 @@ import dev.tim1337.lumio.api.feature.FeatureView;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -36,6 +37,7 @@ public enum Activity {
 	FARMING("Garden", "Farming", List.of()),
 	EXPERIMENTS("Experimentation Table", "Experiments", List.of()),
 	DRAGONS("Dragon fight", "Dragons", List.of()),
+	DIANA("Diana's ritual", "Diana", List.of()),
 	DUNGEON_CLEAR("Dungeon, clearing", "Dungeons", List.of()),
 	DUNGEON_BOSS("Dungeon, boss", "Dungeons", List.of());
 
@@ -115,6 +117,17 @@ public enum Activity {
 			map.put(SkyBlockFeatures.EXPERIMENT_PROFIT.id(), EnumSet.of(EXPERIMENTS));
 			map.put(SkyBlockFeatures.DRAGON_PROFIT.id(), EnumSet.of(DRAGONS));
 			map.put(SkyBlockFeatures.LAST_DRAGONS.id(), EnumSet.of(DRAGONS));
+			map.put(SkyBlockFeatures.DIANA.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_PROFIT.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_MOBS.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_SINCE.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_LOOT.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_CROWN.id(), EnumSet.of(DIANA));
+			map.put(SkyBlockFeatures.DIANA_LOOT_SHARE.id(), EnumSet.of(DIANA));
+			for (AddonFeature part : List.of(SkyBlockFeatures.DIANA_GUESS, SkyBlockFeatures.DIANA_NEARBY, SkyBlockFeatures.DIANA_WARPS, SkyBlockFeatures.DIANA_RARE_MOBS,
+				SkyBlockFeatures.DIANA_RARE_DROPS)) {
+				map.put(part.id(), EnumSet.of(DIANA));
+			}
 			map.put(SkyBlockFeatures.GRAPPLING_HOOK.id(), EnumSet.of(ALWAYS));
 			map.put(SkyBlockFeatures.SEA_CREATURES.id(), ALL_FISHING);
 			map.put(SkyBlockFeatures.BITE_TIMER.id(), ALL_FISHING);
@@ -129,11 +142,11 @@ public enum Activity {
 			map.put(SkyBlockFeatures.MINESHAFT_PITY.id(), EnumSet.of(DWARVEN_MINES, MINESHAFT));
 			map.put(SkyBlockFeatures.CORPSE_TRACKER.id(), EnumSet.of(MINESHAFT));
 			map.put(SkyBlockFeatures.CORPSE_PROFIT.id(), EnumSet.of(MINESHAFT));
+			map.put(SkyBlockFeatures.MINESHAFT_INFO.id(), EnumSet.of(MINESHAFT));
+			map.put(SkyBlockFeatures.CORPSE_SPOTS.id(), EnumSet.of(MINESHAFT));
 			map.put(SkyBlockFeatures.SLAYER_PHASE.id(), ALL_SLAYERS);
 			map.put(SkyBlockFeatures.SLAYER_HELPERS.id(), ALL_SLAYERS);
 			map.put(SkyBlockFeatures.MINIBOSSES.id(), ALL_SLAYERS);
-			map.put(SkyBlockFeatures.VOIDGLOOM_HELPER.id(), ALL_SLAYERS);
-			map.put(SkyBlockFeatures.TARANTULA_HELPER.id(), ALL_SLAYERS);
 			map.put(SkyBlockFeatures.SLAYER_PROFIT.id(), ALL_SLAYERS);
 			map.put(SkyBlockFeatures.PESTS.id(), EnumSet.of(FARMING));
 			map.put(SkyBlockFeatures.PEST_HIGHLIGHT.id(), EnumSet.of(FARMING));
@@ -150,6 +163,7 @@ public enum Activity {
 			map.put(SkyBlockFeatures.DUNGEON_LIVID.id(), EnumSet.of(DUNGEON_BOSS));
 			map.put(SkyBlockFeatures.DUNGEON_F7.id(), EnumSet.of(DUNGEON_BOSS));
 			map.put(SkyBlockFeatures.DUNGEON_TERMINAL_STATUS.id(), EnumSet.of(DUNGEON_BOSS));
+			map.put(SkyBlockFeatures.WITHER_DRAGONS.id(), EnumSet.of(DUNGEON_BOSS));
 			tags = map;
 		}
 		return tags;
@@ -185,30 +199,31 @@ public enum Activity {
 
 	// --------------------------------------------------------------------------------------------------------- islands
 
-	/** The activities of every island the mod detects, by the name the player list shows after "Area:". */
-	private static final Map<String, List<Activity>> ISLANDS = new HashMap<>();
+	/** The activities of every island the mod detects, by the island: whatever the player list calls it after "Area:" ({@link SkyBlockIsland#ofArea}). */
+	private static final Map<SkyBlockIsland, List<Activity>> ISLANDS = new EnumMap<>(SkyBlockIsland.class);
 
 	static {
-		ISLANDS.put("Hub", List.of(REVENANT, SVEN, FISHING));
-		ISLANDS.put("Spider's Den", List.of(TARANTULA));
-		ISLANDS.put("The Park", List.of(SVEN, FISHING));
-		ISLANDS.put("The End", List.of(VOIDGLOOM));
-		ISLANDS.put("Crimson Isle", List.of(INFERNO, LAVA_FISHING));
-		ISLANDS.put("The Rift", List.of(RIFTSTALKER));
-		ISLANDS.put("Dwarven Mines", List.of(DWARVEN_MINES));
-		ISLANDS.put("Crystal Hollows", List.of(CRYSTAL_HOLLOWS, LAVA_FISHING));
-		ISLANDS.put("Mineshaft", List.of(MINESHAFT));
-		ISLANDS.put("Garden", List.of(FARMING));
-		ISLANDS.put("Backwater Bayou", List.of(FISHING));
-		ISLANDS.put("Jerry's Workshop", List.of(FISHING));
-		ISLANDS.put("Galatea", List.of(FISHING));
-		ISLANDS.put("Private Island", List.of(FISHING));
-		ISLANDS.put("Lotus Atoll", List.of(FISHING));
+		ISLANDS.put(SkyBlockIsland.HUB, List.of(REVENANT, SVEN, FISHING));
+		ISLANDS.put(SkyBlockIsland.SPIDERS_DEN, List.of(TARANTULA));
+		ISLANDS.put(SkyBlockIsland.THE_PARK, List.of(SVEN, FISHING));
+		ISLANDS.put(SkyBlockIsland.THE_END, List.of(VOIDGLOOM));
+		ISLANDS.put(SkyBlockIsland.CRIMSON_ISLE, List.of(INFERNO, LAVA_FISHING));
+		ISLANDS.put(SkyBlockIsland.THE_RIFT, List.of(RIFTSTALKER));
+		ISLANDS.put(SkyBlockIsland.DWARVEN_MINES, List.of(DWARVEN_MINES));
+		ISLANDS.put(SkyBlockIsland.CRYSTAL_HOLLOWS, List.of(CRYSTAL_HOLLOWS, LAVA_FISHING));
+		ISLANDS.put(SkyBlockIsland.MINESHAFT, List.of(MINESHAFT));
+		ISLANDS.put(SkyBlockIsland.GARDEN, List.of(FARMING));
+		ISLANDS.put(SkyBlockIsland.BACKWATER_BAYOU, List.of(FISHING));
+		ISLANDS.put(SkyBlockIsland.JERRYS_WORKSHOP, List.of(FISHING));
+		ISLANDS.put(SkyBlockIsland.GALATEA, List.of(FISHING));
+		ISLANDS.put(SkyBlockIsland.PRIVATE_ISLAND, List.of(FISHING));
+		ISLANDS.put(SkyBlockIsland.LOTUS_ATOLL, List.of(FISHING));
 	}
 
 	/** @return the activities of an island, in the order the home page shows them; empty for islands without any */
 	public static List<Activity> atIsland(String island) {
-		List<Activity> found = island == null ? null : ISLANDS.get(island.strip());
+		SkyBlockIsland known = SkyBlockIsland.ofArea(island);
+		List<Activity> found = known == null ? null : ISLANDS.get(known);
 		return found == null ? List.of() : found;
 	}
 }

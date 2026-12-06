@@ -8,11 +8,11 @@ import dev.tim1337.lumio.api.feature.AddonFeature;
 import dev.tim1337.lumio.api.experimental.waypoint.WaypointLook;
 import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.ColorChoice;
-import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.Toggle;
 
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
@@ -41,8 +41,6 @@ import net.minecraft.world.phys.Vec3;
  */
 public class DungeonLividFeature extends AddonFeature {
 	private static final BlockPos LIVID_WOOL = new BlockPos(5, 108, 43);
-	private static final DyeColor[] WOOLS = {DyeColor.WHITE, DyeColor.MAGENTA, DyeColor.YELLOW, DyeColor.LIME, DyeColor.GRAY, DyeColor.PURPLE,
-		DyeColor.BLUE, DyeColor.GREEN, DyeColor.RED};
 	/** How often the wool and the fakes are looked at, in client ticks; the real Livid's entity is kept in between. */
 	private static final int CHECK_TICKS = 5;
 	private static final int FLOOR = 5;
@@ -51,35 +49,41 @@ public class DungeonLividFeature extends AddonFeature {
 	/** The setting of the label that is gone; dropped from configs from before. */
 	static final String SHOW_NAME_KEY = "show_name";
 	private static final int MOST_HIDDEN = 32;
-	private static final String TRACER = "Tracer";
 	/** The tracer: how opaque it is, how far in front of the eye it starts (so it leaves from the crosshair), and the sizes its width is given for. */
 	private static final float TRACER_OPACITY = 0.9f;
 	private static final float TRACER_START_BLOCKS = 1f;
+	private static final float TRACER_PIXELS = 2f;
 	private static final float REFERENCE_LINES = 1080f;
 	private static final float REFERENCE_GUI_SCALE = 2f;
+	/** Where the outline's color comes from; new with "Livid's color", so configs from before have none (see {@link #ownOutlineColor}). */
+	static final String OUTLINE_COLOR_FROM_KEY = "outline_color_from";
+	/** The player's own outline color: once the only outline color ("Livid color"), now the one for "Own color". */
+	static final String OWN_OUTLINE_COLOR_KEY = "livid_color";
+	/** The outline's one color of before, pink: still the own color's default, and the sign that a saved own color was never changed. */
+	static final int OLD_OUTLINE_RGB = 0xFF6EC7;
+	private static final int HEX = 16;
+	private static final int RGB = 0xFFFFFF;
 
-	/** Where the tracer's color comes from. */
-	public enum TracerColor {
+	/** Where the color of the outline and the tracer comes from: the real Livid's color, or the player's own. */
+	public enum ColorFrom {
 		LIVID("Livid's color"), OWN("Own color");
 
 		final String label;
 
-		TracerColor(String label) {
+		ColorFrom(String label) {
 			this.label = label;
 		}
 	}
 
-	private final ColorChoice lividColor = add(make().color("livid_color", Component.literal("Livid color"), 0xFF6EC7), "General");
+	private final Choice<ColorFrom> outlineColorFrom = add(make().choice(OUTLINE_COLOR_FROM_KEY, Component.literal("Outline color"), ColorFrom.LIVID,
+		value -> Component.literal(value.label), Choice.Style.SEGMENTED), "General");
+	private final ColorChoice lividColor = add(make().color(OWN_OUTLINE_COLOR_KEY, Component.literal("Own color"), OLD_OUTLINE_RGB), "General");
 	private final Toggle hideOthers = add(make().toggle("hide_others", Component.literal("Hide other Livids"), true), "General",
 		"Only the drawing changes");
-	private final Toggle tracer = add(make().toggle("tracer", Component.literal("Tracer to the real Livid"), false), TRACER,
-		"Hidden behind walls, like the highlight");
-	private final Choice<TracerColor> tracerColorFrom = add(make().choice("tracer_color_from", Component.literal("Color"), TracerColor.LIVID,
-		value -> Component.literal(value.label), Choice.Style.SEGMENTED), TRACER);
-	private final ColorChoice tracerColor = add(make().color("tracer_color", Component.literal("Own color"), 0xFF6EC7), TRACER);
-	private final Slider tracerWidth = add(make().slider("tracer_width", Component.literal("Line width"), 2f, 1f, 6f, 1), TRACER);
+	private final Toggle tracer = add(make().toggle("tracer", Component.literal("Tracer to the real Livid"), false), "General",
+		"In the outline's color");
 
-	private final LividState state = new LividState();
+	final LividState state = new LividState();
 	private Player real;
 	private boolean blind;
 	private int ticks;
@@ -102,9 +106,7 @@ public class DungeonLividFeature extends AddonFeature {
 		iconName("person");
 		summary("The real Livid");
 		badge("F5");
-		tracerColorFrom.visibleWhen(tracer::get);
-		tracerColor.visibleWhen(() -> tracer.get() && tracerColorFrom.get() == TracerColor.OWN);
-		tracerWidth.visibleWhen(tracer::get);
+		lividColor.visibleWhen(() -> outlineColorFrom.get() == ColorFrom.OWN);
 		Dungeon.listen(new Dungeon.Listener() {
 			@Override
 			public void left() {
@@ -113,7 +115,7 @@ public class DungeonLividFeature extends AddonFeature {
 		});
 	}
 
-	private void reset() {
+	public void reset() {
 		state.reset();
 		real = null;
 		if (hiding) {
@@ -126,6 +128,7 @@ public class DungeonLividFeature extends AddonFeature {
 	public void load(JsonObject json) {
 		// the label and its "Show name" are gone: their keys go with the next save
 		json.remove(SHOW_NAME_KEY);
+		keepOwnOutlineColor(json);
 		super.load(json);
 		ownLoaded = json.has("enabled");
 		if (!ownLoaded) {
@@ -150,10 +153,42 @@ public class DungeonLividFeature extends AddonFeature {
 		setEnabled(legacyOn && lividSwitch);
 		JsonObject colors = new JsonObject();
 		if (legacy.has("livid_color")) {
-			colors.add("livid_color", legacy.get("livid_color"));
+			colors.add(OWN_OUTLINE_COLOR_KEY, legacy.get("livid_color"));
+			keepOwnOutlineColor(colors);
 			super.load(colors);
 		}
 		legacy = null;
+	}
+
+	/**
+	 * A config from before the outline could take the Livid's color has only its one color: one the player changed stays his ("Own color"); the
+	 * untouched pink default moves to the new default, the Livid's color. Saved configs hold every value, so "untouched" is the old default's
+	 * value; a player who picked exactly that pink himself gets the Livid's color too, his pink kept for "Own color".
+	 */
+	static void keepOwnOutlineColor(JsonObject json) {
+		if (!json.has(OUTLINE_COLOR_FROM_KEY) && ownOutlineColor(json.get(OWN_OUTLINE_COLOR_KEY))) {
+			json.addProperty(OUTLINE_COLOR_FROM_KEY, ColorFrom.OWN.name());
+		}
+	}
+
+	/** @return whether a saved outline color of before is the player's own: another color than the old pink, or the menu's color */
+	static boolean ownOutlineColor(JsonElement saved) {
+		JsonElement color = saved;
+		if (saved instanceof JsonObject object) {
+			if (object.get("menu") instanceof JsonPrimitive menu && menu.isBoolean() && menu.getAsBoolean()) {
+				return true;
+			}
+			color = object.get("color");
+		}
+		if (!(color instanceof JsonPrimitive hex) || !hex.isString()) {
+			return false;
+		}
+		String digits = hex.getAsString().startsWith("#") ? hex.getAsString().substring(1) : hex.getAsString();
+		try {
+			return (Integer.parseUnsignedInt(digits, HEX) & RGB) != OLD_OUTLINE_RGB;
+		} catch (NumberFormatException e) {
+			return false;
+		}
 	}
 
 	/** @return whether the player is in the fight of F5 or M5 (the boss room, the run not over) */
@@ -197,7 +232,7 @@ public class DungeonLividFeature extends AddonFeature {
 
 	private static DyeColor woolAt(Minecraft client) {
 		Block wool = client.level.getBlockState(LIVID_WOOL).getBlock();
-		for (DyeColor color : WOOLS) {
+		for (DyeColor color : LividState.WOOLS) {
 			if (wool == Blocks.WOOL.pick(color)) {
 				return color;
 			}
@@ -249,9 +284,9 @@ public class DungeonLividFeature extends AddonFeature {
 		tracerLine[3] = (float) (at.x - camera.x);
 		tracerLine[4] = (float) (at.y + livid.getBbHeight() / 2.0 - camera.y);
 		tracerLine[5] = (float) (at.z - camera.z);
-		tracerRgb = state.tracerRgb(tracerColor.get(), tracerColorFrom.get() == TracerColor.LIVID);
+		tracerRgb = color(livid);
 		tracerPixelAngle = (float) (2.0 * Math.tan(Math.toRadians(client.options.fov().get()) / 2.0)) / REFERENCE_LINES;
-		tracerPixels = tracerWidth.get() * client.getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
+		tracerPixels = TRACER_PIXELS * (float) client.getWindow().getGuiScale() / REFERENCE_GUI_SCALE;
 		context.submitNodeCollector().submitCustomGeometry(context.poseStack(), RenderTypes.debugQuads(), drawTracer);
 	}
 
@@ -265,8 +300,8 @@ public class DungeonLividFeature extends AddonFeature {
 		return real != null && entity == real && !blind && isEnabled();
 	}
 
+	/** @return the real Livid's color, of his outline and of the tracer to him */
 	public int color(Entity entity) {
-		return lividColor.get() & 0xFFFFFF;
+		return state.rgb(lividColor.get(), outlineColorFrom.get() == ColorFrom.LIVID);
 	}
-
 }

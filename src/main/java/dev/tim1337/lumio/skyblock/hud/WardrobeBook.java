@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.hud;
 
+import dev.tim1337.lumio.skyblock.data.ProfitStore;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,7 +53,8 @@ public final class WardrobeBook {
 
 	/** @return the name of a profile's file */
 	public static String fileName(String profile) {
-		return profile == null ? "wardrobe.json" : "wardrobe-" + profile + ".json";
+		// the id is a UUID the server named; the file name keeps only what a file name may have all the same
+		return profile == null ? "wardrobe.json" : "wardrobe-" + ProfitStore.profilePart(profile) + ".json";
 	}
 
 	/** @return how many pages the game says there are */
@@ -115,7 +118,6 @@ public final class WardrobeBook {
 	/** @return the header's second line */
 	public String summary() {
 		int[] used = new int[pages];
-		int[] locked = new int[pages];
 		java.util.Arrays.fill(used, -1);
 		for (Slot slot : slots.values()) {
 			int page = pageOf(slot.number()) - 1;
@@ -125,11 +127,9 @@ public final class WardrobeBook {
 			used[page] = Math.max(0, used[page]);
 			if (slot.state() == WardrobeMenu.State.READY || slot.state() == WardrobeMenu.State.EQUIPPED) {
 				used[page]++;
-			} else if (slot.state() == WardrobeMenu.State.LOCKED) {
-				locked[page]++;
 			}
 		}
-		return WardrobeMenu.summary(used, locked, worn());
+		return WardrobeMenu.summary(used, worn());
 	}
 
 	/** @return the player's name for a slot, or an empty text */

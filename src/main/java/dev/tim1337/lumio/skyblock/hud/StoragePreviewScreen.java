@@ -296,6 +296,8 @@ public final class StoragePreviewScreen extends Screen {
 		}
 		List<ItemStack> items = itemsOf(card.page().key());
 		ItemStack hovered = ItemStack.EMPTY;
+		// the search lowered once per card, not once per slot
+		String needle = search.isBlank() ? null : search.strip().toLowerCase(java.util.Locale.ROOT);
 		for (int r = 0; r < card.rows(); r++) {
 			int rowY = slotsY + r * StorageOverlay.SLOT;
 			if (rowY + StorageOverlay.SLOT < areaTop || rowY > areaBottom) {
@@ -316,7 +318,7 @@ public final class StoragePreviewScreen extends Screen {
 				if (stack.getCount() > 1 || stack.isBarVisible()) {
 					graphics.itemDecorations(client.font, stack, sx + 1, rowY + 1);
 				}
-				if (!search.isBlank() && !stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(search.strip().toLowerCase(java.util.Locale.ROOT))) {
+				if (needle != null && !stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(needle)) {
 					ui.fill(sx, rowY, StorageOverlay.SLOT, StorageOverlay.SLOT, SEARCH_MARK);
 				}
 				if (inArea && mouseX >= sx && mouseX < sx + StorageOverlay.SLOT && mouseY >= rowY && mouseY < rowY + StorageOverlay.SLOT) {

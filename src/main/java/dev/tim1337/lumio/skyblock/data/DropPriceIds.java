@@ -14,8 +14,6 @@ import java.util.regex.Pattern;
  * item by its name. No game classes, so it is unit tested; the prices themselves come from {@link SkyBlockPrices}.
  */
 public final class DropPriceIds {
-	/** The name colors of the rarities, from common to mythic, as the server colors a pet's name; a pet's id ends with the rarity's place. */
-	private static final int[] RARITY_RGB = {0xFFFFFF, 0x55FF55, 0x5555FF, 0xAA00AA, 0xFFAA00, 0xFF55FF};
 	private static final String BOOK_PREFIX = "ENCHANTMENT_";
 	/** A tier or level at the end of a name: "Snow Rune III", "Bigger Teeth II". */
 	private static final Pattern LEVEL_AT_END = Pattern.compile("^(.+?)\\s+([IVX]{1,4}|\\d{1,2})$");
@@ -25,13 +23,8 @@ public final class DropPriceIds {
 
 	/** @return the rarity's place (0 common to 5 mythic) of a name in this color, or -1 when the color is no rarity's */
 	public static int rarity(int argb) {
-		int rgb = argb & 0xFFFFFF;
-		for (int i = 0; i < RARITY_RGB.length; i++) {
-			if (RARITY_RGB[i] == rgb) {
-				return i;
-			}
-		}
-		return -1;
+		Rarity rarity = Rarity.of(argb);
+		return rarity == null ? -1 : rarity.place();
 	}
 
 	/** @return a pet's id for the price data: its type and rarity, "ENDERMAN;4"; null when the rarity is not known */
@@ -70,7 +63,7 @@ public final class DropPriceIds {
 		if (byName != null) {
 			ids.add(byName);
 		}
-		Matcher leveled = LEVEL_AT_END.matcher(drop.name());
+		Matcher leveled = LEVEL_AT_END.matcher(OutsideText.cut(drop.name(), OutsideText.MOST_NAME));
 		if (leveled.matches()) {
 			int level = level(leveled.group(2));
 			if (level > 0) {

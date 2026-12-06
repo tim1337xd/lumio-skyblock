@@ -6,6 +6,7 @@ import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
  * The add-on's own access to a container screen's slot area: its position and size for what is drawn next to it, the hovered slot, and the
@@ -27,6 +28,25 @@ public interface ContainerScreenAccess {
 
 	@Accessor("hoveredSlot")
 	Slot evskyblock$hoveredSlot();
+
+	/** The slot at a place of the mouse: for a click, which can come before the next frame has moved the hovered one on. */
+	@Invoker("getHoveredSlot")
+	Slot evskyblock$slotAt(double mouseX, double mouseY);
+
+	/** The slot of the game's last click: a quick next one on the same slot is its double click. */
+	@Accessor("lastClickSlot")
+	void evskyblock$setLastClickSlot(Slot slot);
+
+	/** Whether the next release is that of a double click, which sends a "pick up all". */
+	@Accessor("doubleclick")
+	void evskyblock$setDoubleClick(boolean doubleClick);
+
+	@Accessor("skipNextRelease")
+	void evskyblock$setSkipNextRelease(boolean skip);
+
+	/** Whether the player is spreading the cursor's item over slots, with a button held. */
+	@Accessor("isQuickCrafting")
+	boolean evskyblock$spreading();
 
 	@Mutable
 	@Accessor("imageHeight")
