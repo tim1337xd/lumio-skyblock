@@ -16,6 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,8 +35,16 @@ class PatternTimesTest {
 
 	@Test
 	void noPatternTakesLongOnAPlayersLine() throws Exception {
-		List<String> slow = PatternTimes.slowOnes(getClass().getClassLoader(), ROOT, PIECES, LINE_LENGTH, BUDGET_NANOS);
+		List<String> slow = PatternTimes.onFixedStack(() -> PatternTimes.slowOnes(getClass().getClassLoader(), ROOT, PIECES, LINE_LENGTH, BUDGET_NANOS));
 		assertTrue(slow.isEmpty(), "slow on a long line: " + slow);
+	}
+
+	/** The check itself: a pattern that recurses once per repeated group overflows the fixed stack on a long line, on every system, and is reported. */
+	@Test
+	void aPatternThatRecursesPerPieceIsReported() throws Exception {
+		Pattern deep = Pattern.compile("^[a-z]+(?:\\.[a-z]+)+$");
+		long took = PatternTimes.onFixedStack(() -> PatternTimes.time(deep, "a.".repeat(2_000) + "!", LONG_BUDGET_NANOS));
+		assertEquals(PatternTimes.OVERFLOW, took, "a pattern that recurses per piece overflows the stack it is timed on");
 	}
 
 	/**
@@ -44,21 +53,24 @@ class PatternTimesTest {
 	 */
 	@Test
 	void theServersLongLinesAreReadInStepWithTheirLength() throws Exception {
-		List<String> slow = new ArrayList<>();
 		List<PatternTimes.Named> all = PatternTimes.patterns(getClass().getClassLoader(), ROOT);
 		assertTrue(all.size() > 20, "the patterns were found: " + all.size());
 		assertTrue(all.stream().map(PatternTimes.Named::name).toList().containsAll(LINEAR), "the named patterns were found");
-		for (PatternTimes.Named named : all) {
-			if (!LINEAR.contains(named.name())) {
-				continue;
-			}
-			for (String line : PatternTimes.lines(PIECES, LONG_LINE_LENGTH)) {
-				if (PatternTimes.time(named.pattern(), line, LONG_BUDGET_NANOS) >= LONG_BUDGET_NANOS) {
-					slow.add(named.name() + " on \"" + line.substring(0, 6) + "...\"");
-					break;
+		List<String> slow = PatternTimes.onFixedStack(() -> {
+			List<String> found = new ArrayList<>();
+			for (PatternTimes.Named named : all) {
+				if (!LINEAR.contains(named.name())) {
+					continue;
+				}
+				for (String line : PatternTimes.lines(PIECES, LONG_LINE_LENGTH)) {
+					if (PatternTimes.time(named.pattern(), line, LONG_BUDGET_NANOS) >= LONG_BUDGET_NANOS) {
+						found.add(named.name() + " on \"" + line.substring(0, 6) + "...\"");
+						break;
+					}
 				}
 			}
-		}
+			return found;
+		});
 		assertTrue(slow.isEmpty(), "slow on a long line: " + slow);
 	}
 
@@ -68,25 +80,28 @@ class PatternTimesTest {
 	 */
 	@Test
 	void theCutTextsAreReadQuickly() throws Exception {
-		List<String> slow = new ArrayList<>();
 		List<PatternTimes.Named> all = PatternTimes.patterns(getClass().getClassLoader(), ROOT);
 		assertTrue(all.stream().map(PatternTimes.Named::name).toList().containsAll(CUT.keySet()), "the named patterns were found");
-		for (PatternTimes.Named named : all) {
-			Integer most = CUT.get(named.name());
-			if (most == null) {
-				continue;
-			}
-			for (String line : PatternTimes.lines(PIECES, most)) {
-				long took = PatternTimes.time(named.pattern(), line, CUT_BUDGET_NANOS);
-				if (took >= CUT_BUDGET_NANOS / 2) {
-					took = Math.min(took, PatternTimes.time(named.pattern(), line, CUT_BUDGET_NANOS));
+		List<String> slow = PatternTimes.onFixedStack(() -> {
+			List<String> found = new ArrayList<>();
+			for (PatternTimes.Named named : all) {
+				Integer most = CUT.get(named.name());
+				if (most == null) {
+					continue;
 				}
-				if (took >= CUT_BUDGET_NANOS) {
-					slow.add(named.name() + " at " + most + " on \"" + line.substring(0, 6) + "...\"");
-					break;
+				for (String line : PatternTimes.lines(PIECES, most)) {
+					long took = PatternTimes.time(named.pattern(), line, CUT_BUDGET_NANOS);
+					if (took >= CUT_BUDGET_NANOS / 2) {
+						took = Math.min(took, PatternTimes.time(named.pattern(), line, CUT_BUDGET_NANOS));
+					}
+					if (took >= CUT_BUDGET_NANOS) {
+						found.add(named.name() + " at " + most + " on \"" + line.substring(0, 6) + "...\"");
+						break;
+					}
 				}
 			}
-		}
+			return found;
+		});
 		assertTrue(slow.isEmpty(), "slow on the longest text its reader takes: " + slow);
 	}
 
@@ -113,7 +128,37 @@ class PatternTimesTest {
 
 	/** Finds the patterns and times them; shared with the add-on's copy in spirit, kept here so the test needs nothing of it. */
 	static final class PatternTimes {
+		/**
+		 * The stack every timing runs on. Smaller than any platform's default thread stack (1 MB on Windows, 2 MB in HotSpot on macOS and Linux on
+		 * ARM), so a pattern that recurses once per piece of a line overflows it on every system alike, not only where the default stack is smallest.
+		 */
+		static final long STACK_BYTES = 256 * 1024;
+		/** What {@link #time} gives for a pattern that overflowed the stack. */
+		static final long OVERFLOW = Long.MAX_VALUE;
+
 		private PatternTimes() {
+		}
+
+		/** Runs the work on a thread with a stack of {@link #STACK_BYTES}, and passes on what it returns or throws. */
+		static <T> T onFixedStack(java.util.concurrent.Callable<T> work) throws Exception {
+			List<T> result = new ArrayList<>(1);
+			Throwable[] failure = new Throwable[1];
+			Thread thread = new Thread(null, () -> {
+				try {
+					result.add(work.call());
+				} catch (Throwable e) {
+					failure[0] = e;
+				}
+			}, "pattern-times", STACK_BYTES);
+			thread.start();
+			thread.join();
+			if (failure[0] instanceof Exception e) {
+				throw e;
+			}
+			if (failure[0] instanceof Error e) {
+				throw e;
+			}
+			return result.getFirst();
 		}
 
 		static List<String> slowOnes(ClassLoader loader, String root, String pieces, int length, long budgetNanos) throws IOException, URISyntaxException {
@@ -139,7 +184,9 @@ class PatternTimesTest {
 				if (System.getenv("LUMIO_PATTERN_TIMES") != null && worst > 2_000_000L) {
 					System.out.println("PATTERN " + worst / 1_000_000 + " ms " + named.name() + " on \"" + worstLine + "...\"");
 				}
-				if (worst >= budgetNanos) {
+				if (worst == OVERFLOW) {
+					slow.add(named.name() + " (recurses per piece: overflows a " + STACK_BYTES / 1024 + " KB stack on \"" + worstLine + "...\")");
+				} else if (worst >= budgetNanos) {
 					slow.add(named.name() + " (" + worst / 1_000_000 + " ms on \"" + worstLine + "...\")");
 				}
 			}
@@ -161,7 +208,7 @@ class PatternTimesTest {
 			return lines;
 		}
 
-		/** @return how long a find and a whole match took, at most a little over the budget */
+		/** @return how long a find and a whole match took, at most a little over the budget, or {@link #OVERFLOW} when the match overflowed the stack */
 		static long time(Pattern pattern, String line, long budgetNanos) {
 			long start = System.nanoTime();
 			try {
@@ -173,6 +220,8 @@ class PatternTimesTest {
 				}
 				matcher.reset();
 				matcher.matches();
+			} catch (StackOverflowError deep) {
+				return OVERFLOW;
 			} catch (Deadline.Over over) {
 				return budgetNanos;
 			} catch (RuntimeException e) {
@@ -200,13 +249,13 @@ class PatternTimesTest {
 					classes = classes.getParent();
 				}
 				// only the mod's own classes, not the tests'
-				if (classes.toString().contains("/test")) {
+				if (classes.toString().replace('\\', '/').contains("/test")) {
 					continue;
 				}
 				Path top = classes;
 				try (Stream<Path> files = Files.walk(base)) {
 					for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".class"))::iterator) {
-						String name = top.relativize(file).toString().replace('/', '.').replace(".class", "");
+						String name = top.relativize(file).toString().replace('\\', '.').replace('/', '.').replace(".class", "");
 						found.addAll(of(loader, name));
 					}
 				}

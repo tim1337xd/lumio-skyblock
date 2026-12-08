@@ -10,7 +10,7 @@ Lumio is not affiliated with any of them.
 
 ![Minecraft 26.2 · 26.3](https://img.shields.io/badge/Minecraft-26.2_·_26.3-6d28d9?style=flat-square)
 ![Needs Lumio](https://img.shields.io/badge/Needs-Lumio-6d28d9?style=flat-square)
-![Version 1.0.0 Beta 3](https://img.shields.io/badge/Version-1.0.0_Beta_3-6d28d9?style=flat-square)
+![Version 1.0.0 Beta 4](https://img.shields.io/badge/Version-1.0.0_Beta_4-6d28d9?style=flat-square)
 ![License GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-6d28d9?style=flat-square)
 
 **[Download from GitHub Releases](https://github.com/tim1337xd/Lumio-SkyBlock/releases)** · [Lumio](https://github.com/tim1337xd/Lumio) · [Changelog](CHANGELOG.md)

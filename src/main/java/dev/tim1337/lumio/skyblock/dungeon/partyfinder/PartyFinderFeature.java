@@ -19,6 +19,7 @@ import dev.tim1337.lumio.api.setting.ColorChoice;
 import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.MenuTitle;
 import dev.tim1337.lumio.skyblock.data.PlayedProfile;
 import dev.tim1337.lumio.skyblock.data.SkyBlock;
 import dev.tim1337.lumio.skyblock.dungeon.DungeonClass;
@@ -188,7 +189,7 @@ public class PartyFinderFeature extends AddonFeature implements TooltipLineProvi
 
 	/** @return whether a menu is the Party Finder, read now: its heads are parsed once per change of the menu, not per frame */
 	private boolean reads(AbstractContainerScreen<?> screen) {
-		if (!isEnabled() || !SkyBlock.allowed() || !MENU_TITLE.equals(TextColors.noColors(screen.getTitle().getString()).strip())) {
+		if (!isEnabled() || !SkyBlock.allowed() || !MENU_TITLE.equals(MenuTitle.plain(screen))) {
 			return false;
 		}
 		int state = screen.getMenu().getStateId();

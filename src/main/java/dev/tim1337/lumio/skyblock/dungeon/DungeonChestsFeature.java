@@ -1,5 +1,6 @@
 package dev.tim1337.lumio.skyblock.dungeon;
 
+import dev.tim1337.lumio.skyblock.data.MenuTitle;
 import dev.tim1337.lumio.skyblock.data.OutsideText;
 import dev.tim1337.lumio.skyblock.hud.RarityText;
 import dev.tim1337.lumio.skyblock.hud.ScreenRoom;
@@ -199,7 +200,7 @@ public class DungeonChestsFeature extends AddonFeature {
 		if (!isEnabled()) {
 			return;
 		}
-		String title = TextColors.noColors(screen.getTitle().getString()).strip();
+		String title = MenuTitle.plain(screen);
 		int page = CroesusRuns.page(title);
 		if (page > 0) {
 			drawRunList(screen, graphics, page);
@@ -476,7 +477,7 @@ public class DungeonChestsFeature extends AddonFeature {
 		if (!isEnabled()) {
 			return;
 		}
-		String title = TextColors.noColors(screen.getTitle().getString()).strip();
+		String title = MenuTitle.plain(screen);
 		ContainerScreenAccess access = (ContainerScreenAccess) screen;
 		Canvas ui = null;
 		if (CroesusRuns.page(title) > 0) {
@@ -546,7 +547,7 @@ public class DungeonChestsFeature extends AddonFeature {
 		runSlots.clear();
 		runFloors.clear();
 		List<CroesusRuns.Listed> listedRuns = new ArrayList<>();
-		int page = CroesusRuns.page(TextColors.noColors(screen.getTitle().getString()).strip());
+		int page = CroesusRuns.page(MenuTitle.plain(screen));
 		List<Slot> slots = screen.getMenu().slots;
 		int chestSlots = Math.max(0, slots.size() - 36);
 		for (int i = 0; i < chestSlots; i++) {
@@ -633,7 +634,7 @@ public class DungeonChestsFeature extends AddonFeature {
 			}
 			contents.add(stack.getCount() > 1 && !COUNTED.matcher(OutsideText.cut(name, OutsideText.MOST_NAME)).matches() ? name + " x" + stack.getCount() : name);
 		}
-		String title = TextColors.noColors(screen.getTitle().getString()).strip();
+		String title = MenuTitle.plain(screen);
 		if (contents.isEmpty()) {
 			debugOnce(title, "no items read");
 			return null;
@@ -770,7 +771,7 @@ public class DungeonChestsFeature extends AddonFeature {
 		if (!isEnabled() || slotId < 0 || slotId >= screen.getMenu().slots.size()) {
 			return;
 		}
-		String kind = ChestValue.kindOf(TextColors.noColors(screen.getTitle().getString()).strip());
+		String kind = ChestValue.kindOf(MenuTitle.plain(screen));
 		if (kind == null) {
 			return;
 		}

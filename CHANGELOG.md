@@ -2,6 +2,11 @@
 
 All notable changes to Lumio: Hypixel SkyBlock. The short list shown in game is `src/main/resources/assets/lumio-skyblock/changelog.txt`; this file has more detail and never contradicts it.
 
+## 1.0.0-beta.4 (2026-12-08)
+
+### Changed
+- Better performance in menus: the storage overlay works out which places of a page are the server's filler once per page, not on every frame, and the marks drawn over menus (dungeon chests, Party Finder, loadout keys) read the menu's title once per menu.
+
 ## 1.0.0-beta.3 (2026-12-06)
 
 The third beta. Lumio tells you about it in game; Update installs it when you close the game. Needs Lumio 1.0.0-beta.3.

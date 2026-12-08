@@ -14,6 +14,7 @@ import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockAddon;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
+import dev.tim1337.lumio.skyblock.data.MenuTitle;
 import dev.tim1337.lumio.skyblock.mixin.accessor.ContainerScreenAccess;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -106,7 +107,7 @@ public final class LoadoutKeysFeature extends AddonFeature {
 	/** @return whether a menu is the game's Loadouts menu, with the six rows its loadouts need */
 	private static boolean menuOpen(Screen screen) {
 		return screen instanceof ContainerScreen chest && chest.getMenu().getRowCount() * MENU_COLUMNS >= LoadoutMenu.MENU_SLOTS
-			&& LoadoutMenu.isMenu(TextColors.noColors(chest.getTitle().getString()));
+			&& LoadoutMenu.isMenu(MenuTitle.noColors(chest));
 	}
 
 	/** @return whether this feature acts in this screen now */

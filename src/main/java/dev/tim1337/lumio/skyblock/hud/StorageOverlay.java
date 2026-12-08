@@ -33,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -660,6 +661,7 @@ public final class StorageOverlay {
 			return ItemStack.EMPTY;
 		}
 		ItemStack hovered = ItemStack.EMPTY;
+		boolean[] fillers = fillers(items);
 		for (int r = 0; r < card.rows(); r++) {
 			int rowY = slotsY + r * SLOT;
 			if (rowY + SLOT < areaTop - 4 || rowY > areaBottom) {
@@ -672,7 +674,7 @@ public final class StorageOverlay {
 				if (stack.isEmpty()) {
 					continue;
 				}
-				if (isFiller(stack)) {
+				if (fillers[index]) {
 					if (!card.live()) {
 						// a slot the backpack does not have: darker than an empty slot, so it is clear nothing can go there
 						ui.rounded(sx, rowY, SLOT, SLOT, Radius.XS, Draw.withOpacity(0xFF000000, 0.35f));
@@ -770,17 +772,48 @@ public final class StorageOverlay {
 
 	/** @return the rows a page actually has: trailing rows consisting only of filler are not counted (the server's first row is excluded) */
 	private static int usedRows(List<ItemStack> items, int rows) {
+		boolean[] fillers = fillers(items);
 		for (int r = rows - 1; r >= 0; r--) {
 			for (int c = 0; c < COLUMNS; c++) {
 				int index = (r + 1) * COLUMNS + c;
-				ItemStack stack = index < items.size() ? items.get(index) : ItemStack.EMPTY;
-				if (!isFiller(stack)) {
+				if (index >= items.size() || !fillers[index]) {
 					return r + 1;
 				}
 			}
 		}
 		// all filler (a page not filled yet): keep it as is
 		return rows;
+	}
+
+	/** The most pages whose filler places are kept; more come only from pages read anew, and all are worked out again then. */
+	private static final int MOST_FILLER_PAGES = 64;
+	/**
+	 * Which places of a page's items are the server's filler, by the page's list of items: the cards are laid out and drawn on every frame, and a kept
+	 * page gets a new list when it is read again. The open menu's own list is filled anew when the menu changes, so its places follow its state.
+	 */
+	private static final Map<List<ItemStack>, boolean[]> FILLERS = new IdentityHashMap<>();
+	private static Object fillersLiveFor;
+	private static int fillersLiveState = -1;
+
+	/** @return per place of the items whether it is the server's filler ({@link #isFiller}), worked out once per page contents */
+	private static boolean[] fillers(List<ItemStack> items) {
+		if (items == menuItems && (menuItemsFor != fillersLiveFor || menuItemsState != fillersLiveState)) {
+			FILLERS.remove(menuItems);
+			fillersLiveFor = menuItemsFor;
+			fillersLiveState = menuItemsState;
+		}
+		boolean[] marks = FILLERS.get(items);
+		if (marks == null || marks.length != items.size()) {
+			if (FILLERS.size() >= MOST_FILLER_PAGES) {
+				FILLERS.clear();
+			}
+			marks = new boolean[items.size()];
+			for (int i = 0; i < marks.length; i++) {
+				marks[i] = isFiller(items.get(i));
+			}
+			FILLERS.put(items, marks);
+		}
+		return marks;
 	}
 
 	/** The open menu's items, collected again only when the menu changes, so the page's numbers are cached too. */
