@@ -10,6 +10,7 @@ import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.OrderedChoice;
 import dev.tim1337.lumio.api.setting.Toggle;
 import dev.tim1337.lumio.skyblock.SkyBlockDebug;
+import dev.tim1337.lumio.skyblock.data.BookIds;
 import dev.tim1337.lumio.skyblock.data.AuctionPrices;
 import dev.tim1337.lumio.skyblock.data.ExactItem;
 import dev.tim1337.lumio.skyblock.data.ExactPrices;
@@ -35,6 +36,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
@@ -154,6 +156,7 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 			|| target.summed()) {
 			out.addAll(AddedLines.build(lines.enabledInOrder(), facts(id, data, stack, custom), numberStyle.get().style));
 		}
+		addBookPrice(out);
 		// a debug tool's "dungeon item data": for finding the floor, a line with its fields, also in the log
 		if (DebugHooks.wants(SkyBlockDebug.ITEM_DATA)) {
 			String line = DungeonData.debugLine(data);
@@ -187,7 +190,9 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 		lowestGlide.reset();
 		medianGlide.reset();
 		json = NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, data) instanceof JsonObject object ? object : new JsonObject();
-		target = PriceKeys.of(gameId, json, ItemRepo::shardProduct);
+		// the item list's book has its own id there ("ULTIMATE_WISE;5") and no enchantments in its data
+		PriceKeys.Target listed = stack.is(Items.ENCHANTED_BOOK) ? PriceKeys.listedBook(gameId) : null;
+		target = listed != null ? listed : PriceKeys.of(gameId, json, ItemRepo::shardProduct);
 		pricedId = target.id();
 		JsonObject item = ExactItem.request(pricedId, "", json);
 		jsonKey = pricedId + item;
@@ -239,7 +244,7 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 			median, days, market.soldPerDay(), craft, market.trendPercent(), buyNow, sellNow, volume, stack.getCount(), shiftHeld(),
 			SkyBlockPrices.npcSell(id), market.fetchedAt() > 0L ? now - market.fetchedAt() : -1L,
 			SkyBlockPrices.bazaarFetchedAt() > 0L ? now - SkyBlockPrices.bazaarFetchedAt() : -1L, exact, soulbound, loading,
-			days == AuctionPrices.DAYS && auction.known() && !Double.isNaN(auction.median()) && !exact.forThisItem(), "");
+			days == AuctionPrices.DAYS && auction.known() && !Double.isNaN(auction.median()) && !exact.forThisItem(), SkyBlockPrices.withoutBuyOrders(id) ? AddedLines.NO_BUY_ORDERS : "");
 	}
 
 	/**
@@ -254,6 +259,26 @@ public final class ItemTooltipLinesFeature extends AddonFeature implements Toolt
 			Double.NaN, Double.NaN, buy, sell, Double.NaN, stack.getCount(), shiftHeld(), 0d, -1L,
 			SkyBlockPrices.bazaarFetchedAt() > 0L ? now - SkyBlockPrices.bazaarFetchedAt() : -1L, AddedLines.Exact.NO, soulbound, !SkyBlockPrices.ready(), false,
 			AddedLines.SUM_OF_ENCHANTMENTS);
+	}
+
+	/**
+	 * A book whose price lines found nothing: what its enchantments are worth by the prices known, or that it has none. Only while a price line is on,
+	 * and never while the prices are still coming.
+	 */
+	private void addBookPrice(List<TooltipLine> out) {
+		boolean book = target.summed() || BookIds.isBook(target.id());
+		if (!book || !SkyBlockPrices.listsLoaded() || AddedLines.hasPrice(out)) {
+			return;
+		}
+		List<String> order = lines.enabledInOrder();
+		if (order.contains(AddedLines.BAZAAR) || order.contains(AddedLines.LOWEST_BIN) || order.contains(AddedLines.MEDIAN)) {
+			List<String> enchantments = target.summed() ? target.sum() : List.of(target.id());
+			double worth = SkyBlockPrices.knownSum(enchantments);
+			out.add(AddedLines.bookPrice(worth, enchantments.size(), numberStyle.get().style));
+			if (PriceText.known(worth) && !enchantments.stream().allMatch(SkyBlockPrices::onBazaar)) {
+				out.add(TooltipLine.footnote(AddedLines.PRICES_BY));
+			}
+		}
 	}
 
 	private static boolean shiftHeld() {

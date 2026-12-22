@@ -12,6 +12,7 @@ import dev.tim1337.lumio.api.setting.Choice;
 import dev.tim1337.lumio.api.setting.Slider;
 import dev.tim1337.lumio.api.setting.TextInput;
 import dev.tim1337.lumio.api.setting.Toggle;
+import dev.tim1337.lumio.skyblock.data.BookIds;
 import dev.tim1337.lumio.skyblock.data.ItemGains;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
 import dev.tim1337.lumio.skyblock.data.MenuSlot;
@@ -196,7 +197,7 @@ public class ItemPickupFeature extends AddonPanel {
 				continue;
 			}
 			ItemStack stack = inventory.getItem(slot);
-			String id = stack.isEmpty() ? null : ItemGains.idOf(stack);
+			String id = stack.isEmpty() ? null : ItemGains.idByEnchantment(stack);
 			if (id == null || MENU_ITEM.equals(id)) {
 				continue;
 			}
@@ -226,16 +227,22 @@ public class ItemPickupFeature extends AddonPanel {
 		if (patterns.isEmpty()) {
 			return false;
 		}
-		return hiddenCache.computeIfAbsent(id, key -> PickupLedger.hiddenBy(patterns, key, nameOf(key)));
+		return hiddenCache.computeIfAbsent(id, key -> PickupLedger.hiddenBy(patterns, key, BookIds.isBook(key) ? BOOK_NAME + nameOf(key) : nameOf(key)));
 	}
 
 	private long durationMillis() {
 		return Math.round(duration.get()) * MILLIS;
 	}
 
+	/** A book is hidden by "Enchanted Book" as well as by its enchantment. */
+	private static final String BOOK_NAME = "Enchanted Book ";
+
 	private static String nameOf(String id) {
 		if (PickupLedger.COINS.equals(id)) {
 			return "coins";
+		}
+		if (BookIds.isBook(id)) {
+			return ItemRepo.shownBookName(id);
 		}
 		ItemRepo.Entry entry = ItemRepo.get(id);
 		return entry != null ? entry.plainName() : SkyBlockPrices.nameOf(id);
@@ -272,7 +279,7 @@ public class ItemPickupFeature extends AddonPanel {
 			return new Row(line, new ItemStack(Items.GOLD_NUGGET), count, "coins", GOLD, "", "");
 		}
 		ItemRepo.Entry entry = ItemRepo.get(line.id);
-		ItemStack icon = entry != null ? entry.stack() : ItemGains.iconOf(line.id);
+		ItemStack icon = entry != null ? entry.stack() : BookIds.isBook(line.id) ? new ItemStack(Items.ENCHANTED_BOOK) : ItemGains.iconOf(line.id);
 		int color = entry != null ? RarityText.color(entry.rarityColor()) : HudTheme.text();
 		String extra = "";
 		if (style.get() == Style.DETAILED && !line.sack) {
@@ -282,7 +289,8 @@ public class ItemPickupFeature extends AddonPanel {
 		String worth = "";
 		if (value.get()) {
 			double price = SkyBlockPrices.listedPrice(line.id);
-			worth = price > 0 ? (line.count > 0 ? "" : "−") + ItemDetailView.coins(price * Math.abs(line.count)) : "";
+			worth = price > 0 ? (line.count > 0 ? "" : "−") + ItemDetailView.coins(price * Math.abs(line.count))
+				: SkyBlockPrices.bookWithoutPrice(line.id, price) ? SkyBlockPrices.NO_PRICE : "";
 		}
 		return new Row(line, icon == null ? ItemStack.EMPTY : icon, count, nameOf(line.id), color, extra, worth);
 	}

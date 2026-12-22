@@ -403,7 +403,8 @@ public final class ItemGains {
 	}
 
 	/** Items whose value hangs on what is inside them: counted by their price key, not by their id. */
-	private static final Set<String> COUNTED_BY_CONTENT = Set.of("ENCHANTED_BOOK", "PET", "RUNE", "UNIQUE_RUNE", "POTION", "ATTRIBUTE_SHARD");
+	private static final String ENCHANTED_BOOK = "ENCHANTED_BOOK";
+	private static final Set<String> COUNTED_BY_CONTENT = Set.of(ENCHANTED_BOOK, "PET", "RUNE", "UNIQUE_RUNE", "POTION", "ATTRIBUTE_SHARD");
 	/** The key an item is counted by, per custom data instance, as {@link #idOf}. */
 	private static final Map<CustomData, String> COUNTED_CACHE = new IdentityHashMap<>();
 	/** The name of what is counted by its content ("Flash I"), by its key. */
@@ -433,6 +434,12 @@ public final class ItemGains {
 			COUNTED_CACHE.put(data, key);
 		}
 		return key;
+	}
+
+	/** @return an item's SkyBlock id, a book's by its enchantment (ENCHANTMENT_ULTIMATE_FLASH_1), as the trackers count it; null for an item without one */
+	public static String idByEnchantment(ItemStack stack) {
+		String id = idOf(stack);
+		return ENCHANTED_BOOK.equals(id) ? countedKey(stack) : id;
 	}
 
 	/** Receives drops the server announced, matched with their item or counted from the line alone. */
@@ -753,7 +760,7 @@ public final class ItemGains {
 	/** A loot list line: "Tungsten x12", or just a name for one item. */
 	private static final Pattern CORPSE_ITEM = Pattern.compile("^(.+?)(?:\\s+x([\\d,]+))?$");
 	/** "Enchanted Book (Ice Cold I)": a book is priced by the enchantment in brackets. */
-	private static final Pattern CORPSE_BOOK = Pattern.compile("^Enchanted Book \\((.+?) ([IVX]+)\\)$");
+	private static final Pattern CORPSE_BOOK = Pattern.compile("^Enchanted Book \\((.+? (?:[IVX]+|\\d{1,2}))\\)$");
 	/** The Heart of the Mountain perk message that occasionally saves a corpse's key. */
 	private static final String KEY_SAVED = "LUCKY! Your Resourceful perk saved your key from being consumed!";
 	/** Until when chat lines belong to a corpse loot list. */
@@ -853,8 +860,7 @@ public final class ItemGains {
 		Matcher book = CORPSE_BOOK.matcher(name);
 		if (book.matches()) {
 			// "Enchanted Book (Ice Cold I)" is sold as the enchantment: ENCHANTMENT_ICE_COLD_1
-			id = ItemRepo.bookProduct(book.group(1) + " " + book.group(2),
-				"ENCHANTMENT_" + book.group(1).toUpperCase(Locale.ROOT).replace(' ', '_').replace("'", "") + "_" + Roman.ofIvx(book.group(2)));
+			id = ItemRepo.bookProduct(book.group(1), BookIds.spelled(book.group(1)));
 		} else if (id == null) {
 			id = name.toUpperCase(Locale.ROOT).replace(' ', '_');
 		}

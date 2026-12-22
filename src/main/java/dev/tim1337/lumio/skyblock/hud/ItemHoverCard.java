@@ -64,10 +64,9 @@ final class ItemHoverCard {
 		shownFor = entry.id;
 		madeAt = now;
 		label = ItemTypes.of(entry).label().toUpperCase(Locale.ROOT);
-		double buy = SkyBlockPrices.bazaarBuy(entry.id);
-		double value = buy > 0 ? buy : SkyBlockPrices.lowestBin(entry.id);
-		price = value > 0 ? ItemDetailView.coins(value) : "";
-		priceLabel = buy > 0 ? "Bazaar" : "Lowest BIN";
+		ListedPrice shown = ListedPrice.of(entry.id);
+		price = shown.text();
+		priceLabel = shown.label();
 		double cost = craftCost(entry.id);
 		craft = cost > 0 ? ItemDetailView.coins(cost) : "";
 		hints.clear();

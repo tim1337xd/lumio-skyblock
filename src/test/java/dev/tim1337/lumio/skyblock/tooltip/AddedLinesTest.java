@@ -220,6 +220,17 @@ class AddedLinesTest {
 	}
 
 	@Test
+	void aBookSaysWhatItIsWorthOrThatItHasNoPrice() {
+		assertEquals("No price: not on the Bazaar or at auction", AddedLines.bookPrice(Double.NaN, 1, PriceText.Style.SHORT).text());
+		assertEquals("No price: not all its enchants are sold", AddedLines.bookPrice(Double.NaN, 2, PriceText.Style.SHORT).text(), "never a part of its worth");
+		TooltipLine sum = AddedLines.bookPrice(258_400d, 2, PriceText.Style.SHORT);
+		assertEquals("Price", sum.text());
+		assertEquals("sum of enchantments", sum.note());
+		assertTrue(AddedLines.hasPrice(AddedLines.build(ALL, bazaar(1, false), PriceText.Style.SHORT)));
+		assertFalse(AddedLines.hasPrice(List.of(TooltipLine.footnote("Soulbound: can't be sold"))));
+	}
+
+	@Test
 	void aBetterPriceGlidesInAndANewItemStartsAtOnce() {
 		PriceGlide glide = new PriceGlide();
 		assertEquals(100d, glide.follow(100d, 0L), "the first number is simply there");
@@ -268,5 +279,14 @@ class AddedLinesTest {
 		assertEquals("just now", PriceText.age(20_000L));
 		assertEquals("2 min ago", PriceText.age(125_000L));
 		assertEquals("3 h ago", PriceText.age(3 * 3_600_000L));
+	}
+
+	@Test
+	void aBookWithoutBuyOrdersSaysSoBesideItsLowestOffer() {
+		AddedLines.Facts facts = new AddedLines.Facts(true, false, 0, TooltipLine.MISSING, Double.NaN, "", 0L, Double.NaN, 7, Double.NaN, Double.NaN, Double.NaN, 48_000d, 0d, 12d, 1, false,
+			Double.NaN, -1L, 1000L, AddedLines.Exact.NO, false, false, false, AddedLines.NO_BUY_ORDERS);
+		List<TooltipLine> lines = AddedLines.build(List.of(AddedLines.BAZAAR), facts, PriceText.Style.SHORT);
+		assertFalse(names(lines).contains("Bazaar sell"), "nothing to sell it to at once");
+		assertEquals("no buy orders", lines.stream().filter(line -> line.text().equals("Bazaar buy")).findFirst().orElseThrow().note());
 	}
 }

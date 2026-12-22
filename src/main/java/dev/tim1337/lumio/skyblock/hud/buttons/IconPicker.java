@@ -254,12 +254,11 @@ final class IconPicker {
 		return stack.isEmpty() ? icon.value() : stack.getHoverName().getString();
 	}
 
-	/** @return whether the click was the picker's (while it is open, every click is) */
+	/** @return whether the click was the picker's (while it is open, every click is); the search keeps the focus, as whatever is typed goes into it */
 	boolean click(double mouseX, double mouseY) {
 		if (!open) {
 			return false;
 		}
-		search.focused = search.inside(mouseX, mouseY);
 		if (PanelKit.inside(closeBox, mouseX, mouseY) || !(mouseX >= panel[0] && mouseX < panel[0] + panel[2] && mouseY >= panel[1]
 			&& mouseY < panel[1] + panel[3])) {
 			close();

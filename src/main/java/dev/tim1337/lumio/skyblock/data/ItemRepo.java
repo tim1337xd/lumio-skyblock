@@ -532,16 +532,28 @@ public final class ItemRepo {
 	/**
 	 * @param enchantment a book's enchantment as a line names it ("Flash I")
 	 * @param guessed     the product made from that name (ENCHANTMENT_FLASH_1)
-	 * @return the book's Bazaar product: the item list's, else the guess or its ultimate form, whichever the Bazaar sells
+	 * @return the book's Bazaar product: the item list's, else the guess, its real id or its ultimate form, whichever is sold
 	 */
 	public static String bookProduct(String enchantment, String guessed) {
 		String known = bookProduct(enchantment);
-		return known != null ? known : PriceKeys.bookGuess(guessed, SkyBlockPrices::onBazaar);
+		return known != null ? known : PriceKeys.bookGuess(guessed, SkyBlockPrices::onAMarket);
 	}
 
 	/** @return the name a book's enchantment shows ("Chimera I") by its Bazaar product, or null when the repository does not know it */
 	public static String bookName(String product) {
 		return product == null ? null : bookNameOf.get(product);
+	}
+
+	/** @return the product of an item of the list that is an enchanted book, else null: a pet's id ("ENDERMAN;4") looks the same */
+	public static String productOfBook(String listId) {
+		Entry entry = get(listId);
+		return entry != null && ENCHANTED_BOOK.equals(entry.itemId) ? PriceKeys.bookProduct(listId) : null;
+	}
+
+	/** @return the name a book shows by its product: the item list's, else made from the product ("Flash I") */
+	public static String shownBookName(String product) {
+		String known = bookName(product);
+		return known != null ? known : PriceKeys.bookName(product);
 	}
 
 	/** @return the Bazaar product of a shard by its name without "Shard" ("Flaming Spider" is SHARD_FLAMING_SPIDER) */

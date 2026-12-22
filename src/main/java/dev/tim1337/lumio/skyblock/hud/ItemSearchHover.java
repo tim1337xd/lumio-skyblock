@@ -7,7 +7,6 @@ import dev.tim1337.lumio.api.experimental.draw.SystemColors;
 import dev.tim1337.lumio.api.experimental.util.KeyNames;
 import dev.tim1337.lumio.skyblock.SkyBlockFeatures;
 import dev.tim1337.lumio.skyblock.data.ItemRepo;
-import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -85,10 +84,9 @@ public final class ItemSearchHover implements TooltipLineProvider {
 		String price = "";
 		// the tooltip's own price lines say it already while they are on
 		if (feature.pricesOnHover() && !SkyBlockFeatures.TOOLTIP_LINES.isEnabled()) {
-			double buy = SkyBlockPrices.bazaarBuy(entry.id);
-			double value = buy > 0 ? buy : SkyBlockPrices.lowestBin(entry.id);
-			priceLabel = buy > 0 ? "Bazaar" : "Lowest BIN";
-			price = value > 0 ? ItemDetailView.coins(value) : "";
+			ListedPrice shown = ListedPrice.of(entry.id);
+			priceLabel = shown.label();
+			price = shown.text();
 		}
 		List<String> keys = new ArrayList<>();
 		keys.add(CLICK + " Details");

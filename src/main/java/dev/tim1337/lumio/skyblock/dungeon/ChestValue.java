@@ -21,7 +21,7 @@ public final class ChestValue {
 	static final Pattern CHEST_TITLE = Pattern.compile("^(Wood|Gold|Diamond|Emerald|Obsidian|Bedrock)( Chest)?$");
 	private static final Pattern COUNT = Pattern.compile("^(.+?) x([\\d,]{1,6})$");
 	private static final Pattern ESSENCE = Pattern.compile("^(\\w+) Essence$");
-	private static final Pattern BOOK = Pattern.compile("^Enchanted Book \\((.+) ([IVX]{1,4})\\)$");
+	private static final Pattern BOOK = Pattern.compile("^Enchanted Book \\((.+) ([IVX]{1,4}|\\d{1,2})\\)$");
 	private static final Pattern COINS = Pattern.compile("^([\\d,]{1,13}) Coins$");
 	private static final String KEY = "Dungeon Chest Key";
 	private static final int MOST_ITEMS = 32;

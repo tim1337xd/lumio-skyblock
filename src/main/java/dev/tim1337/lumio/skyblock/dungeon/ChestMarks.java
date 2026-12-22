@@ -15,7 +15,7 @@ final class ChestMarks {
 	private static final Set<String> BUTTONS = Set.of("Open Reward Chest", "Reroll Chest", "Close", "Go Back");
 	private static final String CLICK = "Click to";
 	private static final String BOOK = "Enchanted Book";
-	private static final Pattern ENCHANT_LINE = Pattern.compile("^(.+) ([IVX]{1,4})$");
+	private static final Pattern ENCHANT_LINE = Pattern.compile("^(.+) ([IVX]{1,4}|\\d{1,2})$");
 	private static final Pattern BOOK_NAME = Pattern.compile("^Enchanted Book \\((.+)\\)$");
 	private static final Pattern OPENED = Pattern.compile("^Opened [cC]hest: (\\w+)$");
 	private static final String REROLLED = "You already rerolled a chest!";

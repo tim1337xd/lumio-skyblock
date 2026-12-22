@@ -141,7 +141,8 @@ public final class ProfitTracker {
 				long now = System.currentTimeMillis();
 				if (now - nameCheckedAt > 30_000L) {
 					nameCheckedAt = now;
-					nameId = SkyBlockPrices.idForName(name);
+					// a book counted from a chat line under its shown name ("Drain IV") is sold under its enchantment's id
+					nameId = BookIds.isBook(id) ? ItemRepo.bookProduct(shownName(), id) : SkyBlockPrices.idForName(name);
 				}
 				if (nameId != null) {
 					price = SkyBlockPrices.price(nameId, mode);
@@ -155,6 +156,11 @@ public final class ProfitTracker {
 			}
 			return count * lastPrice;
 		}
+	}
+
+	/** @return whether it is a book no market has a price of, so its row says so instead of a 0 */
+	public static boolean withoutPrice(Entry entry, SkyBlockPrices.Mode mode) {
+		return mode != SkyBlockPrices.Mode.NPC && BookIds.isBook(entry.id) && SkyBlockPrices.bookWithoutPrice(entry.id, entry.value(mode));
 	}
 
 	/** The gains of one time range. */

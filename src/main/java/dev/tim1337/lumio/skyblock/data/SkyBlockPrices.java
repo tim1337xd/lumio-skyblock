@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
@@ -344,14 +345,23 @@ public final class SkyBlockPrices {
 
 	private static void fetchLowestBin() throws Exception {
 		// the lowest BIN of every item at once, from SkyCofl (the list the item's own numbers replace once it is looked at, see AuctionPrices)
-		JsonObject root = fetchCoflnet(LOWEST_BIN_COFLNET).getAsJsonObject();
+		readLowest(fetchCoflnet(LOWEST_BIN_COFLNET).getAsJsonObject());
 		lowestSource = "SkyCofl";
+	}
+
+	/** Takes the lowest BIN of each item from SkyCofl's list. */
+	static void readLowest(JsonObject root) {
 		Map<String, Double> prices = new HashMap<>();
 		for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
 			try {
 				double price = entry.getValue().getAsDouble();
 				if (price > 0) {
 					prices.put(entry.getKey(), price);
+					// a book is listed as "SMITE;7" here: also under the product a book is priced by everywhere (a pet or rune there is never asked for)
+					String book = BookIds.product(entry.getKey());
+					if (book != null) {
+						prices.putIfAbsent(book, price);
+					}
 				}
 			} catch (RuntimeException ignored) {
 			}
@@ -385,8 +395,9 @@ public final class SkyBlockPrices {
 
 	/** @return what one costs right now as far as the lists know: to buy from the bazaar, or the lowest BIN; 0 if neither knows. This asks nothing of anybody */
 	public static double listedPrice(String id) {
-		double buy = bazaarBuy(id);
-		return buy > 0d ? buy : listedLowest(id);
+		String priced = id != null && id.indexOf(';') > 0 ? priceIdOfListed(id) : id;
+		double buy = bazaarBuy(priced);
+		return buy > 0d ? buy : orElseOrder(priced, listedLowest(priced));
 	}
 
 	/**
@@ -399,7 +410,41 @@ public final class SkyBlockPrices {
 			return buy;
 		}
 		double exact = AuctionPrices.known(id).lowest();
-		return exact > 0d ? exact : listedLowest(id);
+		return exact > 0d ? exact : orElseOrder(id, listedLowest(id));
+	}
+
+	/** What a row says for a book that has no price on any market. */
+	public static final String NO_PRICE = "no price";
+
+	/** @return the lowest BIN where there is one, else for a book the best order: one nobody offers now still has a known price */
+	private static double orElseOrder(String id, double lowest) {
+		return lowest <= 0d && BookIds.isBook(id) ? bazaarSell(id) : lowest;
+	}
+
+	/**
+	 * @param worth what was found for it
+	 * @return whether an id is a book no market has a price of: such a row says so. Never while the prices are still coming
+	 */
+	public static boolean bookWithoutPrice(String id, double worth) {
+		return BookIds.isBook(id) && !(worth > 0d) && !withoutBuyOrders(id) && listsLoaded();
+	}
+
+	/** @return whether an id is a book on sale on the Bazaar that nobody has an order for: worth nothing at once, but no book without a price */
+	public static boolean withoutBuyOrders(String id) {
+		return BookIds.isBook(id) && bazaarBuy(id) > 0d && !(bazaarSell(id) > 0d);
+	}
+
+	/** @return what the enchantments of a book are worth together, each by its known price; NaN when one of them has none */
+	public static double knownSum(List<String> ids) {
+		double sum = 0d;
+		for (String id : ids) {
+			double price = knownPrice(id);
+			if (!(price > 0d)) {
+				return Double.NaN;
+			}
+			sum += price;
+		}
+		return ids.isEmpty() ? Double.NaN : sum;
 	}
 
 	/** @return how many were bought and sold on the bazaar in the last week, or 0 */
@@ -459,6 +504,14 @@ public final class SkyBlockPrices {
 
 	/** @return the value of one item in coins, or 0 if unknown */
 	public static double price(String id) {
+		return price(id, SkyBlockPrices::exactLowest);
+	}
+
+	/**
+	 * @param ownLowest an item's own lowest BIN, asked for while it is shown; NaN while unknown
+	 * @return the value of one item in coins, or 0 if unknown
+	 */
+	static double price(String id, ToDoubleFunction<String> ownLowest) {
 		if (id == null || id.isEmpty()) {
 			return 0;
 		}
@@ -466,8 +519,12 @@ public final class SkyBlockPrices {
 		if (bazaar != null) {
 			return bazaar;
 		}
+		if (withoutBuyOrders(id)) {
+			// nobody has an order for it, so there is nothing to sell it to at once; its lowest offer is shown, not counted (the user, 2026-12-21)
+			return 0;
+		}
 		// the item's own lowest BIN, requested for displayed items: the bulk list is sometimes far off (8.8M for a 290k talisman)
-		double exact = exactLowest(id);
+		double exact = ownLowest.applyAsDouble(id);
 		if (exact > 0) {
 			return exact;
 		}

@@ -56,7 +56,7 @@ public final class MarketSearch {
 	/** @return the market of an item by the price data: on the Bazaar, listed on the Auction House, or neither */
 	public static Market of(String id) {
 		String book = bookBazaarId(id);
-		boolean bazaar = SkyBlockPrices.bazaarBuy(id) > 0 || book != null && SkyBlockPrices.bazaarBuy(book) > 0;
+		boolean bazaar = SkyBlockPrices.bazaarBuy(id) > 0 || book != null && SkyBlockPrices.onBazaar(book);
 		return of(bazaar, SkyBlockPrices.listedLowest(id) > 0);
 	}
 

@@ -2,6 +2,12 @@
 
 All notable changes to Lumio: Hypixel SkyBlock. The short list shown in game is `src/main/resources/assets/lumio-skyblock/changelog.txt`; this file has more detail and never contradicts it.
 
+## 1.0.0-beta.5 (2026-12-22)
+
+### Fixed
+- Enchanted books show their price wherever Lumio shows prices. Without one were: every book in the item search's tooltip and hover; books the Bazaar does not trade but the auction house lists (such as Sharpness V); in the item search and the pinned list books with orders but no offers; and by their name in the chat or a chest's list the enchantments shown under another name than their id has (Drain, Duplex, Gravity, Looting, Prismatic, Woodsplitter, the Vitality ones and others). A book of several enchantments adds up the known price of each. The pickup log names a book by its enchantment and shows its worth. A book on sale that nobody has an order for (such as Infinite Quiver VI) shows its lowest offer with "no buy orders", and counts as 0 in "Buy order" mode as before. A book no market has a price of says "no price" instead of nothing or 0.
+- Typing works on 26.3 in the inventory button editor (command, name, quick add search and icon search), in the names of wardrobe sets and bind sets, and in the dungeon waypoint screens: there the game only hands on typed characters while a field asks for them on every frame, and these never did, or only in their first one.
+
 ## 1.0.0-beta.4 (2026-12-08)
 
 ### Changed

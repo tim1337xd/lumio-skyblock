@@ -72,12 +72,10 @@ final class SlotBindsScreen extends Screen {
 	}
 
 	@Override
-	protected void init() {
-		ScreenInput.wantText();
-	}
-
-	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+		if (renaming != null) {
+			ScreenInput.wantText();
+		}
 		Canvas ui = Draw.hudCanvas(graphics, 0xFF000000 | MainSettings.accentRgb(), 0f, true);
 		left = (width - WIDTH) / 2;
 		top = (height - HEIGHT) / 2;

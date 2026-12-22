@@ -1,3 +1,10 @@
+## 1.0.0-beta.5 | 2026-12-22
+> Hotfix: enchanted books show their price, and typing works in every field on 26.3.
+! Enchanted books show their price everywhere, also those only sold at auction or shown under a new name
+! A book nobody has a buy order for shows its lowest offer with "no buy orders"
+! A book without any price says so
+! On 26.3 you can type again in the inventory button editor and its icon search, and rename wardrobe sets, bind sets and dungeon waypoints
+
 ## 1.0.0-beta.4 | 2026-12-08
 > Fourth beta: a faster storage overlay.
 * Better performance in the storage overlay and other menus

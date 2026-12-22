@@ -5,6 +5,7 @@ import dev.tim1337.lumio.skyblock.data.AuctionPrices;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Which lines an item gets, from what is known of it: in the order the player set, and only those switched on. A value that is not known is a dash. No game, no files, no
@@ -63,6 +64,11 @@ final class AddedLines {
 	static final String SOULBOUND = "Soulbound: can't be sold";
 	/** A book of several enchantments: its price is theirs, added up. */
 	static final String SUM_OF_ENCHANTMENTS = "sum of enchantments";
+	static final String NO_PRICE = "No price: not on the Bazaar or at auction";
+	static final String NO_PRICE_FOR_ALL = "No price: not all its enchants are sold";
+	/** Beside the lowest offer of a book nobody has an order for. */
+	static final String NO_BUY_ORDERS = "no buy orders";
+	private static final Set<String> PRICE_ROWS = Set.of("Bazaar buy", "Bazaar sell", "Lowest BIN", "Median");
 	/** The dungeon item's floor: no price, so a "—" there says the floor is not known and stays. */
 	private static final String FLOOR_ROW = "Floor obtained";
 	/** What a price shows while it may still come. */
@@ -135,6 +141,24 @@ final class AddedLines {
 			}
 		}
 		return rows;
+	}
+
+	/** @return whether the lines hold a price of a market, or one still to come */
+	static boolean hasPrice(List<TooltipLine> rows) {
+		return rows.stream().anyMatch(row -> PRICE_ROWS.contains(row.text()));
+	}
+
+	/**
+	 * The one line of a book none of the price lines knew something of.
+	 *
+	 * @param worth        what its enchantments are worth together, each by its known price; NaN when one of them has none
+	 * @param enchantments how many it has, when it has several
+	 */
+	static TooltipLine bookPrice(double worth, int enchantments, PriceText.Style style) {
+		if (PriceText.known(worth)) {
+			return TooltipLine.row("Price", PriceText.number(worth, style), enchantments > 1 ? SUM_OF_ENCHANTMENTS : "");
+		}
+		return TooltipLine.footnote(enchantments > 1 ? NO_PRICE_FOR_ALL : NO_PRICE);
 	}
 
 	/** @return whether a line says anything about this kind of item: the bazaar's are for bazaar items, the auction's for the others */

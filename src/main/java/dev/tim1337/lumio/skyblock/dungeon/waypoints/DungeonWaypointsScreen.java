@@ -124,15 +124,13 @@ public final class DungeonWaypointsScreen extends Screen {
 		room = !here.isEmpty() ? here : allRooms.isEmpty() ? null : allRooms.getFirst().name();
 	}
 
-	@Override
-	protected void init() {
-		ScreenInput.wantText();
-	}
-
 	// ------------------------------------------------------------------------------------------------------ drawing
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+		if (searchFocused || titleFocused) {
+			ScreenInput.wantText();
+		}
 		this.graphics = graphics;
 		hits.clear();
 		graphics.fill(0, 0, width, height, 0x99000000);

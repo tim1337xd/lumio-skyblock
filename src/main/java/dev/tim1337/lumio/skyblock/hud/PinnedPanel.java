@@ -302,7 +302,7 @@ final class PinnedPanel {
 		// a book of the item list is its enchantment's Bazaar product, a shard its own: on the Bazaar first, as in the tooltip
 		String priced = SkyBlockPrices.priceIdOfListed(id);
 		double buy = SkyBlockPrices.bazaarBuy(priced);
-		double price = buy > 0 ? buy : SkyBlockPrices.listedLowest(priced);
+		double price = SkyBlockPrices.listedPrice(priced);
 		String priceText = feature.showPinnedPrice() && price > 0 ? ItemDetailView.coins(price) : "";
 		double change = feature.showTrend() && price > 0 ? PriceHistory.dayChange(priced, price) : Double.NaN;
 		String trend = Double.isNaN(change) ? "" : TRENDS.of(Double.doubleToRawLongBits(change));
@@ -312,7 +312,7 @@ final class PinnedPanel {
 		int rarity = entry == null ? HudTheme.text() : RarityText.color(entry.rarityColor());
 		String name = entry == null ? SkyBlockPrices.nameOf(id) : entry.plainName();
 		RarityText.bold(ui, BoldText.fit(ui, name, room, TextScale.SMALL, rarity), textX, y + 2, TextScale.SMALL, rarity);
-		String source = price <= 0 ? "" : buy > 0 ? bazaarLine(priced) : "Lowest BIN";
+		String source = price <= 0 ? ListedPrice.bookWithoutPrice(id, price) ? ItemWindowMarket.NO_PRICE : "" : SkyBlockPrices.onBazaar(priced) ? bazaarLine(priced, buy) : "Lowest BIN";
 		if (feature.showPinnedPrice() && !source.isEmpty()) {
 			ui.textAtScaled(ui.fitScaled(source, room, TextScale.SMALL), textX, y + 11, TextScale.SMALL, HudTheme.secondary());
 		}
@@ -327,10 +327,11 @@ final class PinnedPanel {
 	}
 
 	/** @return the line under a Bazaar item's name: the buy price stands at the right, the sell price and the week's volume here */
-	private static String bazaarLine(String priced) {
-		StringBuilder line = new StringBuilder("Bazaar buy");
+	private static String bazaarLine(String priced, double buy) {
+		// nobody offers it: the price at the right is what the best order pays
+		StringBuilder line = new StringBuilder(buy > 0 ? "Bazaar buy" : "Bazaar sell");
 		double sell = SkyBlockPrices.bazaarSell(priced);
-		if (sell > 0) {
+		if (buy > 0 && sell > 0) {
 			line.append(" · sell ").append(ItemDetailView.coins(sell));
 		}
 		double volume = SkyBlockPrices.bazaarVolumeWeek(priced);

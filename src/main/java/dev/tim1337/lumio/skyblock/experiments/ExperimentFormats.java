@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.experiments;
 
+import dev.tim1337.lumio.skyblock.data.BookIds;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +72,6 @@ public final class ExperimentFormats {
 	private static final String POWERUP = "powerup";
 	private static final String ULTRA_RARE = "ULTRA-RARE BOOK!";
 	private static final String ENCHANTED_BOOK = "Enchanted Book";
-	private static final String[] ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
 
 	private ExperimentFormats() {
 	}
@@ -265,13 +266,7 @@ public final class ExperimentFormats {
 		if (!matcher.matches()) {
 			return null;
 		}
-		int level = 0;
-		for (int i = 0; i < ROMAN.length; i++) {
-			if (ROMAN[i].equals(matcher.group(2))) {
-				level = i + 1;
-			}
-		}
-		return "ENCHANTMENT_" + matcher.group(1).strip().toUpperCase(Locale.ROOT).replace("'", "").replace('-', '_').replace(' ', '_') + "_" + level;
+		return BookIds.spelled(name);
 	}
 
 	/** @return the item id of an experience bottle by its name, or null */

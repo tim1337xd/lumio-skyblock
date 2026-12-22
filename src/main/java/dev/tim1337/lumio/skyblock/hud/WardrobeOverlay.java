@@ -624,6 +624,9 @@ public final class WardrobeOverlay {
 
 	/** Draws the windows in place of the chest. */
 	public static void drawBackground(ContainerScreen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		if (renaming != 0) {
+			ScreenInput.wantText();
+		}
 		long now = System.nanoTime();
 		float dt = lastFrame == 0L ? 0f : Math.min(LONGEST_FRAME_SECONDS, (float) (now - lastFrame) / NANOS_PER_SECOND);
 		lastFrame = now;

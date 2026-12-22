@@ -1,5 +1,7 @@
 package dev.tim1337.lumio.skyblock.dungeon;
 
+import dev.tim1337.lumio.skyblock.data.BookIds;
+
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.LinkedHashMap;
@@ -22,8 +24,8 @@ final class ChestBooks {
 	static final int ULTIMATE_RGB = 0xFF55FF;
 	static final int NORMAL_RGB = 0x5555FF;
 	private static final int MOST_LEVEL = 10;
-	private static final Pattern ENCHANTMENT = Pattern.compile("^([A-Za-z][A-Za-z' -]{1,40}) ([IVX]{1,4})$");
-	private static final Pattern KEY = Pattern.compile("^[a-z_]{1,40}$");
+	private static final Pattern ENCHANTMENT = Pattern.compile("^([A-Za-z][A-Za-z' -]{1,40}) ([IVX]{1,4}|\\d{1,2})$");
+	private static final Pattern KEY = Pattern.compile("^[A-Za-z0-9_]{1,40}$");
 
 	private ChestBooks() {
 	}
@@ -60,12 +62,15 @@ final class ChestBooks {
 		if (!matcher.matches()) {
 			return null;
 		}
-		int level = DungeonParse.roman(matcher.group(2));
+		int level = BookIds.level(matcher.group(2));
 		if (level < 1 || level > MOST_LEVEL) {
 			return null;
 		}
 		String name = matcher.group(1).toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_').replace("'", "");
-		return new String[] {PREFIX + name + "_" + level, ULTIMATE + name + "_" + level};
+		String spelled = PREFIX + name + "_" + level;
+		String real = BookIds.real(spelled);
+		// shown under another name than its id has ("Drain IV", "Duplex I"): there is only the one
+		return real.equals(spelled) ? new String[] {spelled, ULTIMATE + name + "_" + level} : new String[] {real, real};
 	}
 
 	/** @return whether an id is an enchanted book's */

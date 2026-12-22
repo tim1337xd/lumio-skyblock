@@ -54,6 +54,9 @@ final class TextField {
 	}
 
 	void draw(Canvas ui, int mouseX, int mouseY) {
+		if (focused) {
+			ScreenInput.wantText();
+		}
 		boolean over = inside(mouseX, mouseY);
 		ui.rounded(box[0], box[1], box[2], box[3], Radius.SM, Draw.withOpacity(0xFF000000, 0.35f));
 		int ring = focused ? ui.accent() : Draw.withOpacity(HudTheme.text(), over ? 0.25f : 0.12f);

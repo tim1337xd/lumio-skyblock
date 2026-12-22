@@ -468,7 +468,7 @@ final class ProfitPanelDrawing {
 			} else {
 				ProfitTracker.Entry entry = figures.listed.get(figures.itemAt(row));
 				Spring[] springs = figures.rows.get(entry.id);
-				measureDrop(ui, springs == null ? (float) entry.value(panel.mode()) : springs[1].value(), figures.rowCountText(row));
+				measureDrop(ui, unpriced(entry) ? Float.NaN : springs == null ? (float) entry.value(panel.mode()) : springs[1].value(), figures.rowCountText(row));
 			}
 		}
 		if (figures.otherShown) {
@@ -485,7 +485,7 @@ final class ProfitPanelDrawing {
 				Spring[] springs = figures.rows.get(entry.id);
 				ItemStack icon = ItemGains.iconOf(entry.id);
 				drawDrop(ui, y, rarityColor(entry.id, icon, sliceColor(row)), icon, entry.label(), entry.count,
-					springs == null ? (float) entry.value(panel.mode()) : springs[1].value(), springs == null ? 1f : springs[2].value());
+					unpriced(entry) ? Float.NaN : springs == null ? (float) entry.value(panel.mode()) : springs[1].value(), springs == null ? 1f : springs[2].value());
 			}
 			y += panel.lineHeight(DROP_ROW);
 		}
@@ -514,7 +514,7 @@ final class ProfitPanelDrawing {
 	private float dropCountColumn;
 
 	private void measureDrop(Canvas ui, float value, String count) {
-		dropValueColumn = Math.max(dropValueColumn, ui.boldWidthScaled(dropTexts.value(value), PanelKit.META));
+		dropValueColumn = Math.max(dropValueColumn, ui.boldWidthScaled(dropTexts.worth(value), PanelKit.META));
 		if (count != null) {
 			dropCountColumn = Math.max(dropCountColumn, ui.widthScaled(count, PanelKit.SMALL));
 		}
@@ -567,7 +567,12 @@ final class ProfitPanelDrawing {
 		}
 	}
 
-	/** Draws a drop: a tile tinted in its rarity color with the item, its name in that color, the count and the value. */
+	/** @return whether a drop is a book without a price, whose row says so */
+	private boolean unpriced(ProfitTracker.Entry entry) {
+		return ProfitTracker.withoutPrice(entry, panel.mode());
+	}
+
+	/** Draws a drop, its worth NaN for a book without a price: a tile tinted in its rarity color with the item, its name in that color, the count and the value. */
 	private void drawDrop(Canvas ui, float y, int color, ItemStack icon, String name, long count, float value, float in) {
 		in = Mth.clamp(in, 0f, 1f);
 		if (in <= 0.01f) {
@@ -596,10 +601,11 @@ final class ProfitPanelDrawing {
 				ui.icon("gem", Math.round(x + 4f), Math.round(tileY + 4f), DROP_TILE - 8, color);
 			}
 			float middle = y + DROP_ROW / 2f - 3.4f;
-			String valueText = dropTexts.value(value);
+			boolean priced = !Float.isNaN(value);
+			String valueText = dropTexts.worth(value);
 			float valueWidth = ui.boldWidthScaled(valueText, PanelKit.META);
 			float right = panel.panelWidth() - PanelKit.PAD;
-			ui.textAtScaledBold(valueText, right - valueWidth, middle, PanelKit.META, HudTheme.text());
+			ui.textAtScaledBold(valueText, right - valueWidth, middle, PanelKit.META, priced ? HudTheme.text() : HudTheme.secondary());
 			right -= Math.max(valueWidth, dropValueColumn) + 8f;
 			boolean counts = panel.values.showCounts.get() || HudEditor.isOpen();
 			if (count >= 0 && counts) {
@@ -699,14 +705,14 @@ final class ProfitPanelDrawing {
 		countColumn = 0f;
 		int rowsShown = Math.min(figures.valueRows(), figures.otherShown ? categories - 1 : categories);
 		for (int row = 0; row < rowsShown; row++) {
-			measureColumns(ui, figures.rowValue(row), figures.rowCountText(row));
+			measureColumns(ui, figures.shownValue(row), figures.rowCountText(row));
 		}
 		if (figures.otherShown) {
 			measureColumns(ui, figures.otherValue, null);
 		}
 		for (int row = 0; row < rowsShown; row++) {
 			String name = row == figures.coinsRow ? "Coins" : figures.listed.get(figures.itemAt(row)).shownName();
-			category(ui, x, right, y, sliceColor(row), name, figures.rowCountText(row), figures.rowValue(row));
+			category(ui, x, right, y, sliceColor(row), name, figures.rowCountText(row), figures.shownValue(row));
 			y += CATEGORY_ROW;
 		}
 		if (figures.otherShown) {
@@ -720,7 +726,7 @@ final class ProfitPanelDrawing {
 
 	/** Widens the breakdown's columns to a row's value and item count. */
 	private void measureColumns(Canvas ui, double value, String count) {
-		valueColumn = Math.max(valueColumn, ui.boldWidthScaled(dropTexts.value(value), PanelKit.SMALL));
+		valueColumn = Math.max(valueColumn, ui.boldWidthScaled(dropTexts.worth(value), PanelKit.SMALL));
 		if (count != null) {
 			countColumn = Math.max(countColumn, ui.widthScaled(count, PanelKit.SMALL));
 		}
@@ -729,7 +735,8 @@ final class ProfitPanelDrawing {
 	private static final float COLUMN_GAP = 5f;
 
 	/**
-	 * Draws a kind of the breakdown: its color mark, its full name, and its item count (none for coins and "Other") and value in their columns.
+	 * Draws a kind of the breakdown: its color mark, its full name, and its item count (none for coins and "Other") and value (NaN for a book without a
+	 * price) in their columns.
 	 */
 	private void category(Canvas ui, float x, float right, float y, int color, String name, String count, double value) {
 		float middle = y + CATEGORY_ROW / 2f;
@@ -738,8 +745,8 @@ final class ProfitPanelDrawing {
 		if (mark) {
 			ui.roundedSmooth(x, middle - 2.5f, 5f, 5f, 1.5f, color);
 		}
-		String valueText = dropTexts.value(value);
-		ui.textAtScaledBold(valueText, right - ui.boldWidthScaled(valueText, PanelKit.SMALL), middle - 3f, PanelKit.SMALL, HudTheme.text());
+		String valueText = dropTexts.worth(value);
+		ui.textAtScaledBold(valueText, right - ui.boldWidthScaled(valueText, PanelKit.SMALL), middle - 3f, PanelKit.SMALL, Double.isNaN(value) ? HudTheme.secondary() : HudTheme.text());
 		float countRight = right - valueColumn - COLUMN_GAP;
 		if (count != null) {
 			ui.textAtScaled(count, countRight - ui.widthScaled(count, PanelKit.SMALL), middle - 3f, PanelKit.SMALL, HudTheme.secondary());

@@ -6,7 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +44,7 @@ public record DropMessage(String name, int amount, int magicFind, String bookId,
 	private static final Pattern AMOUNT_BEFORE = Pattern.compile("^(\\d{1,5})x\\s+(.+)$");
 	private static final Pattern AMOUNT_AFTER = Pattern.compile("^(.+?)\\s+x(\\d{1,5})$");
 	/** An enchanted book: its enchantment and level in parentheses, "(Mana Steal I)", maybe after "Enchanted Book". */
-	private static final Pattern BOOK = Pattern.compile("^(?:Enchanted Book\\s*)?\\(([A-Za-z' -]{1,40}?)\\s+([IVXLC]{1,7})\\)$");
+	private static final Pattern BOOK = Pattern.compile("^(?:Enchanted Book\\s*)?\\(([A-Za-z' -]{1,40}?)\\s+([IVXLC]{1,7}|\\d{1,2})\\)$");
 	/** A pet's level in front of its name: "[Lvl 1] ". */
 	private static final Pattern PET_LEVEL = Pattern.compile("^\\[Lvl\\s*\\d{1,3}\\]\\s*");
 	/** The longest an amount can be, so a strange message cannot multiply a value without end. */
@@ -97,11 +96,11 @@ public record DropMessage(String name, int amount, int magicFind, String bookId,
 		String bookId = null;
 		Matcher book = BOOK.matcher(rest);
 		if (book.matches()) {
-			int level = Roman.strict(book.group(2), 0);
+			int level = BookIds.level(book.group(2));
 			if (level > 0) {
 				String enchantment = book.group(1).strip();
 				rest = enchantment + " " + book.group(2);
-				bookId = "ENCHANTMENT_" + enchantment.toUpperCase(Locale.ROOT).replace("'", "").replace(' ', '_').replace('-', '_') + "_" + level;
+				bookId = BookIds.spelled(rest);
 			}
 		}
 		// a pet's level in front of its type: "[Lvl 1] Phoenix"

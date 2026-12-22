@@ -145,7 +145,8 @@ public final class RareDropToast {
 		if (shows.popup()) {
 			queue(drop, value, shown, silent);
 		}
-		String detail = DropToastFeature.titleDetail(valueText(value), detailOf(drop));
+		boolean noPrice = withoutPrice(drop, value);
+		String detail = noPrice ? detailOf(drop, true) : DropToastFeature.titleDetail(valueText(value), detailOf(drop, false));
 		// a rare Diana drop gets Diana's own title during the ritual, never two
 		if (shows.title() && !SkyBlockFeatures.DIANA.titlesItself(drop.name())) {
 			// the item's name in its rarity color, its value and magic find under it; it waits its turn behind another of Lumio's titles
@@ -167,8 +168,18 @@ public final class RareDropToast {
 		return drop.amount() > 1 ? drop.name() + " x" + drop.amount() : drop.name();
 	}
 
-	private static String detailOf(DropMessage drop) {
+	/** @return whether a drop is a book no market has a price of; one on sale without a buy order is worth nothing at once, but has a price */
+	private static boolean withoutPrice(DropMessage drop, double value) {
+		return drop.book() && !(value > 0) && SkyBlockPrices.listsLoaded()
+			&& DropPriceIds.ids(drop, 0, SkyBlockPrices::idForName).stream().noneMatch(SkyBlockPrices::withoutBuyOrders);
+	}
+
+	/** @param noPrice whether no market has a price of it, which a book's note says */
+	private static String detailOf(DropMessage drop, boolean noPrice) {
 		String magicFind = drop.magicFind() >= 0 ? "Magic find " + drop.magicFind() : "";
+		if (drop.book() && noPrice) {
+			magicFind = magicFind.isEmpty() ? SkyBlockPrices.NO_PRICE : magicFind + " · " + SkyBlockPrices.NO_PRICE;
+		}
 		return drop.book() ? (magicFind.isEmpty() ? BOOK_TYPE : BOOK_TYPE + " · " + magicFind) : magicFind;
 	}
 
@@ -186,7 +197,7 @@ public final class RareDropToast {
 		if (WAITING.size() >= MOST_WAITING) {
 			WAITING.removeFirst();
 		}
-		WAITING.addLast(new Drop(itemOf(drop), color, detailOf(drop), value, System.currentTimeMillis(), silent));
+		WAITING.addLast(new Drop(itemOf(drop), color, detailOf(drop, withoutPrice(drop, value)), value, System.currentTimeMillis(), silent));
 	}
 
 	/** Draws the toast in the HUD, centered under the info bar when it sits at the top. */

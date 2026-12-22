@@ -78,4 +78,13 @@ class ChestBooksTest {
 		assertEquals(ChestBooks.ULTIMATE_RGB, ChestBooks.color("ENCHANTMENT_ULTIMATE_WISE_1"));
 		assertEquals(ChestBooks.NORMAL_RGB, ChestBooks.color("ENCHANTMENT_FEATHER_FALLING_6"));
 	}
+
+	@Test
+	void aBookShownUnderAnotherNameThanItsId() {
+		assertEquals(List.of("ENCHANTMENT_SYPHON_4", "ENCHANTMENT_SYPHON_4"), List.of(ChestBooks.idsForName("Drain IV")));
+		assertEquals("ENCHANTMENT_ULTIMATE_REITERATE_1", ChestBooks.idsForName("Duplex I")[0]);
+		assertEquals(List.of("ENCHANTMENT_WISDOM_5", "ENCHANTMENT_ULTIMATE_WISDOM_5"), List.of(ChestBooks.idsForName("Wisdom V")));
+		assertEquals("ENCHANTMENT_SCUBA_2", ChestBooks.idsForName("Scuba 2")[0], "a level written as a number");
+		assertEquals("ENCHANTMENT_PROSECUTE_6", ChestBooks.idFromData(book("PROSECUTE", 6)), "an id the server writes in capitals");
+	}
 }

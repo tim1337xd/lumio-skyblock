@@ -56,6 +56,8 @@ final class ItemWindowMarket {
 	private String id;
 	private boolean bazaar;
 	private double topValue;
+	private String topLabel = "";
+	private boolean bookWithoutPrice;
 	private String trend = "";
 	private int trendColor;
 	private String age = "";
@@ -106,6 +108,8 @@ final class ItemWindowMarket {
 				age = "Last numbers, " + old / MINUTE_MILLIS + " min old";
 			}
 		}
+		topLabel = !bazaar ? "lowest BIN" : buy > 0 ? "Bazaar buy" : "Bazaar sell";
+		bookWithoutPrice = ListedPrice.bookWithoutPrice(itemId, topValue);
 		if (craftCost > 0) {
 			rows.add(new Row("Craft cost", ItemDetailView.coins(craftCost), "", HudTheme.text()));
 		}
@@ -126,7 +130,15 @@ final class ItemWindowMarket {
 
 	/** @return its label: "lowest BIN", or the Bazaar's buy price */
 	String topLabel() {
-		return bazaar ? "Bazaar buy" : "lowest BIN";
+		return topLabel;
+	}
+
+	/** What the window's top says for a book no market has a price of. */
+	static final String NO_PRICE = "No price";
+
+	/** @return whether it is a book of the item list that no market has a price of */
+	boolean bookWithoutPrice() {
+		return bookWithoutPrice;
 	}
 
 	/** @return whether the tab has anything to show */

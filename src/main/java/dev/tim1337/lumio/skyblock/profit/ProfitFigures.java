@@ -84,11 +84,9 @@ final class ProfitFigures {
 		workedOutBreakdown = split;
 		workedOutPrices = prices;
 		workedOutAt = now;
-		listed = shownTracker.top(shownRange(), listedCount(bucket), panel.mode());
-		listedValues = new double[listed.size()];
+		list(shownTracker.top(shownRange(), listedCount(bucket), panel.mode()));
 		double listedSum = 0;
 		for (int i = 0; i < listed.size(); i++) {
-			listedValues[i] = listed.get(i).value(panel.mode());
 			listedSum += listedValues[i];
 		}
 		frameSum = bucket.total(panel.mode());
@@ -163,6 +161,20 @@ final class ProfitFigures {
 		int index = itemAt(row);
 		Spring[] springs = rows.get(listed.get(index).id);
 		return springs == null ? listedValues[index] : springs[1].value();
+	}
+
+	/** @return what a row shows: its value, or NaN for a book without a price, whose row says so */
+	double shownValue(int row) {
+		return row != coinsRow && ProfitTracker.withoutPrice(listed.get(itemAt(row)), panel.mode()) ? Double.NaN : rowValue(row);
+	}
+
+	/** The listed items and their values. */
+	void list(List<ProfitTracker.Entry> items) {
+		listed = items;
+		listedValues = new double[items.size()];
+		for (int i = 0; i < items.size(); i++) {
+			listedValues[i] = items.get(i).value(panel.mode());
+		}
 	}
 
 	/** @return how many of a row's item there are, as short text ("×1.2k"); null for the coins, which are no items */

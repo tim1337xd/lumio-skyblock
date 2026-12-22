@@ -50,9 +50,10 @@ public final class DropPriceIds {
 			return ids;
 		}
 		if (drop.book()) {
-			ids.add(drop.bookId());
+			String book = PriceKeys.bookGuess(drop.bookId(), SkyBlockPrices::onAMarket);
+			ids.add(book);
 			// the auction house keys books by enchantment and level: "ENCHANTMENT_ULTIMATE_WISE_5" is "ULTIMATE_WISE;5" there
-			String rest = drop.bookId().substring(BOOK_PREFIX.length());
+			String rest = book.substring(BOOK_PREFIX.length());
 			int cut = rest.lastIndexOf('_');
 			if (cut > 0) {
 				ids.add(rest.substring(0, cut) + ";" + rest.substring(cut + 1));

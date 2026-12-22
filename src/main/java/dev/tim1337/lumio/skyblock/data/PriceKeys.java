@@ -128,6 +128,12 @@ public final class PriceKeys {
 		return Target.plain(id);
 	}
 
+	/** @return what a book of the item list ("ULTIMATE_WISE;5") is priced by, as the same book from the server; null for an id without a level */
+	public static Target listedBook(String repoId) {
+		String product = BookIds.product(repoId);
+		return product == null ? null : Target.plain(product);
+	}
+
 	/**
 	 * The id an item of the item list (the item window, the pinned list) is priced by: the Bazaar's product where it is one, else its id in the
 	 * lowest BIN list.
@@ -182,12 +188,11 @@ public final class PriceKeys {
 
 	/** @return the Bazaar product of a book of the item list ("ULTIMATE_WISE;5" is ENCHANTMENT_ULTIMATE_WISE_5), or null for an id without a level */
 	public static String bookProduct(String repoId) {
-		Matcher levelled = repoId == null ? null : LEVELLED.matcher(repoId);
-		return levelled != null && levelled.matches() ? ENCHANTMENT_PREFIX + levelled.group(1) + "_" + levelled.group(2) : null;
+		return BookIds.product(repoId);
 	}
 
 	/** A book's enchantment as its lore names it: "Flash I", "Ultimate Wise V", "Turbo-Cane II". */
-	private static final Pattern ENCHANTMENT_LINE = Pattern.compile("^[A-Z][A-Za-z' -]{0,40} [IVXL]{1,7}$");
+	private static final Pattern ENCHANTMENT_LINE = Pattern.compile("^[A-Z][A-Za-z' -]{0,40} (?:[IVXL]{1,7}|\\d{1,2})$");
 	private static final String ULTIMATE_PREFIX = ENCHANTMENT_PREFIX + "ULTIMATE_";
 
 	/**
@@ -208,18 +213,23 @@ public final class PriceKeys {
 
 	/**
 	 * A book's product guessed from its shown enchantment ("Flash I" gives ENCHANTMENT_FLASH_1) misses the word an ultimate enchantment has in its
-	 * product (ENCHANTMENT_ULTIMATE_FLASH_1).
+	 * product (ENCHANTMENT_ULTIMATE_FLASH_1), and some enchantments are shown under another name than their id has ({@link BookIds#real}).
 	 *
 	 * @param guessed  the product made from the shown name
-	 * @param onBazaar whether an id is a Bazaar product
-	 * @return the guess when the Bazaar sells it, else its ultimate form when the Bazaar sells that, else the guess
+	 * @param sold    whether an id has a price on a market
+	 * @return the enchantment's real id where it is shown under another name, else the guess when it is sold, else its ultimate form when that is sold, else the guess
 	 */
-	public static String bookGuess(String guessed, Predicate<String> onBazaar) {
-		if (guessed == null || !guessed.startsWith(ENCHANTMENT_PREFIX) || guessed.startsWith(ULTIMATE_PREFIX) || onBazaar.test(guessed)) {
+	public static String bookGuess(String guessed, Predicate<String> sold) {
+		// the real id first: a product of the shown name may be an old one nobody sells (ENCHANTMENT_LOOTING_7 beside ENCHANTMENT_LOOTING_NEW_7)
+		String real = BookIds.real(guessed);
+		if (real != null && !real.equals(guessed)) {
+			return real;
+		}
+		if (guessed == null || !guessed.startsWith(ENCHANTMENT_PREFIX) || guessed.startsWith(ULTIMATE_PREFIX) || sold.test(guessed)) {
 			return guessed;
 		}
 		String ultimate = ULTIMATE_PREFIX + guessed.substring(ENCHANTMENT_PREFIX.length());
-		return onBazaar.test(ultimate) ? ultimate : guessed;
+		return sold.test(ultimate) ? ultimate : guessed;
 	}
 
 	/** @return a book's name from its Bazaar product where the item list has none: ENCHANTMENT_FLASH_1 is "Flash I" */

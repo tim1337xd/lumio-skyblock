@@ -389,7 +389,7 @@ final class ItemDetailView {
 		double cost = 0;
 		for (ItemRepo.Stack stack : recipe.inputs()) {
 			if (stack != null) {
-				cost += stack.id().equals(ItemWindowBodies.COIN) ? stack.count() : SkyBlockPrices.price(stack.id()) * stack.count();
+				cost += stack.id().equals(ItemWindowBodies.COIN) ? stack.count() : SkyBlockPrices.price(SkyBlockPrices.priceIdOfListed(stack.id())) * stack.count();
 			}
 		}
 		return cost;
@@ -434,7 +434,7 @@ final class ItemDetailView {
 			int width = box[2] - 2 * PAD;
 			int actionsTop = box[1] + box[3] - PAD - ItemWindowActions.HEIGHT;
 			int top = drawHeader(ui, graphics, left, width, box[1] + PAD, mouseX, mouseY);
-			if (!source && market.topValue() > 0) {
+			if (!source && (market.topValue() > 0 || market.bookWithoutPrice())) {
 				top = drawPrice(ui, left, top + TOP_GAP);
 			}
 			Arrays.fill(prevPage, 0);
@@ -505,8 +505,12 @@ final class ItemDetailView {
 
 	/** The one number at the top: the lowest BIN large in gold, with its label. @return the y below it */
 	private int drawPrice(Canvas ui, int left, int y) {
-		String big = coins(market.topValue());
-		ui.textAtScaledBold(big, left, y, TextScale.HEADING, ItemWindowMarket.GOLD);
+		boolean priced = market.topValue() > 0;
+		String big = priced ? coins(market.topValue()) : ItemWindowMarket.NO_PRICE;
+		ui.textAtScaledBold(big, left, y, TextScale.HEADING, priced ? ItemWindowMarket.GOLD : HudTheme.secondary());
+		if (!priced) {
+			return y + PRICE_ROW;
+		}
 		float bigWidth = ui.boldWidthScaled(big, TextScale.HEADING);
 		ui.textAtScaled(market.topLabel(), left + bigWidth + 5, y + 3f, TextScale.SMALL, HudTheme.secondary());
 		return y + PRICE_ROW;

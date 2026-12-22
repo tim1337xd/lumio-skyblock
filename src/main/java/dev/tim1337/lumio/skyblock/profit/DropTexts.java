@@ -1,6 +1,7 @@
 package dev.tim1337.lumio.skyblock.profit;
 
 import dev.tim1337.lumio.api.experimental.draw.PanelKit;
+import dev.tim1337.lumio.skyblock.data.SkyBlockPrices;
 
 /**
  * The texts of the profit panel's drop and breakdown rows, kept between frames: a value ("34.2k") and a count ("×1.2k") are made once and found
@@ -26,6 +27,11 @@ final class DropTexts {
 			values[slot] = PanelKit.compact(value);
 		}
 		return values[slot];
+	}
+
+	/** @return the text of a row's worth: "no price" for NaN, a book without a price */
+	String worth(double value) {
+		return Double.isNaN(value) ? SkyBlockPrices.NO_PRICE : value(value);
 	}
 
 	/** @return {@code "×" + ProfitText.count(count)} */
